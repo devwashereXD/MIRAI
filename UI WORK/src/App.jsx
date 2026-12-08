@@ -1994,7 +1994,7 @@ export default function App() {
                   {installTarget === 'apk' && (
                     <div className="install-target-body">
                       <p className="install-hint">
-                        Android 5.0+ (API 21+) APK builds via GitHub Actions workflow (<code>.github/workflows/build-mirai-apk.yml</code>) or local Capacitor.
+                        Android 5.0+ (API 21+) APK builds via GitHub Actions workflow (<code>.github/workflows/build-mirai-apk.yml</code>) or the local Gradle project in <code>android/</code>.
                       </p>
                       <button
                         type="button"

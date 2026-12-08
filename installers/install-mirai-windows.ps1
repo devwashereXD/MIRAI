@@ -77,9 +77,11 @@ function Show-ApkSetup {
   Write-Host ""
   Write-Host "Option B (Local Android SDK Build):"
   Write-Host "  cd `"$UiDir`""
-  Write-Host "  npm install @capacitor/core @capacitor/cli @capacitor/android"
-  Write-Host "  npx cap init MIRAI ai.mirai.app --web-dir dist && npx cap add android && npx cap sync android"
-  Write-Host "  cd android && .\gradlew assembleDebug"
+  Write-Host "  npm run build -- --base ./"
+  Write-Host "  cd `"$RootDir\android`""
+  Write-Host "  gradle assembleDebug"
+  Write-Host "  APK: android\app\build\outputs\apk\debug\app-debug.apk"
+  Write-Host "  (Requires JDK 17 + Android SDK; the web bundle is staged into app/src/main/assets/public)"
 }
 
 if ($Target -eq "menu") {
