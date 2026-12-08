@@ -1,0 +1,131 @@
+"""Persistent SQLite memory store for MIRAI across sessions and tasks."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterator, Optional
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parent / "mirai_memory.db"
+
+
+class MiraiMemoryStore:
+    """Thread-safe lightweight SQLite memory for facts, preferences, and turns."""
+
+    def __init__(self, db_path: Optional[Path | str] = None) -> None:
+        env_path = os.getenv("MIRAI_MEMORY_DB", "").strip()
+        self.db_path = Path(db_path) if db_path else (Path(env_path) if env_path else DEFAULT_DB_PATH)
+        self._init_schema()
+
+    @contextmanager
+    def _session(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.db_path), timeout=10.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def _init_schema(self) -> None:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._session() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS memories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scope TEXT NOT NULL,
+                    key TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(scope, key)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS conversation_turns (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    thread_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+
+    def store_memory(self, key: str, content: str, scope: str = "global") -> dict[str, Any]:
+        clean_scope = (scope or "global").strip()[:64]
+        clean_key = key.strip()[:128]
+        clean_content = content.strip()[:2000]
+        if not clean_key or not clean_content:
+            return {"ok": False, "error": "Empty key or content."}
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                """
+                INSERT INTO memories (scope, key, content, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(scope, key) DO UPDATE SET
+                    content = excluded.content,
+                    updated_at = excluded.updated_at
+                """,
+                (clean_scope, clean_key, clean_content, now, now),
+            )
+        return {"ok": True, "scope": clean_scope, "key": clean_key, "updated_at": now}
+
+    def recall_memory(
+        self, query: str = "", scope: Optional[str] = None, limit: int = 8
+    ) -> list[dict[str, str]]:
+        q = (query or "").strip().lower()
+        tokens = [t for t in q.split() if len(t) >= 2]
+        with self._session() as conn:
+            if scope:
+                rows = conn.execute(
+                    "SELECT scope, key, content, updated_at FROM memories WHERE scope = ? ORDER BY updated_at DESC LIMIT 64",
+                    (scope.strip(),),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT scope, key, content, updated_at FROM memories ORDER BY updated_at DESC LIMIT 64"
+                ).fetchall()
+
+        scored: list[tuple[int, dict[str, str]]] = []
+        for row in rows:
+            hay = f"{row['key']} {row['content']} {row['scope']}".lower()
+            score = sum(2 if tok in row["key"].lower() else 1 for tok in tokens if tok in hay) if tokens else 1
+            if not tokens or score > 0:
+                scored.append(
+                    (
+                        score,
+                        {
+                            "scope": row["scope"],
+                            "key": row["key"],
+                            "content": row["content"],
+                            "updated_at": row["updated_at"],
+                        },
+                    )
+                )
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        return [item for _, item in scored[:limit]]
+
+    def append_turn(self, thread_id: str, role: str, content: str, mode: str = "astra") -> None:
+        clean = (content or "").strip()
+        if not clean:
+            return
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO conversation_turns (thread_id, role, content, mode, created_at) VALUES (?, ?, ?, ?, ?)",
+                ((thread_id or "default")[:64], role[:24], clean[:4000], mode[:24], now),
+            )
+
+    def count_memories(self) -> int:
+        with self._session() as conn:
+            row = conn.execute("SELECT COUNT(*) AS cnt FROM memories").fetchone()
+            return int(row["cnt"]) if row else 0
