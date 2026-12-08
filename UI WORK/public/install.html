@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>MIRAI · Custom Installer Home</title>
+    <link rel="icon" type="image/svg+xml" href="/mirai-icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#030102" />
+    <style>
+      :root {
+        --bg: #030102;
+        --card: rgba(18, 5, 7, 0.68);
+        --border: rgba(255, 105, 80, 0.24);
+        --core: #ff2a1f;
+        --bright: #ff6a2b;
+        --glow: rgba(255, 65, 35, 0.16);
+        --text: #f7f2f2;
+        --muted: rgba(247, 242, 242, 0.62);
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100dvh;
+        background: radial-gradient(circle at 50% 18%, var(--glow), var(--bg) 62%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 32px 18px 48px;
+      }
+      .shell {
+        width: 100%;
+        max-width: 920px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .hero {
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      .orb {
+        width: 84px;
+        height: 84px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #fff2eb 8%, var(--bright) 48%, var(--core) 75%, transparent 100%);
+        box-shadow: 0 0 42px var(--core), 0 0 72px var(--glow);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 14px;
+        border-radius: 999px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        color: var(--text);
+      }
+      h1 {
+        font-size: clamp(28px, 4.5vw, 44px);
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+      .sub {
+        max-width: 580px;
+        font-size: 14.5px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 4px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 20px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.06);
+        color: #fff;
+        transition: transform 0.14s ease, border-color 0.18s ease, background-color 0.18s ease;
+      }
+      .btn:hover { border-color: var(--bright); background: rgba(255, 255, 255, 0.11); }
+      .btn:active { transform: scale(0.96); }
+      .btn.primary {
+        background: linear-gradient(135deg, var(--core), var(--bright));
+        border-color: rgba(255, 160, 120, 0.6);
+        box-shadow: 0 8px 26px rgba(255, 42, 31, 0.34);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 14px;
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px;
+        border-radius: 18px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        backdrop-filter: blur(20px);
+      }
+      .card h2 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .card p {
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      .card code {
+        display: block;
+        padding: 7px 10px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11px;
+        color: var(--bright);
+        word-break: break-all;
+      }
+      .status-note {
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--bright);
+        min-height: 18px;
+      }
+      .perms {
+        padding: 16px 18px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .perms-info h3 { font-size: 14px; margin-bottom: 3px; }
+      .perms-info p { font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <div class="orb" aria-hidden="true"></div>
+        <div class="badge">MIRAI · CUSTOM INSTALLER</div>
+        <h1>Install MIRAI Anywhere</h1>
+        <p class="sub">
+          Choose your platform below—Windows Desktop, installable PWA, live Web App, or Android 5.0+ APK—and grant voice &amp; device permissions in one click.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="/">Launch MIRAI Web App</a>
+          <a class="btn" href="https://github.com/devwashereXD/MIRAI" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </div>
+      </section>
+
+      <section class="grid" aria-label="Install Targets">
+        <article class="card">
+          <div>
+            <h2>1. Windows Desktop</h2>
+            <p>Full local Python NIM MoA backend + UI build + Desktop shortcut.</p>
+          </div>
+          <code>installers\install-mirai.bat</code>
+          <a class="btn" href="https://github.com/devwashereXD/MIRAI/tree/main/installers" target="_blank" rel="noopener noreferrer">Get Windows Installer</a>
+        </article>
+
+        <article class="card">
+          <div>
+            <h2>2. PWA (All Devices)</h2>
+            <p>Standalone app for Chrome, Edge, Windows, macOS, Android &amp; iOS.</p>
+          </div>
+          <code>/manifest.webmanifest · /sw.js</code>
+          <button type="button" class="btn primary" id="install-pwa-btn">Install MIRAI PWA</button>
+        </article>
+
+        <article class="card">
+          <div>
+            <h2>3. Web App (Zero Install)</h2>
+            <p>Run MIRAI instantly inside any modern browser with cloud AI support.</p>
+          </div>
+          <code id="origin-code">https://mirai.pages.dev</code>
+          <a class="btn" href="/">Open Web App</a>
+        </article>
+
+        <article class="card">
+          <div>
+            <h2>4. Android 5+ APK</h2>
+            <p>Android 5.0+ (API 21+) APK built automatically by GitHub Actions.</p>
+          </div>
+          <code>MIRAI-android5-debug-apk</code>
+          <a class="btn" href="https://github.com/devwashereXD/MIRAI/actions" target="_blank" rel="noopener noreferrer">Download APK Build</a>
+        </article>
+      </section>
+
+      <section class="perms">
+        <div class="perms-info">
+          <h3>Permission Gateways</h3>
+          <p>Allow Microphone, Notifications, Location &amp; Persistent Storage before launching MIRAI.</p>
+        </div>
+        <button type="button" class="btn" id="grant-perms-btn">Grant Device Permissions</button>
+      </section>
+
+      <p class="status-note" id="status-note"></p>
+    </main>
+
+    <script>
+      const note = document.getElementById('status-note');
+      const originCode = document.getElementById('origin-code');
+      if (originCode) originCode.textContent = window.location.origin;
+
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      document.getElementById('install-pwa-btn')?.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const res = await deferredPrompt.userChoice;
+          note.textContent = res?.outcome === 'accepted' ? 'Installing MIRAI PWA...' : 'Install dismissed.';
+          deferredPrompt = null;
+        } else {
+          note.textContent = 'Use your browser Install icon (Chrome/Edge) or Safari Share -> Add to Home Screen.';
+        }
+      });
+
+      document.getElementById('grant-perms-btn')?.addEventListener('click', async () => {
+        try {
+          if (navigator.mediaDevices?.getUserMedia) {
+            const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+            s.getTracks().forEach((t) => t.stop());
+          }
+          if (typeof Notification !== 'undefined') await Notification.requestPermission();
+          if (navigator.storage?.persist) await navigator.storage.persist();
+          note.textContent = 'Device permissions updated! Launch MIRAI Web App above.';
+        } catch {
+          note.textContent = 'Some permissions were blocked — you can enable them in browser site settings.';
+        }
+      });
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+    </script>
+  </body>
+</html>
