@@ -12,7 +12,17 @@ test.describe('MIRAI browser harness smoke tests', () => {
     page.on('pageerror', (err) => errors.push(err.message))
     await page.goto('/')
     await page.waitForTimeout(1500)
-    expect(errors, `Uncaught page errors: ${errors.join(' | ')}`).toEqual([])
+    // Headless browsers without a GPU cannot create a WebGL context; the
+    // shader library reports that as an uncaught error. It is an environment
+    // limitation, not an app failure. Every other page error is fatal.
+    const knownEnvironmentNoise = [/WebGL is not supported/i]
+    const unexpected = errors.filter(
+      (msg) => !knownEnvironmentNoise.some((re) => re.test(msg)),
+    )
+    expect(
+      unexpected,
+      `Uncaught page errors: ${unexpected.join(' | ')}`,
+    ).toEqual([])
   })
 
   test('viewport meta and PWA manifest are wired', async ({ page }) => {
