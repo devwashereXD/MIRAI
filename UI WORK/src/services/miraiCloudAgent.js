@@ -289,8 +289,9 @@ export async function runMiraiCloudAgent({
   onStep,
   signal,
 }) {
-  const mode = cloudConfig.mode || 'auto'; // 'auto' | 'cloud' | 'local'
-  const rawCloudUrl = String(cloudConfig.cloudUrl || import.meta?.env?.VITE_MIRAI_API_URL || '')
+  const isTeamBuild = import.meta?.env?.VITE_MIRAI_TEAM_MODE === 'true';
+  const mode = isTeamBuild ? 'cloud' : cloudConfig.mode || 'auto'; // 'auto' | 'cloud' | 'local'
+  const rawCloudUrl = String(isTeamBuild ? '' : cloudConfig.cloudUrl || import.meta?.env?.VITE_MIRAI_API_URL || '')
     .trim()
     .replace(/\/+$/, '');
   const cleanCloudUrl = /^https?:\/\/[a-z0-9.-]+/i.test(rawCloudUrl) ? rawCloudUrl : '';
@@ -317,19 +318,24 @@ export async function runMiraiCloudAgent({
     onStep?.('Thinking...');
     const { signal: reqSig, cleanup } = withTimeout(signal, 120000);
     try {
-      const turnstileToken = await requestMiraiTurnstileToken({ signal: reqSig });
+      const turnstileToken = isTeamBuild ? '' : await requestMiraiTurnstileToken({ signal: reqSig });
+      const cloudBody = {
+        prompt: prompt + attachText,
+        user_name: userName,
+        persona,
+      };
+      if (isTeamBuild) {
+        cloudBody.history = (activeThread?.messages || []).slice(-6);
+      } else {
+        cloudBody.project_memory = activeProject?.sharedMemory || [];
+        cloudBody.history = (activeThread?.messages || []).slice(-6);
+        cloudBody.brain = brain;
+        cloudBody.turnstile_token = turnstileToken;
+      }
       const res = await fetch(cloudEndpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          prompt: prompt + attachText,
-          user_name: userName,
-          persona,
-          project_memory: activeProject?.sharedMemory || [],
-          history: (activeThread?.messages || []).slice(-6),
-          brain,
-          turnstile_token: turnstileToken,
-        }),
+        body: JSON.stringify(cloudBody),
         signal: reqSig,
       });
       if (res.ok) {
@@ -346,8 +352,13 @@ export async function runMiraiCloudAgent({
           transport: 'cloud-relay',
         };
       }
-    } catch {
+      if (isTeamBuild) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.body || 'MIRAI could not reach its free AI service. Please try again later.');
+      }
+    } catch (error) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (isTeamBuild) throw error;
     } finally {
       cleanup();
     }

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:team": "vite build --mode team --outDir dist-team",
     "lint": "oxlint",
     "preview": "vite preview"
   },

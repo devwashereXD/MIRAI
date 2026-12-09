@@ -52,6 +52,8 @@ function safeUrl(url) {
   return /^https?:\/\//i.test(url.trim()) ? url.trim() : '';
 }
 
+const IS_MIRAI_TEAM_BUILD = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true';
+
 const API_BASE =
   typeof window !== 'undefined' && window.location.port === '8000'
     ? ''
@@ -1825,38 +1827,46 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="sidebar-section-label">Connection (Internet-Ready)</div>
-                <div className="segmented-pill full">
-                  {[
-                    { id: 'auto', label: 'Auto' },
-                    { id: 'cloud', label: 'Internet Only' },
-                    { id: 'local', label: 'Local' },
-                  ].map((cm) => (
-                    <button
-                      key={cm.id}
-                      type="button"
-                      className={`seg-btn ${cloudConfig.mode === cm.id ? 'active' : ''}`}
-                      onClick={() => setCloudConfig((prev) => ({ ...prev, mode: cm.id }))}
-                    >
-                      {cloudConfig.mode === cm.id && <motion.span layoutId="setConnBg" className="seg-btn-bg" />}
-                      <span className="seg-btn-label">{cm.label}</span>
-                    </button>
-                  ))}
-                </div>
+                <div className="sidebar-section-label">{IS_MIRAI_TEAM_BUILD ? 'Team AI' : 'Connection (Internet-Ready)'}</div>
+                {IS_MIRAI_TEAM_BUILD ? (
+                  <div className="cloud-input-group">
+                    <p className="cloud-key-note">This team version uses Cloudflare Workers AI on its free daily allowance. It pauses when the free limit is reached.</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="segmented-pill full">
+                      {[
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'cloud', label: 'Internet Only' },
+                        { id: 'local', label: 'Local' },
+                      ].map((cm) => (
+                        <button
+                          key={cm.id}
+                          type="button"
+                          className={`seg-btn ${cloudConfig.mode === cm.id ? 'active' : ''}`}
+                          onClick={() => setCloudConfig((prev) => ({ ...prev, mode: cm.id }))}
+                        >
+                          {cloudConfig.mode === cm.id && <motion.span layoutId="setConnBg" className="seg-btn-bg" />}
+                          <span className="seg-btn-label">{cm.label}</span>
+                        </button>
+                      ))}
+                    </div>
 
-                <form className="cloud-input-group" onSubmit={(e) => e.preventDefault()}>
-                  <input
-                    id="mirai-cloud-url"
-                    name="cloudUrl"
-                    type="url"
-                    className="cloud-field"
-                    value={cloudConfig.cloudUrl}
-                    onChange={(e) => setCloudConfig((prev) => ({ ...prev, cloudUrl: e.target.value }))}
-                    placeholder="Optional Cloud Server URL (https://...)"
-                    aria-label="Optional Cloud Server URL"
-                  />
-                  <p className="cloud-key-note">NVIDIA access is configured on the server. MIRAI does not save or send API keys from this device.</p>
-                </form>
+                    <form className="cloud-input-group" onSubmit={(e) => e.preventDefault()}>
+                      <input
+                        id="mirai-cloud-url"
+                        name="cloudUrl"
+                        type="url"
+                        className="cloud-field"
+                        value={cloudConfig.cloudUrl}
+                        onChange={(e) => setCloudConfig((prev) => ({ ...prev, cloudUrl: e.target.value }))}
+                        placeholder="Optional Cloud Server URL (https://...)"
+                        aria-label="Optional Cloud Server URL"
+                      />
+                      <p className="cloud-key-note">NVIDIA access is configured on the server. MIRAI does not save or send API keys from this device.</p>
+                    </form>
+                  </>
+                )}
 
                 <div className="settings-actions-grid">
                   <button
