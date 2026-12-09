@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'UI WORK/**'
       - '.github/workflows/build-team-apk.yml'
   workflow_dispatch:
 
@@ -18,10 +19,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Build MIRAI Team web bundle
+        working-directory: UI WORK
+        run: |
+          npm ci || npm install
+          npm run build:team
+
+      - name: Stage team web assets into Android project
+        run: |
+          rm -rf android/app/src/main/assets/public
+          mkdir -p android/app/src/main/assets
+          cp -r "UI WORK/dist-team" android/app/src/main/assets/public
 
       - uses: gradle/actions/setup-gradle@v3
         with:
