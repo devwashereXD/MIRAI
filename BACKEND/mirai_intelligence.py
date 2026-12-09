@@ -18,6 +18,7 @@ import os
 import platform
 import py_compile
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -39,6 +40,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIRMATION_TTL_SECONDS = 300
 MAX_FABLE_TURNS = 8
 MAX_ASTRA_TURNS = 3
+MAX_AGENT_TOOL_CALLS = 16
 
 SAFE_URLS: dict[str, str] = {
     "youtube": "https://www.youtube.com",
@@ -1097,13 +1099,13 @@ def refine_search_query(prompt: str) -> str:
 
 
 DEFAULT_PERMISSIONS: dict[str, bool] = {
-    "system_telemetry": True,
-    "workspace_read": True,
-    "web_search": True,
-    "browser_automation": True,
-    "device_control": True,
-    "voice_audio": True,
-    "notifications": True,
+    "system_telemetry": False,
+    "workspace_read": False,
+    "web_search": False,
+    "browser_automation": False,
+    "device_control": False,
+    "voice_audio": False,
+    "notifications": False,
 }
 
 
@@ -1132,7 +1134,7 @@ class MiraiStateStore:
         expired = [k for k, v in self._pending.items() if now - v["created_at"] > CONFIRMATION_TTL_SECONDS]
         for k in expired:
             self._pending.pop(k, None)
-        token = f"mirai_{uuid.uuid4().hex[:12]}"
+        token = secrets.token_urlsafe(32)
         self._pending[token] = {"token": token, "tool": tool, "args": args, "created_at": now}
         return {"token": token, "tool": tool, "args": args}
 
@@ -1145,6 +1147,8 @@ class MiraiStateStore:
         if self.kill_switch:
             return {"ok": False, "error": "Kill switch is engaged. Action blocked."}
         if record["tool"] == "device_control":
+            if not self.permissions.get("device_control", False):
+                return {"ok": False, "error": "Device control permission is disabled."}
             res = execute_allowlisted_device_action(
                 record["args"].get("action", ""),
                 record["args"].get("target", ""),
@@ -1160,10 +1164,29 @@ async def _dispatch_nim_tool(
     collected_items: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """Execute one NIM tool call safely, returning JSON-serializable observations."""
+    if isinstance(raw_args, str) and len(raw_args) > 8192:
+        return {"ok": False, "error": "Tool arguments exceed the size limit."}
     try:
         args = json.loads(raw_args) if isinstance(raw_args, str) and raw_args.strip() else (raw_args or {})
     except json.JSONDecodeError as exc:
         return {"ok": False, "error": f"Invalid JSON tool arguments: {exc}"}
+    if not isinstance(args, dict):
+        return {"ok": False, "error": "Tool arguments must be a JSON object."}
+
+    required_permission = {
+        "workspace_list_files": "workspace_read",
+        "workspace_read_file": "workspace_read",
+        "workspace_grep": "workspace_read",
+        "run_sandboxed_check": "workspace_read",
+        "system_telemetry": "system_telemetry",
+        "security_audit": "workspace_read",
+        "get_weather": "web_search",
+        "fetch_url": "web_search",
+        "knowledge_lookup": "web_search",
+        "web_search": "web_search",
+    }.get(name)
+    if required_permission and not state.permissions.get(required_permission, False):
+        return {"ok": False, "error": f"The {required_permission.replace('_', ' ')} permission is disabled."}
 
     if name == "workspace_list_files":
         return workspace_list_files(args.get("subdir", ""), args.get("limit", 40))
@@ -1263,6 +1286,8 @@ async def _run_nim_agent_loop(
 
     collected_items: list[dict[str, Any]] = []
     evidence_notes: list[str] = []
+    seen_tool_calls: set[tuple[str, str]] = set()
+    tool_call_count = 0
     used_model = ""
     final_text = ""
 
@@ -1281,11 +1306,21 @@ async def _run_nim_agent_loop(
 
         used_model = res.get("model") or used_model
         tool_calls = res.get("tool_calls") or []
+        if not isinstance(tool_calls, list):
+            tool_calls = []
         content = res.get("content") or ""
 
         if not tool_calls:
             final_text = content
             break
+
+        remaining_calls = MAX_AGENT_TOOL_CALLS - tool_call_count
+        if remaining_calls <= 0:
+            final_text = "I reached the safe tool-call limit before finishing. Please narrow the task and try again."
+            break
+        tool_limit_hit = len(tool_calls) > remaining_calls
+        tool_calls = tool_calls[:remaining_calls]
+        tool_call_count += len(tool_calls)
 
         messages.append(
             {
@@ -1297,15 +1332,31 @@ async def _run_nim_agent_loop(
 
         # Execute all tool calls emitted in this turn concurrently
         async def _exec_one(tc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+            if not isinstance(tc, dict):
+                return {}, {"ok": False, "error": "Malformed tool call."}
             fn = tc.get("function") or {}
+            if not isinstance(fn, dict):
+                return tc, {"ok": False, "error": "Malformed tool call function."}
             t_name = fn.get("name", "")
             t_args = fn.get("arguments", "{}")
+            if isinstance(t_args, str) and len(t_args) > 8192:
+                return tc, {"ok": False, "error": "Tool arguments exceed the size limit."}
+            try:
+                decoded_args = json.loads(t_args) if isinstance(t_args, str) else t_args
+                canonical_args = json.dumps(decoded_args, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            except (TypeError, ValueError):
+                canonical_args = str(t_args)
+            signature = (str(t_name), canonical_args)
+            if signature in seen_tool_calls:
+                return tc, {"ok": False, "error": "Duplicate tool call blocked."}
+            seen_tool_calls.add(signature)
             out = await _dispatch_nim_tool(t_name, t_args, state, collected_items)
             return tc, out
 
         batch_results = await asyncio.gather(*(_exec_one(tc) for tc in tool_calls))
         for tc, out in batch_results:
-            fn_name = (tc.get("function") or {}).get("name", "tool")
+            fn_payload = tc.get("function") if isinstance(tc, dict) else None
+            fn_name = fn_payload.get("name", "tool") if isinstance(fn_payload, dict) else "tool"
             steps.append({
                 "tool": fn_name,
                 "status": "done" if out.get("ok", True) else "partial",
@@ -1318,6 +1369,22 @@ async def _run_nim_agent_loop(
                 "tool_call_id": tc.get("id") or f"call_{uuid.uuid4().hex[:8]}",
                 "content": serialized,
             })
+        if tool_limit_hit:
+            messages.append({
+                "role": "user",
+                "content": "The safe tool-call limit blocked additional calls. Synthesize only from observed results and state what could not be verified.",
+            })
+            final_res = await state.nim.chat_completion(
+                api_key=api_key,
+                role=role,
+                messages=messages,
+                tools=None,
+                temperature=0.35,
+                max_tokens=2048,
+            )
+            final_text = (final_res or {}).get("content") or "I reached the safe tool-call limit before finishing. Please narrow the task and try again."
+            used_model = (final_res or {}).get("model") or used_model
+            break
     else:
         # Exhausted max_turns after tool calls: synthesize final answer cleanly
         messages.append({
@@ -1486,7 +1553,6 @@ async def run_mirai_intelligence(
     user_name: str = "",
     project_memory: Optional[list[str]] = None,
     history: Optional[list[dict[str, Any]]] = None,
-    override_api_key: str = "",
     default_api_key: str = "",
     model_name: str = "",
     mode_override: str = "",
@@ -1584,6 +1650,20 @@ async def run_mirai_intelligence(
 
     # 3. Consent Gate for allowlisted Windows device actions
     if route["device_action"]:
+        if not state.permissions.get("device_control", False):
+            return {
+                "kind": "chat",
+                "title": "",
+                "body": f"{name_prefix}device control is disabled. Enable its permission before requesting an action.",
+                "items": [],
+                "steps": [{"tool": "consent_gate", "status": "blocked", "detail": "Device control permission is disabled"}],
+                "plan": route["plan"],
+                "mode": "fable",
+                "effort": "low",
+                "verification": {"status": "blocked", "evidence_sources": 0, "retries": 0},
+                "highlights": [],
+                "pending_confirmation": None,
+            }
         pending = state.issue_confirmation("device_control", route["device_action"])
         act_label = route["device_action"]["action"].replace("_", " ")
         tgt_label = f" {route['device_action']['target']}" if route["device_action"].get("target") else ""
@@ -1604,6 +1684,22 @@ async def run_mirai_intelligence(
 
     # 4. Direct Astra Diagnostics
     if route["intent"] == "diagnostics" and mode == "astra":
+        if not state.permissions.get("system_telemetry", False):
+            body = f"{name_prefix}system telemetry is disabled. Enable its permission to view device diagnostics."
+            return {
+                "kind": "chat",
+                "title": "",
+                "subtitle": "",
+                "body": body,
+                "items": [],
+                "steps": [{"tool": "telemetry", "status": "blocked", "detail": "System telemetry permission is disabled"}],
+                "plan": route["plan"],
+                "mode": "astra",
+                "effort": "low",
+                "verification": {"status": "blocked", "evidence_sources": 0, "retries": 0},
+                "highlights": [],
+                "pending_confirmation": None,
+            }
         tel = get_system_telemetry()
         body = (
             f"{name_prefix}everything is running smoothly — CPU is at {tel['cpu_percent']}%, "
@@ -1628,7 +1724,7 @@ async def run_mirai_intelligence(
 
     steps: list[dict[str, str]] = []
     recalled = state.memory.recall_memory(clean_prompt, limit=6)
-    api_key = get_nim_api_key(override_api_key or default_api_key)
+    api_key = (default_api_key or get_nim_api_key()).strip()
 
     # 5. Unified NVIDIA NIM Multi-Turn MoA Loop when NIM key is configured
     if api_key:
@@ -1707,26 +1803,34 @@ async def run_mirai_intelligence(
             evidence_lines.append(f"`{math_match.group(1).strip()}` = **{ans}**")
 
     if is_diagnostics_query(clean_prompt):
-        tel = get_system_telemetry()
-        steps.append({"tool": "telemetry", "status": "done", "detail": f"CPU {tel['cpu_percent']}%"})
-        evidence_lines.append(
-            f"**System Overview ({tel['os']})**\n"
-            f"- CPU: **{tel['cpu_percent']}%**\n"
-            f"- Memory: **{tel['ram_used_gb']} / {tel['ram_total_gb']} GB ({tel['ram_percent']}%)**\n"
-            f"- Storage: **{tel['disk_percent']}%**"
-        )
+        if state.permissions.get("system_telemetry", False):
+            tel = get_system_telemetry()
+            steps.append({"tool": "telemetry", "status": "done", "detail": f"CPU {tel['cpu_percent']}%"})
+            evidence_lines.append(
+                f"**System Overview ({tel['os']})**\n"
+                f"- CPU: **{tel['cpu_percent']}%**\n"
+                f"- Memory: **{tel['ram_used_gb']} / {tel['ram_total_gb']} GB ({tel['ram_percent']}%)**\n"
+                f"- Storage: **{tel['disk_percent']}%**"
+            )
+        else:
+            steps.append({"tool": "telemetry", "status": "blocked", "detail": "System telemetry permission is disabled"})
+            evidence_lines.append("System telemetry is disabled; enable its permission to view device diagnostics.")
 
     if route["intent"] == "workspace_inspect":
-        ws = safe_workspace_inspect(clean_prompt)
-        steps.append({"tool": "workspace_inspector", "status": "done", "detail": str(ws["file_count_sampled"])})
-        evidence_lines.append(
-            f"**Workspace Overview (`{ws['project_root']}`)**\n"
-            + "\n".join(f"- `{f}`" for f in ws["sample_files"][:10])
-        )
+        if state.permissions.get("workspace_read", False):
+            ws = safe_workspace_inspect(clean_prompt)
+            steps.append({"tool": "workspace_inspector", "status": "done", "detail": str(ws["file_count_sampled"])})
+            evidence_lines.append(
+                f"**Workspace Overview (`{ws['project_root']}`)**\n"
+                + "\n".join(f"- `{f}`" for f in ws["sample_files"][:10])
+            )
+        else:
+            steps.append({"tool": "workspace_inspector", "status": "blocked", "detail": "Workspace read permission is disabled"})
+            evidence_lines.append("Workspace access is disabled; enable workspace read permission to inspect project files.")
 
     low_clean = clean_prompt.lower()
     if any(k in low_clean for k in ("security", "bug hunter", "bughunter", "loophole", "vulnerability", "infisical", "audit")):
-        audit = run_security_audit()
+        audit = run_security_audit() if state.permissions.get("workspace_read", False) else {"ok": False}
         if audit.get("ok"):
             steps.append({"tool": "security_audit", "status": "done", "detail": str(audit["files_scanned"])})
             findings_txt = (
@@ -1740,6 +1844,9 @@ async def run_mirai_intelligence(
                 f"- Infisical Runtime Guard: **{'Active' if audit['infisical_active'] else 'Local Safe Mode'}**\n"
                 f"- Browser Harness CDP: **{'Installed' if audit['browser_harness_installed'] else 'Available via pip/uv'}**"
             )
+        else:
+            steps.append({"tool": "security_audit", "status": "blocked", "detail": "Workspace read permission is disabled"})
+            evidence_lines.append("Workspace access is disabled; enable workspace read permission to run a project audit.")
 
     if any(k in low_clean for k in ("skill", "skills", "capabilities", "react bits", "react-bits", "browser harness", "browser-harness")):
         steps.append({"tool": "skill_lookup", "status": "done", "detail": str(len(INSTALLED_SKILLS_CATALOG))})
@@ -1760,20 +1867,20 @@ async def run_mirai_intelligence(
     async_tasks: list[tuple[str, Awaitable[Any]]] = []
 
     w_match = re.search(r"weather(?:\s+in|\s+at|\s+for)?\s+([a-zA-Z\s,.-]{2,40})", clean_prompt, re.I)
-    if w_match:
+    if w_match and state.permissions.get("web_search", False):
         city = re.sub(r"\b(today|now|right now|please)\b", "", w_match.group(1), flags=re.I).strip(" ?.,")
         async_tasks.append(("weather", run_with_stall_guard(fetch_weather(city), 6.5)))
 
     url_match = re.search(r"https?://[^\s<>\"']+", clean_prompt)
-    if url_match and is_public_url(url_match.group(0)):
+    if url_match and is_public_url(url_match.group(0)) and state.permissions.get("web_search", False):
         async_tasks.append(("url_reader", run_with_stall_guard(fetch_public_url_excerpt(url_match.group(0)), 6.5)))
 
     wants_news = bool(re.search(r"\b(news|latest|headline|headlines|update|updates|article|articles|trending|today)\b", clean_prompt, re.I)) and not is_planning
     wants_encyclopedic = is_encyclopedic_query(clean_prompt)
-    if not prefetched_web and wants_news:
+    if not prefetched_web and wants_news and state.permissions.get("web_search", False):
         async_tasks.append(("news", run_with_stall_guard(search_live_news(clean_prompt, limit=5), 8.0, default=[])))
         async_tasks.append(("hn", run_with_stall_guard(search_hacker_news(clean_prompt, limit=3), 6.5, default=[])))
-    if not prefetched_web and wants_encyclopedic and not evidence_lines:
+    if not prefetched_web and wants_encyclopedic and not evidence_lines and state.permissions.get("web_search", False):
         async_tasks.append(("wiki", run_with_stall_guard(search_wikipedia(clean_prompt), 6.5)))
 
     result_map: dict[str, Any] = {}

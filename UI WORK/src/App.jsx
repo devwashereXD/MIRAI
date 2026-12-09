@@ -274,14 +274,19 @@ export default function App() {
     device_control: true,
   });
   const devicePlatform = useMemo(() => detectDevicePlatform(), []);
-  const [cloudConfig, setCloudConfig] = useState(() =>
-    loadSaved('mirai_cloud_config', { mode: 'auto', cloudUrl: '', cloudKey: '' })
-  );
+  const [cloudConfig, setCloudConfig] = useState(() => {
+    const saved = loadSaved('mirai_cloud_config', { mode: 'auto', cloudUrl: '' });
+    return {
+      mode: saved?.mode || 'auto',
+      cloudUrl: typeof saved?.cloudUrl === 'string' ? saved.cloudUrl : '',
+    };
+  });
   const [infisicalProtected, setInfisicalProtected] = useState(false);
   const [telemetry, setTelemetry] = useState(null);
   const [activeBrain, setActiveBrain] = useState('normal');
   const [killSwitch, setKillSwitch] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [voicePhase, setVoicePhase] = useState('idle');
+  const [voiceMessage, setVoiceMessage] = useState('');
 
   const shellRef = useRef(null);
   const rippleLayerRef = useRef(null);
@@ -771,30 +776,83 @@ export default function App() {
       stopAudio();
       return;
     }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setIsVoiceActive((v) => !v);
+    if (window.MiraiAndroid?.postMessage) {
+      if (voicePhase === 'recording' || voicePhase === 'ready') {
+        window.MiraiAndroid.postMessage('stopVoiceRecognition');
+        setVoicePhase('processing');
+        return;
+      }
+      if (voicePhase === 'processing' || voicePhase === 'requesting_permission') return;
+      setVoicePhase('requesting_permission');
+      setVoiceMessage('');
+      window.MiraiAndroid.postMessage('startVoiceRecognition');
       return;
     }
-    if (listening && recognitionRef.current) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      setVoicePhase('error');
+      setVoiceMessage('Voice input is not supported in this browser.');
+      return;
+    }
+    if ((voicePhase === 'recording' || voicePhase === 'ready') && recognitionRef.current) {
       recognitionRef.current.stop();
-      setListening(false);
+      setVoicePhase('processing');
       return;
     }
     const rec = new SR();
     rec.lang = 'en-US';
     rec.interimResults = false;
+    let hasTranscript = false;
+    let failed = false;
     rec.onresult = (evt) => {
       const transcript = evt.results?.[0]?.[0]?.transcript || '';
-      setListening(false);
-      if (transcript.trim()) sendPrompt(transcript);
+      hasTranscript = Boolean(transcript.trim());
+      if (hasTranscript) {
+        setInput(transcript.trim());
+        setVoicePhase('transcribed');
+        setVoiceMessage('Transcription ready to edit.');
+      }
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      failed = true;
+      setVoicePhase('error');
+      setVoiceMessage('Voice input did not finish. Tap the microphone to try again.');
+    };
+    rec.onend = () => {
+      recognitionRef.current = null;
+      if (!hasTranscript && !failed) setVoicePhase('idle');
+    };
     recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
+    setVoicePhase('recording');
+    setVoiceMessage('Listening.');
+    try {
+      rec.start();
+    } catch {
+      recognitionRef.current = null;
+      setVoicePhase('error');
+      setVoiceMessage('Voice input could not start. Tap the microphone to try again.');
+    }
   };
+
+  useEffect(() => {
+    const onAndroidTranscript = (event) => {
+      const transcript = String(event.detail || '').trim();
+      if (transcript) setInput(transcript);
+    };
+    const onAndroidVoiceState = (event) => {
+      const state = event.detail?.state;
+      if (!['ready', 'recording', 'processing', 'transcribed', 'error'].includes(state)) return;
+      setVoicePhase(state);
+      setVoiceMessage(String(event.detail?.message || ''));
+    };
+
+    window.addEventListener('mirai-android-transcript', onAndroidTranscript);
+    window.addEventListener('mirai-android-voice-state', onAndroidVoiceState);
+    return () => {
+      window.removeEventListener('mirai-android-transcript', onAndroidTranscript);
+      window.removeEventListener('mirai-android-voice-state', onAndroidVoiceState);
+    };
+  }, []);
 
   const switchBrain = async (brainId) => {
     setActiveBrain(brainId);
@@ -1181,11 +1239,25 @@ export default function App() {
             </button>
             <button
               type="button"
-              className={`voice-toggle-btn ${isVoiceActive || listening ? 'active' : ''}`}
+              className={`voice-toggle-btn ${isVoiceActive || voicePhase === 'recording' || voicePhase === 'processing' ? 'active' : ''}`}
               onClick={toggleVoiceInput}
+              title={voiceMessage || 'Voice input'}
+              aria-label={voiceMessage || 'Voice input'}
             >
               <AudioLines size={15} />
-              <span>{listening ? 'Listening' : isVoiceActive ? 'Speaking' : 'Voice'}</span>
+              <span>
+                {voicePhase === 'recording'
+                  ? 'Listening'
+                  : voicePhase === 'processing'
+                    ? 'Processing'
+                    : voicePhase === 'transcribed'
+                      ? 'Text ready'
+                      : voicePhase === 'error'
+                        ? 'Try again'
+                        : isVoiceActive
+                          ? 'Speaking'
+                          : 'Voice'}
+              </span>
             </button>
           </div>
         </header>
@@ -1783,17 +1855,7 @@ export default function App() {
                     placeholder="Optional Cloud Server URL (https://...)"
                     aria-label="Optional Cloud Server URL"
                   />
-                  <input
-                    id="mirai-cloud-key"
-                    name="cloudKey"
-                    type="password"
-                    autoComplete="off"
-                    className="cloud-field"
-                    value={cloudConfig.cloudKey}
-                    onChange={(e) => setCloudConfig((prev) => ({ ...prev, cloudKey: e.target.value }))}
-                    placeholder="Optional NVIDIA NIM API Key (nvapi-...)"
-                    aria-label="Optional NVIDIA NIM API Key"
-                  />
+                  <p className="cloud-key-note">NVIDIA access is configured on the server. MIRAI does not save or send API keys from this device.</p>
                 </form>
 
                 <div className="settings-actions-grid">

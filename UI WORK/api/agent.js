@@ -7,21 +7,21 @@ const HEAVY_PATTERN = /\b(architect|architecture|analyze|audit|build|compare|com
 const NIM_MODEL_CHAINS = {
   astra: [
     process.env.MIRAI_NIM_ASTRA_MODEL || 'deepseek-ai/deepseek-v4-flash',
-    'deepseek-ai/deepseek-v3.2',
-    'nvidia/llama-3.1-nemotron-70b-instruct',
+    'nvidia/nemotron-3.5-bolt-e4b',
+    'nvidia/nvidia-nemotron-nano-9b-v2',
   ],
   nano: [
-    process.env.MIRAI_NIM_NANO_MODEL || 'nvidia/llama-3.1-nemotron-nano-8b-v1',
-    'qwen/qwen2.5-7b-instruct',
+    process.env.MIRAI_NIM_NANO_MODEL || 'nvidia/nvidia-nemotron-nano-9b-v2',
+    'deepseek-ai/deepseek-v4-flash',
   ],
   fable: [
-    process.env.MIRAI_NIM_FABLE_MODEL || 'deepseek-ai/deepseek-v3.2',
+    process.env.MIRAI_NIM_FABLE_MODEL || 'deepseek-ai/deepseek-v4-pro',
     'nvidia/llama-3.3-nemotron-super-49b-v1.5',
-    'nvidia/llama-3.1-nemotron-70b-instruct',
+    'nvidia/nemotron-3-super-120b-a12b',
   ],
   ultra: [
     process.env.MIRAI_NIM_ULTRA_MODEL || 'nvidia/llama-3.1-nemotron-ultra-253b-v1',
-    'deepseek-ai/deepseek-v3.2',
+    'deepseek-ai/deepseek-v4-pro',
     'nvidia/llama-3.3-nemotron-super-49b-v1.5',
   ],
 };
@@ -128,16 +128,54 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 32 * 1024) {
+      return res.status(413).json({ ok: false, reply: 'That request is too large.' });
+    }
     const prompt = String(body.prompt || body.message || '').trim();
     const userName = String(body.user_name || '').trim();
     const brain = String(body.brain || 'normal').trim().toLowerCase();
     const modeOverride = String(body.mode_override || '').trim().toLowerCase();
     const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
     const memory = Array.isArray(body.project_memory) ? body.project_memory.slice(-6) : [];
-    const nimKey = String(req.headers['x-nvidia-key'] || process.env.NVIDIA_API_KEY || process.env.NVIDIA_NIM_API_KEY || '').trim();
+    const nimKey = String(process.env.NVIDIA_API_KEY || process.env.NVIDIA_NIM_API_KEY || '').trim();
 
     if (!prompt) {
       return res.status(400).json({ ok: false, reply: "I'm listening." });
+    }
+    if (prompt.length > 12_000) {
+      return res.status(413).json({ ok: false, reply: 'Please shorten that message and try again.' });
+    }
+
+    if (nimKey) {
+      const turnstileSecret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
+      const turnstileToken = String(body.turnstile_token || '').trim();
+      if (!turnstileSecret || !turnstileToken || turnstileToken.length > 4096) {
+        return res.status(403).json({ ok: false, reply: 'Please complete the security check and try again.' });
+      }
+      try {
+        const verifyResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            secret: turnstileSecret,
+            response: turnstileToken,
+            remoteip: req.headers['cf-connecting-ip'] || undefined,
+          }),
+          signal: AbortSignal.timeout(8_000),
+        });
+        const verification = verifyResponse.ok ? await verifyResponse.json() : {};
+        const allowedHostnames = String(process.env.TURNSTILE_ALLOWED_HOSTNAMES || 'mirai-81b.pages.dev')
+          .split(',')
+          .map((hostname) => hostname.trim().toLowerCase())
+          .filter(Boolean);
+        if (verification.success !== true
+            || verification.action !== 'mirai_chat'
+            || !allowedHostnames.includes(String(verification.hostname || '').toLowerCase())) {
+          return res.status(403).json({ ok: false, reply: 'The security check expired. Please try again.' });
+        }
+      } catch {
+        return res.status(503).json({ ok: false, reply: 'MIRAI could not verify this request. Please try again soon.' });
+      }
     }
 
     const { mode, effort } = classifyEdgeTask(prompt, modeOverride, brain);

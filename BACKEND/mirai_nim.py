@@ -23,10 +23,9 @@ def get_nim_base_url() -> str:
     return raw or DEFAULT_NIM_BASE_URL
 
 
-def get_nim_api_key(override_key: str = "") -> str:
+def get_nim_api_key() -> str:
     return (
-        override_key
-        or os.getenv("NVIDIA_API_KEY", "")
+        os.getenv("NVIDIA_API_KEY", "")
         or os.getenv("NVIDIA_NIM_API_KEY", "")
     ).strip()
 
@@ -38,33 +37,31 @@ def get_role_model_chain(role: str) -> list[str]:
             "MIRAI_NIM_ASTRA_MODEL",
             [
                 "deepseek-ai/deepseek-v4-flash",
-                "deepseek-ai/deepseek-v3.2",
-                "nvidia/llama-3.1-nemotron-70b-instruct",
-                "qwen/qwen2.5-7b-instruct",
+                "nvidia/nemotron-3.5-bolt-e4b",
+                "nvidia/nvidia-nemotron-nano-9b-v2",
             ],
         ),
         "nano": (
             "MIRAI_NIM_NANO_MODEL",
             [
-                "nvidia/llama-3.1-nemotron-nano-8b-v1",
-                "qwen/qwen2.5-7b-instruct",
+                "nvidia/nvidia-nemotron-nano-9b-v2",
+                "nvidia/nemotron-3.5-bolt-e4b",
                 "deepseek-ai/deepseek-v4-flash",
             ],
         ),
         "fable": (
             "MIRAI_NIM_FABLE_MODEL",
             [
-                "deepseek-ai/deepseek-v3.2",
+                "deepseek-ai/deepseek-v4-pro",
                 "nvidia/llama-3.3-nemotron-super-49b-v1.5",
-                "deepseek-ai/deepseek-v4-pro-0813",
-                "nvidia/llama-3.1-nemotron-70b-instruct",
+                "nvidia/nemotron-3-super-120b-a12b",
             ],
         ),
         "ultra": (
             "MIRAI_NIM_ULTRA_MODEL",
             [
                 "nvidia/llama-3.1-nemotron-ultra-253b-v1",
-                "deepseek-ai/deepseek-v3.2",
+                "deepseek-ai/deepseek-v4-pro",
                 "nvidia/llama-3.3-nemotron-super-49b-v1.5",
             ],
         ),
@@ -72,8 +69,8 @@ def get_role_model_chain(role: str) -> list[str]:
             "MIRAI_NIM_CRITIC_MODEL",
             [
                 "nvidia/llama-3.3-nemotron-super-49b-v1.5",
-                "deepseek-ai/deepseek-v3.2",
-                "nvidia/llama-3.1-nemotron-70b-instruct",
+                "deepseek-ai/deepseek-v4-pro",
+                "nvidia/nemotron-3-super-120b-a12b",
             ],
         ),
     }
@@ -168,21 +165,9 @@ class NvidiaNimGateway:
                 if res.status_code in {401, 403}:
                     return {"error": f"NVIDIA NIM authentication rejected ({res.status_code})."}
 
-                # Some NIM models reject `tools`; retry the next candidate or without tools if last
+                # Continue to the next documented model if this model rejects the request.
                 if res.status_code in {400, 404, 422}:
-                    if tools and model_id == candidates[-1]:
-                        payload.pop("tools", None)
-                        payload.pop("tool_choice", None)
-                        try:
-                            res = await client.post(
-                                f"{self.base_url}/chat/completions",
-                                headers=headers,
-                                json=payload,
-                            )
-                        except Exception:
-                            continue
-                    else:
-                        continue
+                    continue
 
                 if res.status_code != 200:
                     continue

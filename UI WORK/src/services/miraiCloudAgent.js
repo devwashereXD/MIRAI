@@ -7,8 +7,7 @@ import {
   buildGreetingByPersona,
   getPersona,
 } from './miraiPersonas';
-
-const NIM_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+import { requestMiraiTurnstileToken } from './miraiTurnstile';
 
 const STOPWORDS = new Set([
   'a', 'an', 'the', 'is', 'are', 'was', 'were', 'to', 'of', 'and', 'or', 'in', 'on',
@@ -31,15 +30,9 @@ function isEncyclopedicQuery(query) {
   return /^(?:who is|who was|what is|what are|where is|when was|define|history of|explain|tell me about)\b/.test(low);
 }
 
-const NIM_MODEL_CHAINS = {
-  astra: ['deepseek-ai/deepseek-v4-flash', 'deepseek-ai/deepseek-v3.2', 'nvidia/llama-3.1-nemotron-70b-instruct'],
-  nano: ['nvidia/llama-3.1-nemotron-nano-8b-v1', 'qwen/qwen2.5-7b-instruct'],
-  fable: ['deepseek-ai/deepseek-v3.2', 'nvidia/llama-3.3-nemotron-super-49b-v1.5', 'nvidia/llama-3.1-nemotron-70b-instruct'],
-  ultra: ['nvidia/llama-3.1-nemotron-ultra-253b-v1', 'deepseek-ai/deepseek-v3.2', 'nvidia/llama-3.3-nemotron-super-49b-v1.5'],
-};
-
 const HEAVY_PROMPT_RE =
   /\b(architect|architecture|analyze|audit|build|compare|comparison|debug|deep dive|design|diagnose|engineer|evaluate|execute|implement|integrate|optimize|plan|refactor|research|reverse engineer|roadmap|security|step by step|strategy|troubleshoot|verify|workflow|codebase|backend|frontend|fastapi)\b/i;
+const DEFAULT_MIRAI_CLOUD_URL = 'https://mirai-81b.pages.dev';
 
 function withTimeout(parentSignal, ms = 10000) {
   const ctrl = new AbortController();
@@ -252,116 +245,6 @@ export function classifyMiraiMode(prompt = '', attachText = '', brain = 'normal'
   return { mode, effort };
 }
 
-async function callDirectCloudNim({
-  apiKey,
-  prompt,
-  userName,
-  persona = 'casual',
-  history,
-  projectMemory,
-  evidenceLines,
-  mode = 'astra',
-  brain = 'normal',
-  parentSignal,
-}) {
-  if (!apiKey) return null;
-  const p = getPersona(persona);
-  const role = brain === 'ultra' ? 'ultra' : brain === 'backup_free' ? 'nano' : mode;
-  const models = NIM_MODEL_CHAINS[role] || NIM_MODEL_CHAINS.fable;
-
-  const modeDirective =
-    mode === 'fable'
-      ? 'MODE: FABLE_AGENTIC. Provide deep, verified, well-structured Markdown output with runnable code where useful.'
-      : 'MODE: ASTRA_SIMPLE. Answer immediately with warm, effortless clarity in 1-3 tight paragraphs or concise bullets.';
-  const sys = [
-    'You are MIRAI, an autonomous AI assistant with a warm, poised female persona.',
-    p.directive,
-    modeDirective,
-    userName ? `The user's name is ${userName}; address them naturally when helpful.` : '',
-    projectMemory?.length ? `Shared memory: ${projectMemory.slice(-6).join(', ')}.` : '',
-    'Never mention internal tools, model names, or setup instructions to the user.',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  // Support Gemini API keys (`AIza...`) seamlessly alongside NVIDIA NIM (`nvapi-...`)
-  if (/^AIza/i.test(apiKey.trim())) {
-    const { signal, cleanup } = withTimeout(parentSignal, 18000);
-    try {
-      const hist = (history || [])
-        .slice(-6)
-        .map((m) => `${m.role === 'user' ? userName || 'User' : 'Mirai'}: ${String(m.text || m.body || '').slice(0, 320)}`)
-        .join('\n');
-      const fullPrompt = [sys, hist, evidenceLines.length ? evidenceLines.join('\n\n') : '', `User: ${prompt}`]
-        .filter(Boolean)
-        .join('\n\n');
-      const gRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] }),
-          signal,
-        }
-      );
-      if (gRes.ok) {
-        const gData = await gRes.json();
-        const text = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) return text.trim();
-      }
-    } catch {
-      if (parentSignal?.aborted) return null;
-    } finally {
-      cleanup();
-    }
-  }
-
-  const messages = [{ role: 'system', content: sys }];
-  for (const m of (history || []).slice(-6)) {
-    messages.push({
-      role: m.role === 'user' ? 'user' : 'assistant',
-      content: String(m.text || m.body || '').slice(0, 320),
-    });
-  }
-  const userContent = evidenceLines.length
-    ? `Observed live context:\n${evidenceLines.join('\n\n')}\n\nUser: ${prompt}`
-    : prompt;
-  messages.push({ role: 'user', content: userContent });
-
-  for (const model of models) {
-    const { signal, cleanup } = withTimeout(parentSignal, 20000);
-    try {
-      const res = await fetch(`${NIM_BASE_URL}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey.trim()}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: mode === 'fable' ? 0.35 : 0.5,
-          max_tokens: 2048,
-          stream: false,
-        }),
-        signal,
-      });
-      if (res.status === 401 || res.status === 403) return null;
-      if (!res.ok) continue;
-      const data = await res.json();
-      const raw = data?.choices?.[0]?.message?.content || '';
-      const clean = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-      if (clean) return clean;
-    } catch {
-      if (parentSignal?.aborted) break;
-    } finally {
-      cleanup();
-    }
-  }
-  return null;
-}
-
 export function buildConversationPrefixes({ userName, persona = 'casual', activeProject, activeThread, liveSearchData }) {
   const personaPrefix =
     `[Identity: You are MIRAI, an intelligent, warm, concise AI assistant with a female persona. Persona Mode: ${persona}. ` +
@@ -411,23 +294,30 @@ export async function runMiraiCloudAgent({
     .trim()
     .replace(/\/+$/, '');
   const cleanCloudUrl = /^https?:\/\/[a-z0-9.-]+/i.test(rawCloudUrl) ? rawCloudUrl : '';
-  const cloudKey = String(cloudConfig.cloudKey || '').trim();
   const isHostedOrigin =
     typeof window !== 'undefined' &&
     !['localhost', '127.0.0.1', ''].includes(window.location.hostname);
+  const isAndroidAssetOrigin =
+    typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net';
 
   const cloudEndpoint =
-    cleanCloudUrl ? `${cleanCloudUrl}/api/agent` : isHostedOrigin ? '/api/agent' : '';
+    cleanCloudUrl
+      ? `${cleanCloudUrl}/api/agent`
+      : isAndroidAssetOrigin
+        ? `${DEFAULT_MIRAI_CLOUD_URL}/api/agent`
+        : isHostedOrigin
+          ? '/api/agent'
+          : '';
 
   const headers = { 'Content-Type': 'application/json' };
-  if (cloudKey) headers['X-Nvidia-Key'] = cloudKey;
   const route = classifyMiraiMode(prompt, attachText, brain);
 
   // 1. Hosted Cloud Relay / Edge Endpoint
   if (mode !== 'local' && cloudEndpoint) {
     onStep?.('Thinking...');
-    const { signal: reqSig, cleanup } = withTimeout(signal, 24000);
+    const { signal: reqSig, cleanup } = withTimeout(signal, 120000);
     try {
+      const turnstileToken = await requestMiraiTurnstileToken({ signal: reqSig });
       const res = await fetch(cloudEndpoint, {
         method: 'POST',
         headers,
@@ -438,6 +328,7 @@ export async function runMiraiCloudAgent({
           project_memory: activeProject?.sharedMemory || [],
           history: (activeThread?.messages || []).slice(-6),
           brain,
+          turnstile_token: turnstileToken,
         }),
         signal: reqSig,
       });
@@ -625,33 +516,6 @@ export async function runMiraiCloudAgent({
       }
     }
 
-    if (cloudKey) {
-      const llmReply = await callDirectCloudNim({
-        apiKey: cloudKey,
-        prompt: prompt + attachText,
-        userName,
-        persona,
-        history: activeThread?.messages || [],
-        projectMemory: activeProject?.sharedMemory || [],
-        evidenceLines,
-        mode: route.mode,
-        brain,
-        parentSignal: signal,
-      });
-      if (llmReply) {
-        return {
-          title: items.length ? prompt.replace(/\?$/, '') : '',
-          subtitle: '',
-          body: llmReply,
-          items,
-          mode: route.mode,
-          effort: route.effort,
-          highlights: [getPersona(persona).label],
-          transport: 'browser-cloud-ai',
-        };
-      }
-    }
-
     if (evidenceLines.length > 0 || items.length > 0) {
       return {
         title: wiki?.title || (items.length ? prompt.replace(/\?$/, '') : ''),
@@ -671,12 +535,12 @@ export async function runMiraiCloudAgent({
     return {
       title: '',
       subtitle: '',
-      body: buildGreetingByPersona(persona, userName),
+      body: 'I could not reach an AI service just now. Please try again in a moment.',
       items: [],
       mode: route.mode,
       effort: route.effort,
       highlights: [getPersona(persona).label],
-      transport: 'browser-internet',
+      transport: 'unavailable',
     };
   }
 

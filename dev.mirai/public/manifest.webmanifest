@@ -1,0 +1,19 @@
+{
+  "name": "MIRAI · Autonomous AI",
+  "short_name": "MIRAI",
+  "description": "MIRAI autonomous voice, reasoning, and device intelligence workspace.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#030102",
+  "theme_color": "#030102",
+  "icons": [
+    {
+      "src": "/mirai-icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MIRAI security check</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+      html, body { margin: 0; min-height: 100%; background: transparent; }
+      body { display: grid; place-items: center; }
+      #message { color: #d9d4d8; font-size: 12px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div id="message">Verifying…</div>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const sitekey = params.get('sitekey') || '';
+      const parentOrigin = params.get('parent') || '';
+      const allowedParents = new Set([
+        'https://mirai-81b.pages.dev',
+        'https://appassets.androidplatform.net',
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+      ]);
+      const sendResult = (token) => {
+        if (allowedParents.has(parentOrigin)) {
+          window.parent.postMessage({ type: 'mirai-turnstile-result', token }, parentOrigin);
+        }
+      };
+
+      function renderWidget() {
+        const referrerOrigin = document.referrer ? new URL(document.referrer).origin : '';
+        if (!sitekey || !allowedParents.has(parentOrigin) || referrerOrigin !== parentOrigin) {
+          document.getElementById('message').textContent = 'Verification could not start.';
+          sendResult('');
+          return;
+        }
+        if (!window.turnstile) {
+          document.getElementById('message').textContent = 'Verification is unavailable.';
+          sendResult('');
+          return;
+        }
+
+        document.getElementById('message').remove();
+        const widgetId = window.turnstile.render(document.body, {
+          sitekey,
+          action: 'mirai_chat',
+          execution: 'execute',
+          appearance: 'execute',
+          callback: (token) => sendResult(token),
+          'error-callback': () => sendResult(''),
+          'expired-callback': () => sendResult(''),
+        });
+        window.turnstile.execute(widgetId);
+      }
+
+      window.addEventListener('load', renderWidget, { once: true });
+    </script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  </body>
+</html>

@@ -12,7 +12,6 @@
     android:label="MIRAI"
     android:icon="@mipmap/ic_launcher"
     android:hardwareAccelerated="true"
-    android:usesCleartextTraffic="true"
     android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
     <activity

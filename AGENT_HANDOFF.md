@@ -1,0 +1,43 @@
+# MIRAI · Complete AI Agent Handoff & Continuation Guide
+
+Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, **Codex**, **Cursor**, or any coding agent with zero context or quality loss.
+
+---
+
+## 1. What MIRAI Is
+**MIRAI** is Vasu's (`devwashereXD`) autonomous AI assistant across **Web, PWA, Windows Desktop (`.exe`), and Android 5.0+ (`.apk`)**, backed by a FastAPI + NVIDIA NIM Mixture-of-Agents (MoA) engine and hosted on Cloudflare Pages (`https://mirai-81b.pages.dev/`).
+
+## 2. Folder Layout in This Bundle
+- `BACKEND/` — FastAPI v4 server (`127.0.0.1:8765`), NVIDIA NIM gateway (`mirai_nim.py`), intelligence & tools (`mirai_intelligence.py`), `tiktoken` + `bm25s` token optimizer (`mirai_token_optimizer.py`), SQLite memory (`mirai_memory.py`), Edge-TTS female voice (`mirai_tts.py`), standalone `.exe` launcher (`mirai_desktop.py`), and unit tests (`test_mirai_engine.py`).
+- `UI WORK/` — React 19 + Vite frontend (`App.jsx`, `InstallerPage.jsx`, `TransformingHexOrb.jsx`, `OrbPersonaController.jsx`, `MiraiBootSplash.jsx`, `MiraiConversationModal.jsx`, `miraiCloudAgent.js`, `miraiPermissions.js`, `miraiPersonas.js`, `miraiVoice.js`, PWA `manifest.webmanifest` + `sw.js` + `mirai-icon.jpg`).
+- `dev.mirai/` — Standalone copy of the **Cloudflare Pages Portfolio & Backup Site** (`install.html`, `InstallerPage.jsx`, `functions/_middleware.js`, `functions/api/agent.js`, `wrangler.toml`, `public/`).
+- `android/` — Native Android 5.0+ (`minSdk 21`) WebView wrapper (`AndroidManifest.xml`, `MainActivity.java`, `mipmap-xxxhdpi/ic_launcher.jpg`).
+- `installers/` — One-click Windows (`.bat` / `.ps1`) and macOS/Linux (`.sh`) setup scripts.
+- `.github/workflows/` — Automated CI for `MIRAI-Windows.exe` (`build-windows-exe.yml`), `MIRAI-android5-debug.apk` (`build-mirai-apk.yml`), and `playwright.yml`.
+- Root `src/` and `package.json` — Additional Vite shell and Playwright harness; `playwright.config.js` serves `UI WORK/` at port 5199.
+
+### Verified Continuation State (2026-12-09)
+- Read `AGENTS.md`; its five persona modes and orb-first rules remain authoritative. The pasted directive's request to remove personas conflicts with those explicit project rules, so personas are preserved.
+- The Pages Function and `turnstile.html` are under `UI WORK/`; matching copies are kept in `dev.mirai/`. Android APK CI packages `UI WORK/dist`.
+- Backend capabilities default to denied, request bodies are capped at 256 KiB, device actions require permission plus confirmation, and NVIDIA credentials are read only from server environment variables.
+- FastAPI accepts loopback clients by default. Set server-side `MIRAI_API_TOKEN` to require a shared bearer token for remote HTTP/WebSocket clients; this is not per-user authentication or a rate limit. Keep public exposure disabled until tenant isolation and durable abuse controls exist.
+- See `engineering/TASK_STATE.md` for tested changes, blockers, and exact next steps. This supplied source bundle has no `.git` directory, so its prior local commit history and working-tree baseline are unavailable; the canonical GitHub repository is linked above.
+
+## 3. Backend API Contract (`127.0.0.1:8765`)
+- `GET /health` — Status, `mirai-nim-moa-v4`, `skills_count`, `telemetry`, `nim_ready`.
+- `POST /api/agent` & `POST /chat` — Unified reasoning + live tools (weather, news, calc, diagnostics, workspace audit).
+- `GET /api/permissions` & `POST /api/permissions` — Process-local capability toggles (all default denied) + `grant_all`.
+- `GET /api/tokens` — `tiktoken` + `bm25s` token optimization metrics.
+- `GET /api/skills` — Indexed workspace skills + security audit summary.
+- `POST /tts` — Edge-TTS MP3 synthesis with persona prosody.
+- `WS /ws/ultron` — Live progress/status events; not token-by-token response streaming.
+
+## 4. Current Status & Next Steps for Any Continuing Agent
+- **Live Sites & Releases:**
+  - Cloudflare Portfolio & Installer: `https://mirai-81b.pages.dev/` (Web App at `/app`)
+  - GitHub Repo: `https://github.com/devwashereXD/MIRAI`
+  - Windows `.exe` Release: `MIRAI-Windows.exe` (`v1.0-latest`)
+  - Android 5+ `.apk` Release: `MIRAI-android5-debug.apk` (`v1.0-latest` / `v2.0`)
+- **Recommended Next Upgrades:**
+  1. Set `NVIDIA_API_KEY` only as a backend or Cloudflare Pages server-side secret; also configure Turnstile site/secret keys before cloud inference.
+  2. Implement end-to-end token streaming from the backend into `App.jsx`; the current WebSocket emits progress/status events, not token deltas.

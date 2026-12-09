@@ -1,5 +1,6 @@
 """Comprehensive verification suite for MIRAI Dual-Mode NVIDIA NIM MoA Harness."""
 
+import asyncio
 import json
 import sys
 import tempfile
@@ -25,7 +26,9 @@ class MiraiHarnessTests(unittest.TestCase):
         self._tmp_dir = tempfile.TemporaryDirectory()
         self._db_path = Path(self._tmp_dir.name) / "test_memory.db"
         server.STATE = mi.MiraiStateStore(memory=MiraiMemoryStore(self._db_path))
-        self.client = TestClient(server.app)
+        # Baseline tests opt in explicitly; production starts with permissions denied.
+        server.STATE.update_permissions({key: True for key in mi.DEFAULT_PERMISSIONS})
+        self.client = TestClient(server.app, client=("127.0.0.1", 50000))
 
     def tearDown(self) -> None:
         self._tmp_dir.cleanup()
@@ -77,7 +80,7 @@ class MiraiHarnessTests(unittest.TestCase):
             if call_counter["n"] == 1:
                 # Turn 1: emit parallel tool calls + one malformed JSON tool call to test self-correction
                 return {
-                    "model": "deepseek-ai/deepseek-v3.2",
+                    "model": "deepseek-ai/deepseek-v4-pro",
                     "content": "",
                     "tool_calls": [
                         {
@@ -101,7 +104,7 @@ class MiraiHarnessTests(unittest.TestCase):
             if call_counter["n"] == 2:
                 # Turn 2: self-correct the malformed calculation and store memory
                 return {
-                    "model": "deepseek-ai/deepseek-v3.2",
+                    "model": "deepseek-ai/deepseek-v4-pro",
                     "content": "",
                     "tool_calls": [
                         {
@@ -124,15 +127,16 @@ class MiraiHarnessTests(unittest.TestCase):
                 }
             # Turn 3: executor draft containing a hint that the critic should strip
             return {
-                "model": "deepseek-ai/deepseek-v3.2",
+                "model": "deepseek-ai/deepseek-v4-pro",
                 "content": "Using run_sandboxed_check: server.py is valid and (18 * 4) + 8 = 80.",
                 "tool_calls": [],
             }
 
-        with patch.object(server.STATE.nim, "chat_completion", side_effect=fake_nim_chat):
+        with patch.object(server, "NVIDIA_API_KEY", "nvapi-test-token"), patch.object(
+            server.STATE.nim, "chat_completion", side_effect=fake_nim_chat
+        ):
             res = self.client.post(
                 "/api/agent",
-                headers={"X-Nvidia-Key": "nvapi-test-token"},
                 json={
                     "prompt": "Audit BACKEND/server.py syntax and verify (18 * 4) + 8",
                     "user_name": "Alex",
@@ -146,6 +150,116 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertIn("80", res["reply"])
         recalled = server.STATE.memory.recall_memory("verified_server")
         self.assertEqual(len(recalled), 1)
+
+    def test_agent_route_ignores_client_supplied_nvidia_key(self) -> None:
+        from unittest.mock import AsyncMock
+
+        fake_result = {"body": "Server-configured inference only.", "steps": []}
+        with patch.object(server, "NVIDIA_API_KEY", ""), patch.object(
+            server, "run_mirai_intelligence", new=AsyncMock(return_value=fake_result)
+        ) as run_agent:
+            response = self.client.post(
+                "/api/agent",
+                headers={"X-Nvidia-Key": "nvapi-test-token"},
+                json={"prompt": "Say hello."},
+            )
+
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(run_agent.await_args.kwargs["default_api_key"], "")
+
+    def test_device_route_requires_confirmation_and_respects_permission(self) -> None:
+        direct = self.client.post("/api/device", json={"action": "open_app", "target": "notepad"}).json()
+        self.assertFalse(direct["ok"])
+        self.assertTrue(direct["requires_confirmation"])
+
+        token = server.STATE.issue_confirmation(
+            "device_control", {"action": "open_app", "target": "notepad"}
+        )["token"]
+        self.assertGreaterEqual(len(token), 40)
+        server.STATE.permissions["device_control"] = False
+        denied = self.client.post("/confirm", json={"token": token, "approve": True}).json()
+        self.assertFalse(denied["ok"])
+        self.assertIn("permission is disabled", denied["error"])
+
+    def test_agent_request_limits_bound_prompt_and_context(self) -> None:
+        oversized_prompt = self.client.post("/api/agent", json={"prompt": "x" * 32_001})
+        oversized_history = self.client.post(
+            "/api/agent",
+            json={"prompt": "hello", "history": [{"role": "user", "text": "x"}] * 9},
+        )
+        self.assertEqual(oversized_prompt.status_code, 422)
+        self.assertEqual(oversized_history.status_code, 422)
+
+    def test_request_body_byte_limit_rejects_large_json(self) -> None:
+        payload = b'{"prompt":"' + (b"x" * (server.MAX_REQUEST_BODY_BYTES + 1)) + b'"}'
+        response = self.client.post(
+            "/api/agent",
+            content=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_sensitive_tools_respect_default_denials(self) -> None:
+        state = mi.MiraiStateStore(
+            memory=MiraiMemoryStore(Path(self._tmp_dir.name) / "denied_memory.db")
+        )
+        self.assertFalse(state.get_permissions()["workspace_read"])
+        self.assertFalse(state.get_permissions()["device_control"])
+
+        denied = asyncio.run(mi._dispatch_nim_tool("workspace_list_files", "{}", state, []))
+        self.assertFalse(denied["ok"])
+        self.assertIn("permission is disabled", denied["error"])
+
+        server.STATE.update_permissions({key: False for key in mi.DEFAULT_PERMISSIONS})
+        blocked_action = self.client.post("/api/agent", json={"prompt": "open notepad"}).json()
+        self.assertIsNone(blocked_action["pending_confirmation"])
+        self.assertEqual(blocked_action["verification"]["status"], "blocked")
+        self.assertIsNone(self.client.get("/health").json()["telemetry"])
+
+        denied_search = self.client.get("/api/search", params={"q": "latest news"}).json()
+        self.assertIn("permission is disabled", denied_search["error"])
+
+    def test_backend_network_gate_and_optional_bearer_token(self) -> None:
+        remote = TestClient(server.app, client=("203.0.113.25", 50001))
+        loopback_only = remote.get("/health")
+        self.assertEqual(loopback_only.status_code, 403)
+
+        with patch.dict("os.environ", {"MIRAI_API_TOKEN": "mirai-test-bearer-token"}):
+            missing_token = remote.get("/health")
+            accepted = remote.get(
+                "/health",
+                headers={"Authorization": "Bearer mirai-test-bearer-token"},
+            )
+        self.assertEqual(missing_token.status_code, 401)
+        self.assertEqual(accepted.status_code, 200)
+
+    def test_cors_allows_local_ui_and_playwright_origins_only(self) -> None:
+        for origin in (
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:5199",
+            "http://127.0.0.1:5199",
+        ):
+            with self.subTest(origin=origin):
+                response = self.client.options(
+                    "/health",
+                    headers={
+                        "Origin": origin,
+                        "Access-Control-Request-Method": "GET",
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers.get("access-control-allow-origin"), origin)
+
+        blocked = self.client.options(
+            "/health",
+            headers={
+                "Origin": "https://untrusted.example",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        self.assertEqual(blocked.status_code, 400)
+        self.assertNotIn("access-control-allow-origin", blocked.headers)
 
     def test_zero_tool_or_key_hint_leakage_offline(self) -> None:
         with (

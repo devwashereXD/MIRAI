@@ -19,9 +19,13 @@ __pycache__/
 *.py[cod]
 .env
 .env.*
+!.env.example
+!BACKEND/.env.example
+!UI WORK/.env.example
 *.db
 *.sqlite
 *.sqlite3
+secrets_backup.zip
 installers/launch-mirai.bat
 installers/launch-mirai.sh
 GEMINI.md

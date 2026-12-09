@@ -37,7 +37,7 @@ function Install-WindowsApp {
 cd /d "$BackendDir"
 start "MIRAI Backend" /min cmd /c "venv\Scripts\uvicorn.exe server:app --host 127.0.0.1 --port 8765"
 cd /d "$UiDir"
-start "MIRAI UI" /min cmd /c "npm run preview -- --port 5173 --host"
+start "MIRAI UI" /min cmd /c "npm run preview -- --port 5173 --host 127.0.0.1"
 timeout /t 2 /nobreak >nul
 start http://localhost:5173/
 "@
@@ -66,7 +66,7 @@ function Start-WebOrPwa([string]$ModeName) {
     Write-Host "Tip: In Chrome or Edge, click the Install icon in the address bar (or Customize & Security -> Install MIRAI)." -ForegroundColor Yellow
   }
   Start-Process "http://localhost:5173/"
-  npm run preview -- --port 5173 --host
+  npm run preview -- --port 5173 --host 127.0.0.1
 }
 
 function Show-ApkSetup {

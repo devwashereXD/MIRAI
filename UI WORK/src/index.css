@@ -1868,6 +1868,13 @@ input:focus-visible,
   gap: 7px;
 }
 
+.cloud-key-note {
+  margin: 0 2px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
 .cloud-field {
   width: 100%;
   box-sizing: border-box;
