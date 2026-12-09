@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09 (Asia/Kolkata)
 **Objective:** Continue the pasted MIRAI 2.0 engineering directive and the creator's autonomous agent hub direction.
-**Status:** In progress. Existing secure agent foundation remains; local skill indexing and permission-gated skill instruction loading are now implemented. Full workflow integrations, hosting identity, and mobile/device verification remain open.
+**Status:** In progress. Local skill indexing, permission-gated skill instructions, and the reference-led conversation-mode refresh are implemented. Full workflow integrations, hosting identity, and mobile/device verification remain open.
 
 ## Repository Safety
 
@@ -22,20 +22,21 @@
 - Installed dependencies: Node root and `UI WORK` npm installs; backend virtualenv; isolated scanner CLIs in Temp.
 - Expanded local skill discovery to project/user Codex, Codex plugin cache, `.agents`, and Gemini skill roots. This workstation currently indexes 157 skill files; IDs and descriptions are public metadata, while local file paths remain server-side.
 - Added ranked skill lookup and on-demand `SKILL.md` loading behind `workspace_read`, with instruction-size limits and redaction for known provider/bearer key assignments. System guidance treats skill contents as untrusted reference text, not permissions or executable integrations.
+- Updated conversation mode using the two supplied MP4 references: seamless theme-colored SVG trails run behind the existing `TransformingHexOrb`, a dotted ring reacts to listening/thinking/speaking state, and the transcript/control labels remain clear on mobile. Reduced-motion preference disables the animation. No reference MP4 was copied into the app bundle.
+- Added agent guidance to select up to five relevant skills for substantial tasks, while distinguishing skill references from available tools and permissions.
 - Hardened test isolation so backend unit tests blank real NIM credentials by default; tests with fake model calls opt in explicitly.
 - Added [AUTONOMY_CAPABILITY_MAP.md](../docs/AUTONOMY_CAPABILITY_MAP.md), which maps the supplied repository shortlist and requested Obsidian, Weaviate, media, browser, conversation, hosting, and device-control gaps without describing unconnected skill guides as tools.
 
 ## Verified Checks
 
-- Backend unittest: 18 passed in 0.872 s, including new skill discovery/permission/redaction coverage. Final test setup does not send prompts to live NIM.
+- Backend unittest: 18 passed in 0.868 s, including new skill discovery/permission/redaction coverage. Final test setup does not send prompts to live NIM.
 - Skill catalog smoke check: 157 files found; topic matching returned local video, motion, image, browser, React, spreadsheet, and Obsidian guides. No Weaviate guide was installed.
 - Windows installer completed; `MIRAI.lnk` points to the project launcher, and both local services returned HTTP 200. The launcher preview now binds to `127.0.0.1`.
-- Headed Playwright: 12/12 passed serially across Chromium, Firefox, WebKit. A separate local UI exercise rendered 30 profession prompts through a stubbed inference route; 1,000 loopback health checks had zero failures.
-- Playwright: 12 passed across Chromium/Firefox/WebKit.
-- Vite build: passed; frontend lint: exit 0 with warnings.
+- Playwright: 15/15 passed serially across Chromium, Firefox, and WebKit, including the 390×844 conversation view, looped trail animation, speaking ring, and reduced-motion setting.
+- Vite build: passed with 2,754 modules; frontend lint exits 0 with existing warnings.
 - Gitleaks filtered scan: 0 findings; Trivy: 0 npm CVEs, 0 misconfigurations, 0 secrets, 24 low license notices.
-- Profession UI exercise: 30 sample prompts rendered with mocked local NIM replies; 1,000 local `/health` requests at 40-way concurrency had 0 failures (p95 55.4 ms).
-- Semgrep and ZAP scans blocked by local tool startup/engine errors; Android SDK/build/device absent; no live NIM key.
+- Earlier profession UI exercise: 30 sample prompts rendered with mocked local NIM replies; 1,000 local `/health` requests at 40-way concurrency had 0 failures (p95 55.4 ms).
+- Semgrep and ZAP scans blocked by local tool startup/engine errors; Android SDK/build/device absent; live NIM authentication remains unverified.
 
 ## Exact Resume Instructions
 

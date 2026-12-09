@@ -1,9 +1,19 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Mic, MicOff, ArrowUp, Volume2, VolumeX, X, Radio } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import OrbPersonaController from './OrbPersonaController';
+import MiraiConversationMotionField from './MiraiConversationMotionField';
 import { getPersona } from '../services/miraiPersonas';
+
+const VOICE_RING_DOTS = Array.from({ length: 48 }, (_, index) => {
+  const angle = (index / 48) * Math.PI * 2 - Math.PI / 2;
+  return {
+    index,
+    x: 180 + Math.cos(angle) * 136,
+    y: 180 + Math.sin(angle) * 136,
+  };
+});
 
 export default function MiraiConversationModal({
   userName,
@@ -17,6 +27,7 @@ export default function MiraiConversationModal({
   onStopSpeech,
   onClose,
 }) {
+  const reduceMotion = useReducedMotion();
   const [convPhase, setConvPhase] = useState('idle'); // 'idle' | 'listening' | 'thinking' | 'speaking'
   const [statusLabel, setStatusLabel] = useState('Tap the mic or type to talk');
   const [userLine, setUserLine] = useState('');
@@ -110,11 +121,12 @@ export default function MiraiConversationModal({
       }
     };
 
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       if (!mountedRef.current) return;
       recRef.current = null;
       setConvPhase((prev) => (prev === 'listening' ? 'idle' : prev));
-      setStatusLabel('Ready');
+      const blocked = ['not-allowed', 'service-not-allowed'].includes(event?.error);
+      setStatusLabel(blocked ? 'Microphone access blocked · You can type below' : 'Mic stopped · Tap to try again');
     };
 
     rec.onend = () => {
@@ -129,6 +141,8 @@ export default function MiraiConversationModal({
       rec.start();
     } catch {
       recRef.current = null;
+      setConvPhase('idle');
+      setStatusLabel('Microphone unavailable · You can type below');
     }
   }, [onStopSpeech, stopListening]);
 
@@ -203,7 +217,7 @@ export default function MiraiConversationModal({
             if (!mountedRef.current) return;
             setConvPhase('idle');
             setStatusLabel('Ready');
-            if (autoListenRef.current) {
+            if (autoListenRef.current && !mutedRef.current) {
               setTimeout(() => {
                 if (mountedRef.current) startListening();
               }, 280);
@@ -213,8 +227,6 @@ export default function MiraiConversationModal({
       } catch (err) {
         if (!mountedRef.current) return;
         if (err?.name === 'AbortError') {
-          setConvPhase('idle');
-          setStatusLabel('Ready');
           return;
         }
         setMiraiLine(`I couldn't complete that right now${userName ? `, ${userName}` : ''}.`);
@@ -238,6 +250,11 @@ export default function MiraiConversationModal({
       setStatusLabel('Paused');
     } else if (convPhase === 'speaking') {
       onStopSpeech?.();
+      startListening();
+    } else if (convPhase === 'thinking') {
+      abortRef.current?.abort();
+      setConvPhase('idle');
+      setStatusLabel('Ready');
       startListening();
     } else {
       startListening();
@@ -265,6 +282,7 @@ export default function MiraiConversationModal({
     <motion.div
       className="mirai-conv-overlay"
       data-theme={theme}
+      data-phase={convPhase}
       initial={{ opacity: 0, scale: 0.985, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.99, y: -6 }}
@@ -273,19 +291,20 @@ export default function MiraiConversationModal({
       <div className="horizon-shader-wrap" aria-hidden="true">
         <MeshGradient
           colors={activeTheme.mesh}
-          distortion={convPhase === 'speaking' ? 0.92 : 0.68}
+          distortion={convPhase === 'speaking' ? 0.46 : 0.3}
           swirl={0.45}
-          speed={convPhase === 'speaking' ? 0.55 : 0.28}
+          speed={reduceMotion ? 0 : convPhase === 'speaking' ? 0.16 : 0.08}
           scale={1.3}
           grainMixer={0.12}
           style={{ width: '100%', height: '100%' }}
         />
         <div className="horizon-veil" />
       </div>
+      <MiraiConversationMotionField phase={convPhase} />
       <div className="hex-lattice-bg" aria-hidden="true" />
 
       <header className="mirai-conv-top">
-        <div className="mirai-conv-pill">
+        <div className="mirai-conv-pill" role="status" aria-live="polite">
           <Radio size={13} className={convPhase !== 'idle' ? 'pulse-icon' : ''} />
           <span>MIRAI · {statusLabel}</span>
           <span className="mirai-net-tag">{getPersona(persona).label}</span>
@@ -298,7 +317,11 @@ export default function MiraiConversationModal({
             onClick={() => {
               const next = !muted;
               setMuted(next);
-              if (next) onStopSpeech?.();
+              if (next) {
+                onStopSpeech?.();
+                setConvPhase('idle');
+                setStatusLabel('Muted · Ready');
+              }
             }}
             aria-label={muted ? 'Unmute voice' : 'Mute voice'}
             title={muted ? 'Unmute voice' : 'Mute voice'}
@@ -318,18 +341,53 @@ export default function MiraiConversationModal({
       </header>
 
       <div className="mirai-conv-center">
-        <OrbPersonaController
-          persona={persona}
-          onChangePersona={onChangePersona}
-          size={orbSize}
-          isGenerating={convPhase !== 'idle'}
-        >
-          {renderOrb(orbSize, orbVariant)}
-        </OrbPersonaController>
+        <div className="mirai-conv-orb-stage" data-phase={convPhase} aria-label={`MIRAI is ${statusLabel.toLowerCase()}`}>
+          <svg className="mirai-conv-audio-ring" viewBox="0 0 360 360" aria-hidden="true">
+            <circle className="mirai-conv-ring-track" cx="180" cy="180" r="136" />
+            <circle className="mirai-conv-ring-orbit" cx="180" cy="180" r="153" />
+            <g className="mirai-conv-ring-dots">
+              {VOICE_RING_DOTS.map(({ index, x, y }) => (
+                <circle key={index} cx={x} cy={y} r={index % 4 === 0 ? 2 : 1.35} />
+              ))}
+            </g>
+            <g className="mirai-conv-ring-bars">
+              {Array.from({ length: 48 }, (_, index) => (
+                <g key={index} transform={`rotate(${index * 7.5} 180 180)`}>
+                  <line
+                    className="mirai-conv-ring-bar"
+                    x1="180"
+                    y1="17"
+                    x2="180"
+                    y2={29 + ((index * 5) % 9)}
+                    style={{ '--bar-delay': `${(index % 12) * -0.065}s` }}
+                  />
+                </g>
+              ))}
+            </g>
+          </svg>
+          <div className="mirai-conv-orb-core">
+            <OrbPersonaController
+              persona={persona}
+              onChangePersona={onChangePersona}
+              size={orbSize}
+              isGenerating={convPhase !== 'idle'}
+            >
+              {renderOrb(orbSize, orbVariant)}
+            </OrbPersonaController>
+          </div>
+        </div>
 
-        <div className="mirai-conv-transcript">
-          {userLine && <p className="mirai-conv-user">&ldquo;{userLine}&rdquo;</p>}
-          <p className="mirai-conv-reply">{miraiLine}</p>
+        <div className="mirai-conv-transcript" aria-live="polite" aria-atomic="true">
+          {userLine && (
+            <p className="mirai-conv-user">
+              <span className="mirai-conv-speaker">You</span>
+              <span>&ldquo;{userLine}&rdquo;</span>
+            </p>
+          )}
+          <div className="mirai-conv-reply-wrap">
+            <span className="mirai-conv-speaker mirai-conv-speaker-ai">MIRAI</span>
+            <p className="mirai-conv-reply">{miraiLine}</p>
+          </div>
         </div>
       </div>
 
@@ -368,6 +426,7 @@ export default function MiraiConversationModal({
             className={`mirai-autoloop-btn ${autoListen ? 'active' : ''}`}
             onClick={() => setAutoListen((v) => !v)}
             title="Automatically keep listening after Mirai speaks"
+            aria-pressed={autoListen}
           >
             Auto-Listen: {autoListen ? 'On' : 'Off'}
           </button>

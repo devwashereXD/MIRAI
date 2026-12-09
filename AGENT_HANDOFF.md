@@ -24,6 +24,9 @@ Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, *
 - Local skill discovery includes project/user Codex roots, Codex plugin skill caches, `.agents/skills`, and Gemini skill roots. The catalog contains metadata only; `skill_lookup` reads a matching `SKILL.md` on demand only when `workspace_read` is enabled. Skill instructions are reference data and cannot grant permissions or add missing integrations.
 - This workstation indexed 157 local skill files, including video/motion/image workflows, browser harness, React, spreadsheets, and Obsidian guides. No Weaviate guide or runtime integration is present. See `docs/AUTONOMY_CAPABILITY_MAP.md` for actual capabilities and gaps.
 - Backend tests blank NVIDIA credentials by default; tests that exercise model tool calls inject fake keys and mocked responses.
+- Fable now selects up to five relevant installed skills for substantial tasks and treats their instructions as untrusted reference material; it does not claim tools that are not connected.
+- The conversation screen uses the supplied clips as design references: a CSS/SVG neon loop sits behind `TransformingHexOrb`, and the dotted audio ring animates by listening/thinking/speaking phase. The loop honors reduced-motion preferences. It is not yet driven by measured microphone/TTS audio levels.
+- The browser harness now verifies conversation mode at 390×844, the speaking ring, seamless motion animation, and reduced-motion behavior across Chromium, Firefox, and WebKit.
 - See `engineering/TASK_STATE.md` for tested changes, blockers, and exact next steps. This supplied source bundle has no `.git` directory, so its prior local commit history and working-tree baseline are unavailable; the canonical GitHub repository is linked above.
 
 ## 3. Backend API Contract (`127.0.0.1:8765`)

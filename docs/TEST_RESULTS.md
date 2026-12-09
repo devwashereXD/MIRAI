@@ -4,7 +4,7 @@
 
 ## Backend
 
-- **PASSED:** `cd BACKEND; .\venv\Scripts\python.exe -m unittest -v test_mirai_engine.py` — 18 tests passed in 0.828 s. Includes skill catalog discovery, permission denial, API-key redaction, loopback/bearer checks, CORS allowlists, 256 KiB request cap, client NVIDIA header rejection, device confirmation, SQLite persistence, and mocked NIM tool loops.
+- **PASSED:** `cd BACKEND; .\venv\Scripts\python.exe -m unittest -v test_mirai_engine.py` — 18 tests passed in 0.868 s. Includes skill catalog discovery, permission denial, API-key redaction, loopback/bearer checks, CORS allowlists, 256 KiB request cap, client NVIDIA header rejection, device confirmation, SQLite persistence, and mocked NIM tool loops.
 - **PASSED:** Skill discovery indexed 157 local `SKILL.md` files. Topic lookup matched video editing, motion graphics, image generation, browser harness, React, spreadsheets, and Obsidian. No Weaviate skill was found. Catalog responses omit filesystem paths; full instructions require `workspace_read`.
 - **PASSED (local lookup stress):** 3,000 topic searches against the 157-entry catalog completed in 5.628 s (1.876 ms average, max 12 results); no exceptions. This exercises local skill ranking only, not model inference or media tools.
 - **PASSED:** Backend test setup replaces locally configured NIM credentials with blank values; mocked tool-loop tests use fake credentials. The final suite run did not send prompts to live NIM.
@@ -14,9 +14,9 @@
 
 ## Frontend
 
-- **PASSED:** `npm run build` in `UI WORK/` — Vite 8.4.1, 2,752 modules transformed, production output generated.
-- **PASSED WITH WARNINGS:** `npm run lint` in `UI WORK/` exits 0. Oxlint reports React hooks/ref warnings in existing component code and two `App.jsx` effects; no automatic lint failure.
-- **PASSED:** `npm test -- --headed --workers=1` from root — all 12 Playwright smoke tests passed across Chromium, Firefox, and WebKit (35.3 s). The final serial run avoided timeouts seen during a three-worker headed run.
+- **PASSED:** `npm test -- --workers=1` from root — all 15 Playwright tests passed across Chromium, Firefox, and WebKit (48.0 s), including the new mobile conversation-mode, looping motion, and reduced-motion check.
+- **PASSED:** `npm run build` in `UI WORK/` — Vite 8.4.1 transformed 2,754 modules and produced the production bundle.
+- **PASSED WITH WARNINGS:** `npm run lint` in `UI WORK/` exits 0. It reports existing React hooks/ref warnings; no warning was introduced by the new conversation component.
 - **PASSED (local UI harness):** 30 profession-specific sample prompts rendered through the installed app with locally stubbed NIM responses; third-party asset requests were blocked. No prompt was sent to a live model.
 - **PASSED (loopback load):** 1,000 `/health` requests at 40 concurrent workers completed with 0 failures in 823 ms; p95 was 55.4 ms. This is a local endpoint check, not production or model-throughput performance.
 - **PASSED:** root and UI `npm ci` reported 0 npm audit vulnerabilities each.
