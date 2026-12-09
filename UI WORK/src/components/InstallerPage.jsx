@@ -234,7 +234,7 @@ export default function InstallerPage() {
                 <Monitor size={16} className="quick-chip-icon" />
                 <h2>1. Windows Desktop (.exe)</h2>
               </div>
-              <p>Standalone MIRAI-Windows.exe (bundles UI + NIM MoA engine, zero setup).</p>
+              <p>Windows desktop app. AI replies need your own NVIDIA key; it stays on your PC and is never included in the download.</p>
               <code>MIRAI-Windows.exe</code>
               <a
                 className="chat-reset-btn installer-card-btn"
@@ -282,11 +282,11 @@ export default function InstallerPage() {
                 <Smartphone size={16} className="quick-chip-icon" />
                 <h2>4. Android 5+ APK</h2>
               </div>
-              <p>Native Android 5.0+ (API 21+) APK compiled directly on GitHub Releases.</p>
+              <p>Install on Android phones and tablets running Android 5.0 or newer.</p>
               <code>MIRAI-android5-debug.apk</code>
               <a
                 className="chat-reset-btn installer-card-btn"
-                href="https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-android5-debug.apk"
+                href="https://github.com/devwashereXD/MIRAI/releases/download/v2.0/MIRAI-android5-debug.apk"
                 target="_blank"
                 rel="noopener noreferrer"
               >
