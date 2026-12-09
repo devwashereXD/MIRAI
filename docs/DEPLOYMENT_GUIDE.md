@@ -31,4 +31,7 @@ The local developer command binds to `127.0.0.1`. The Dockerfile includes the re
 
 ## Current Deployment Status
 
-No secrets, Cloudflare dashboard state, CI run, GitHub remote, or production release was changed or verified during this session.
+Verified 2026-12-09:
+- Cloudflare Pages project `mirai` serves `/`, `/install`, and `/app` on `https://mirai-81b.pages.dev/`; page assets returned HTTP 200 after a direct production deployment.
+- GitHub main commit `cfd6fa5` passed the Windows EXE, Android APK, and Playwright workflows. The Windows download is published at release `v1.0-latest`; the current APK is at `v2.0`.
+- Wrangler showed no production Pages secrets when checked. The PC's NVIDIA key was not uploaded. Keep cloud NIM inference fail-closed until per-user authorization and durable request/spend limits are implemented and verified.
