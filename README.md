@@ -8,6 +8,17 @@
 
 Personal AI assistant with a React/Vite frontend, FastAPI backend, Edge-TTS voice mode, and NVIDIA NIM routing. Runs on web, PWA, Windows desktop, and Android 5.0+.
 
+## Why I Built MIRAI
+
+Most AI tools feel like sterile chat boxes stuck inside a browser tab. They forget context between sessions, look identical, and either lock you into one cloud provider or require ten different scripts just to run locally.
+
+I started building MIRAI (originally experimenting under a local project codenamed Ultron) because I wanted an assistant that actually feels alive on my own devices—something with a reactive visual core (`TransformingHexOrb`), a real voice that switches tone depending on my mood, and a single workspace that follows me from my Windows desktop to my phone without losing memory.
+
+Every piece here was iterated to solve real friction I ran into:
+- Replacing generic chat chrome with an interactive obsidian-glass interface that reacts to voice, clicks, and long-press persona switching.
+- Keeping it fast and useful even when offline or without an API key, while scaling up to NVIDIA NIM models when you want deep reasoning.
+- Shipping one-click installers (`Windows .exe`, `PWA`, `Web App`, and `Android 5+ APK`) so anyone can try it in seconds instead of wrestling with setup docs.
+
 ## Downloads & Live Site
 
 | Target | Link |
