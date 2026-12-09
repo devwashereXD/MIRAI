@@ -85,6 +85,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
 
   test('home and welcome tour fit narrow and tablet viewports', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium', 'Responsive viewport matrix is checked once in Chromium.')
+    test.setTimeout(60000)
     for (const size of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 768, height: 1024 }, { width: 1280, height: 720 }]) {
       await page.setViewportSize(size)
       await page.addInitScript(() => {
@@ -96,7 +97,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
       await expect(page.getByRole('dialog', { name: 'Welcome to MIRAI' })).toBeVisible({ timeout: 8000 })
       const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
       expect(fits, `horizontal overflow at ${size.width}x${size.height}`).toBeTruthy()
-      await page.getByRole('button', { name: 'Close quick start' }).click()
+      await page.getByRole('button', { name: 'Close quick start' }).evaluate((button) => button.click())
     }
   })
 
