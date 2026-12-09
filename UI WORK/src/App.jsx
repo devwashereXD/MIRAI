@@ -29,9 +29,12 @@ import {
   Cloud,
   Download,
   ShieldCheck,
+  Hexagon,
+  Orbit,
+  Flame,
 } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
-import TransformingHexOrb from './components/TransformingHexOrb';
+import MiraiOrb from './components/MiraiOrb';
 import NeuralGraph from './components/NeuralGraph';
 import MiraiConversationModal from './components/MiraiConversationModal';
 import MiraiBootSplash from './components/MiraiBootSplash';
@@ -40,6 +43,7 @@ import { AuroraText, BorderTrail, Magnetic, DecryptScramble } from './components
 import { runMiraiCloudAgent } from './services/miraiCloudAgent';
 import { speakMiraiText, stopMiraiSpeech } from './services/miraiVoice';
 import { PERSONAS, PERSONA_ORDER } from './services/miraiPersonas';
+import { getSavedOrbDesign, ORB_DESIGNS } from './services/miraiOrbDesigns';
 import {
   detectDevicePlatform,
   queryBrowserPermissions,
@@ -246,6 +250,7 @@ export default function App() {
   const [phase, setPhase] = useState('idle'); // 'idle' | 'thinking' | 'finding' | 'saying' | 'results'
   const [statusText, setStatusText] = useState('Thinking...');
   const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');
+  const [orbDesign, setOrbDesign] = useState(() => getSavedOrbDesign());
   const [persona, setPersona] = useState(() => localStorage.getItem('mirai_persona') || 'casual');
   const [manualVariant, setManualVariant] = useState('still');
   const [isVoiceActive, setIsVoiceActive] = useState(false);
@@ -312,6 +317,10 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('mirai_theme', theme); } catch {}
   }, [theme]);
+
+  useEffect(() => {
+    try { localStorage.setItem('mirai_orb_design', orbDesign); } catch {}
+  }, [orbDesign]);
 
   useEffect(() => {
     try { localStorage.setItem('mirai_persona', persona); } catch {}
@@ -995,7 +1004,7 @@ export default function App() {
 
   const renderOrb = (size, customVariant) => {
     const activeVar = customVariant || orbVariant;
-    return <TransformingHexOrb size={size} variant={activeVar} theme={theme} isActive={isGenerating} />;
+    return <MiraiOrb design={orbDesign} size={size} variant={activeVar} theme={theme} isActive={isGenerating} />;
   };
 
   const runAgentInConversation = useCallback(
@@ -1023,6 +1032,7 @@ export default function App() {
       ref={shellRef}
       className="ultron-workspace"
       data-theme={theme}
+      data-orb-design={orbDesign}
       onPointerMove={handlePointerMove}
     >
       <div ref={rippleLayerRef} className="click-ripple-layer" aria-hidden="true" />
@@ -1773,6 +1783,27 @@ export default function App() {
                       <span className="seg-btn-label">{cfg.label}</span>
                     </button>
                   ))}
+                </div>
+
+                <div className="sidebar-section-label">Orb Design</div>
+                <div className="segmented-pill full orb-design-picker" role="group" aria-label="Choose orb design">
+                  {ORB_DESIGNS.map((orb) => {
+                    const OrbIcon = orb.id === 'hex' ? Hexagon : orb.id === 'singularity' ? Orbit : Flame;
+                    return (
+                      <button
+                        key={orb.id}
+                        type="button"
+                        className={`seg-btn ${orbDesign === orb.id ? 'active' : ''}`}
+                        onClick={() => setOrbDesign(orb.id)}
+                        aria-pressed={orbDesign === orb.id}
+                        aria-label={orb.label}
+                      >
+                        {orbDesign === orb.id && <motion.span layoutId="setOrbDesignBg" className="seg-btn-bg" />}
+                        <OrbIcon size={14} aria-hidden="true" />
+                        <span className="seg-btn-label">{orb.label.replace(' Orb', '')}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="sidebar-section-label">Orb Motion</div>

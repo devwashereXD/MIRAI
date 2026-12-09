@@ -7,7 +7,7 @@ Read `AGENT_HANDOFF.md` before making changes.
 - Live Cloudflare Portfolio & Backup Site: `https://mirai-81b.pages.dev/` (Web App at `/app`)
 
 ## Non-Negotiable UI & Product Rules
-1. **Single Signature Orb:** Use `TransformingHexOrb` (`UI WORK/src/components/TransformingHexOrb.jsx`) everywhere. Do NOT re-introduce `SingularityOrb` or `FieryOrb` into the website.
+1. **Selectable Orb Designs:** Keep `TransformingHexOrb`, `SingularityOrb`, and `FieryOrb` available through the user's Orb Design setting. Default to `TransformingHexOrb`; preserve the selected design across the app and in local preferences.
 2. **Classic Orb-First Interface:** Keep the clean obsidian-glass layout (`red`, `blue`, `fusion` themes), custom 5px dark-glass scrollbars, `.subtle-click-ripple`, and GPU-composited transitions. Never expose developer jargon in the primary UI.
 3. **5 Persona Modes:** `casual` (default), `kawaii`, `sarcastic`, `logical`, `professional` — switched by holding the orb (`OrbPersonaController.jsx`), affecting replies and Edge-TTS prosody.
 4. **No Irrelevant Fallbacks:** Never return off-topic Wikipedia articles for greetings, daily planning, or general prompts.

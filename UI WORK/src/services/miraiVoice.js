@@ -100,8 +100,12 @@ function attachAudioAnalyser(audioEl) {
 
     const buf = new Uint8Array(analyser.frequencyBinCount);
     const tick = () => {
-      if (currentAudio !== audioEl || audioEl.paused || audioEl.ended) {
+      if (currentAudio !== audioEl || audioEl.ended) {
         stopAnalyserLoop();
+        return;
+      }
+      if (audioEl.paused) {
+        analyserRaf = requestAnimationFrame(tick);
         return;
       }
       analyser.getByteTimeDomainData(buf);

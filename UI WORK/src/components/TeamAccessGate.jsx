@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import TransformingHexOrb from './TransformingHexOrb';
+import MiraiOrb from './MiraiOrb';
 
 export default function TeamAccessGate({ children }) {
   const [status, setStatus] = useState('checking');
@@ -61,7 +61,7 @@ export default function TeamAccessGate({ children }) {
     <main className="mirai-team-gate">
       <section className="mirai-team-card" aria-labelledby="team-gate-title">
         <div className="mirai-team-orb">
-          <TransformingHexOrb size={92} theme="red" isActive={busy} />
+          <MiraiOrb size={92} theme="red" isActive={busy} />
         </div>
         <p className="mirai-team-eyebrow">MIRAI · TEAM</p>
         <h1 id="team-gate-title">Welcome back</h1>

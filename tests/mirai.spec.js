@@ -61,10 +61,36 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.locator('.mirai-conv-orb-stage').evaluate((node) => { node.dataset.phase = 'speaking' })
     await page.locator('.mirai-conv-motion-field').evaluate((node) => { node.dataset.phase = 'speaking' })
     await expect(page.locator('.mirai-conv-ring-bars line').first()).toHaveCSS('animation-name', 'mirai-voice-speak')
+    await page.evaluate(() => { window.__MIRAI_SPEECH_LEVEL__ = 0.8 })
+    const reactiveBars = page.locator('.mirai-conv-ring-bars')
+    await expect.poll(() => reactiveBars.evaluate((node) => {
+      const scale = node.style.transform.match(/scale\(([^)]+)\)/)
+      return Number(scale?.[1] || 1)
+    })).toBeGreaterThan(1.35)
     await page.screenshot({ path: testInfo.outputPath('conversation-mobile.png') })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(page.locator('.mirai-motion-trail.current-a')).toHaveCSS('animation-name', 'none')
     const viewport = await page.evaluate(() => ({ width: window.innerWidth, pageWidth: document.documentElement.scrollWidth }))
     expect(viewport.pageWidth).toBeLessThanOrEqual(viewport.width)
+  })
+
+  test('users can choose and keep any of the three orb designs', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('mirai_user_name', 'Vasu')
+      localStorage.setItem('mirai_perms_prompted', '1')
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Customize & Security' }).click()
+
+    const picker = page.getByRole('group', { name: 'Choose orb design' })
+    await expect(picker.getByRole('button', { name: 'Transforming Hex Orb' })).toHaveAttribute('aria-pressed', 'true')
+    await picker.getByRole('button', { name: 'Singularity Orb' }).click()
+    await expect(page.locator('.ultron-workspace')).toHaveAttribute('data-orb-design', 'singularity')
+    await picker.getByRole('button', { name: 'Fiery Orb' }).click()
+    await expect(page.locator('.ultron-workspace')).toHaveAttribute('data-orb-design', 'fiery')
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mirai_orb_design'))).toBe('fiery')
+
+    await page.reload()
+    await expect(page.locator('.ultron-workspace')).toHaveAttribute('data-orb-design', 'fiery')
   })
 })

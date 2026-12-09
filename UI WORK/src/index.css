@@ -545,6 +545,38 @@ input:focus-visible,
   width: 100%;
 }
 
+.orb-design-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 5px;
+  border-radius: 16px;
+}
+
+.orb-design-picker .seg-btn {
+  min-width: 0;
+  min-height: 58px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.orb-design-picker .seg-btn > svg,
+.orb-design-picker .seg-btn-label {
+  position: relative;
+  z-index: 1;
+}
+
+.orb-design-picker .seg-btn-label {
+  white-space: normal;
+}
+
 .seg-btn {
   position: relative;
   flex: 1;

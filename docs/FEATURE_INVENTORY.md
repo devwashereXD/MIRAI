@@ -5,7 +5,7 @@ Statuses reflect source review and the checks in `TEST_RESULTS.md`; a visible co
 | Feature | Current status | Evidence / limit |
 |---|---|---|
 | Five persona modes and orb hold selector | Implemented; preserved | Backend persona/day-planner test; persona tone also maps to Edge-TTS prosody |
-| `TransformingHexOrb` main signature | Implemented | Main UI source; alternate orb files remain in repository but are not an approved replacement |
+| Three selectable orb designs | Implemented | Transforming Hex is the default; Singularity and Fiery remain available from Settings and persist across the app |
 | Red/blue/fusion theme, responsive layout | Implemented; browser smoke only | CSS exists; no screenshot/accessibility regression suite |
 | Local NIM MoA and function calling | Implemented but live inference NOT VERIFIED | Mocked multi-turn regression passes; no NVIDIA key configured |
 | Cloud NIM chat | Implemented but NOT VERIFIED | Pages Function uses server key + Turnstile; no deployed secret/account verification |

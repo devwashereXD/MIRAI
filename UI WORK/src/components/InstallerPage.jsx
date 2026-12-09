@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import { Download, Globe, ShieldCheck, ArrowUpRight, Smartphone, Monitor } from 'lucide-react';
-import TransformingHexOrb from './TransformingHexOrb';
+import MiraiOrb from './MiraiOrb';
 
 const IS_MIRAI_TEAM_BUILD = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true';
 const ANDROID_APK_URL = IS_MIRAI_TEAM_BUILD
@@ -191,7 +191,7 @@ export default function InstallerPage() {
               size={orbSize}
               isGenerating={false}
             >
-              <TransformingHexOrb
+              <MiraiOrb
                 size={orbSize}
                 variant={orbVariant}
                 theme={theme}

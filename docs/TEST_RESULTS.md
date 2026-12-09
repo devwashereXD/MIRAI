@@ -14,9 +14,9 @@
 
 ## Frontend
 
-- **PASSED:** `npm test -- --workers=1` from root — all 15 Playwright tests passed across Chromium, Firefox, and WebKit (48.0 s), including the new mobile conversation-mode, looping motion, and reduced-motion check.
-- **PASSED:** `npm run build` in `UI WORK/` — Vite 8.4.1 transformed 2,754 modules and produced the production bundle.
-- **PASSED WITH WARNINGS:** `npm run lint` in `UI WORK/` exits 0. It reports existing React hooks/ref warnings; no warning was introduced by the new conversation component.
+- **PASSED:** `npm test -- --reporter=line` from root — all 18 Playwright tests passed across Chromium, Firefox, and WebKit (50.1 s), including mobile conversation motion, reduced-motion, live TTS-level ring response, and switching/persisting all three orb designs.
+- **PASSED:** `npm run build` in `UI WORK/` — Vite 8.4.1 transformed 2,758 modules and produced the production bundle.
+- **PASSED WITH WARNINGS:** `npm run lint` in `UI WORK/` exits 0. It reports existing React hooks/ref warnings, including the existing FieryOrb hook dependency warning; no new warning was introduced by the orb selector or conversation-level response.
 - **PASSED (local UI harness):** 30 profession-specific sample prompts rendered through the installed app with locally stubbed NIM responses; third-party asset requests were blocked. No prompt was sent to a live model.
 - **PASSED (loopback load):** 1,000 `/health` requests at 40 concurrent workers completed with 0 failures in 823 ms; p95 was 55.4 ms. This is a local endpoint check, not production or model-throughput performance.
 - **PASSED:** root and UI `npm ci` reported 0 npm audit vulnerabilities each.

@@ -45,6 +45,7 @@ export default function MiraiConversationModal({
   const mutedRef = useRef(muted);
   const onTurnCbRef = useRef(null);
   const onStopSpeechRef = useRef(null);
+  const ringBarsRef = useRef(null);
 
   useEffect(() => {
     autoListenRef.current = autoListen;
@@ -57,6 +58,40 @@ export default function MiraiConversationModal({
   useEffect(() => {
     onStopSpeechRef.current = onStopSpeech;
   }, [onStopSpeech]);
+
+  useEffect(() => {
+    const bars = ringBarsRef.current;
+    if (!bars) return undefined;
+    if (reduceMotion) {
+      bars.style.transform = '';
+      bars.style.opacity = '';
+      return undefined;
+    }
+
+    let frame = 0;
+    let easedLevel = 0;
+    const animate = () => {
+      const speaking = bars.closest('.mirai-conv-orb-stage')?.dataset.phase === 'speaking';
+      const targetLevel = speaking
+        ? Math.max(0, Math.min(1, Number(window.__MIRAI_SPEECH_LEVEL__) || 0))
+        : 0;
+      easedLevel += (targetLevel - easedLevel) * 0.24;
+      if (easedLevel > 0.004) {
+        bars.style.transform = `scale(${(1 + easedLevel * 0.62).toFixed(3)})`;
+        bars.style.opacity = (0.48 + easedLevel * 0.52).toFixed(3);
+      } else {
+        bars.style.transform = '';
+        bars.style.opacity = '';
+      }
+      frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(animate);
+    return () => {
+      cancelAnimationFrame(frame);
+      bars.style.transform = '';
+      bars.style.opacity = '';
+    };
+  }, [reduceMotion]);
 
   const stopListening = useCallback(() => {
     if (recRef.current) {
@@ -350,7 +385,7 @@ export default function MiraiConversationModal({
                 <circle key={index} cx={x} cy={y} r={index % 4 === 0 ? 2 : 1.35} />
               ))}
             </g>
-            <g className="mirai-conv-ring-bars">
+            <g ref={ringBarsRef} className="mirai-conv-ring-bars">
               {Array.from({ length: 48 }, (_, index) => (
                 <g key={index} transform={`rotate(${index * 7.5} 180 180)`}>
                   <line

@@ -116,7 +116,7 @@ playwright.config.js
 # MIRAI Continuation Instructions
 
 1. Read `AGENTS.md` and `AGENT_HANDOFF.md` before edits.
-2. Preserve the five personas, `TransformingHexOrb`, obsidian-glass layout, permission prompts, safe-area CSS, and desktop/mobile breakpoints. The pasted MIRAI 2.0 directive's persona-removal request conflicts with the explicit non-negotiable product rule.
+2. Preserve the five personas, the three selectable orb designs (Transforming Hex remains default), obsidian-glass layout, permission prompts, safe-area CSS, and desktop/mobile breakpoints.
 3. Keep NVIDIA credentials server-side. Never add a client API-key field, client key header, or key to an APK/bundle/log.
 4. Treat network results, retrieved pages, files, and model tool arguments as untrusted. Gate tools with backend permissions, schema/size limits, timeouts, duplicate detection, and confirmation for device actions.
 5. FastAPI is loopback-only by default. `MIRAI_API_TOKEN` allows remote clients with a shared bearer token, but does not provide user identity, tenant isolation, or durable rate limiting. Do not expose the server or Docker image publicly until those controls are designed and verified. CORS and Turnstile do not provide authentication.
@@ -1907,7 +1907,7 @@ Statuses reflect source review and the checks in `TEST_RESULTS.md`; a visible co
 | Feature | Current status | Evidence / limit |
 |---|---|---|
 | Five persona modes and orb hold selector | Implemented; preserved | Backend persona/day-planner test; persona tone also maps to Edge-TTS prosody |
-| `TransformingHexOrb` main signature | Implemented | Main UI source; alternate orb files remain in repository but are not an approved replacement |
+| Three selectable orb designs | Implemented | Transforming Hex default; Singularity and Fiery are selectable and persisted in Settings |
 | Red/blue/fusion theme, responsive layout | Implemented; browser smoke only | CSS exists; no screenshot/accessibility regression suite |
 | Local NIM MoA and function calling | Implemented but live inference NOT VERIFIED | Mocked multi-turn regression passes; no NVIDIA key configured |
 | Cloud NIM chat | Implemented but NOT VERIFIED | Pages Function uses server key + Turnstile; no deployed secret/account verification |
@@ -3447,7 +3447,7 @@ Read `AGENT_HANDOFF.md` before making changes.
 - Live Cloudflare Portfolio & Backup Site: `https://mirai-81b.pages.dev/` (Web App at `/app`)
 
 ## Non-Negotiable UI & Product Rules
-1. **Single Signature Orb:** Use `TransformingHexOrb` (`UI WORK/src/components/TransformingHexOrb.jsx`) everywhere. Do NOT re-introduce `SingularityOrb` or `FieryOrb` into the website.
+1. **Selectable Orb Designs:** Keep `TransformingHexOrb`, `SingularityOrb`, and `FieryOrb` available through the user's Orb Design setting. Default to `TransformingHexOrb`; preserve the selected design across the app and in local preferences.
 2. **Classic Orb-First Interface:** Keep the clean obsidian-glass layout (`red`, `blue`, `fusion` themes), custom 5px dark-glass scrollbars, `.subtle-click-ripple`, and GPU-composited transitions. Never expose developer jargon in the primary UI.
 3. **5 Persona Modes:** `casual` (default), `kawaii`, `sarcastic`, `logical`, `professional` — switched by holding the orb (`OrbPersonaController.jsx`), affecting replies and Edge-TTS prosody.
 4. **No Irrelevant Fallbacks:** Never return off-topic Wikipedia articles for greetings, daily planning, or general prompts.
