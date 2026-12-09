@@ -10,9 +10,9 @@
   "theme_color": "#030102",
   "icons": [
     {
-      "src": "/mirai-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/mirai-icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

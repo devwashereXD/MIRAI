@@ -254,6 +254,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [miraiConvOpen, setMiraiConvOpen] = useState(false);
   const [booting, setBooting] = useState(true);
+  const [permPromptOpen, setPermPromptOpen] = useState(
+    () => localStorage.getItem('mirai_perms_prompted') !== '1'
+  );
   const [installTarget, setInstallTarget] = useState('pwa');
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installNotice, setInstallNotice] = useState('');
@@ -1995,6 +1998,74 @@ export default function App() {
 
       <AnimatePresence>
         {booting && <MiraiBootSplash theme={theme} onComplete={() => setBooting(false)} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {!booting && userName && !editingName && permPromptOpen && (
+          <motion.div
+            className="cmd-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              className="settings-modal"
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="graph-header">
+                <span>Enable MIRAI Permissions</span>
+                <button
+                  type="button"
+                  className="icon-btn small"
+                  onClick={() => {
+                    localStorage.setItem('mirai_perms_prompted', '1');
+                    setPermPromptOpen(false);
+                  }}
+                  aria-label="Skip permissions"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="settings-stack">
+                <p className="install-hint">
+                  Allow MIRAI to access your device so voice, local info, task alerts, and device control work seamlessly:
+                </p>
+                <div className="gateway-panel">
+                  <div className="gateway-row"><span>Microphone · Talk with MIRAI</span><span className="gateway-pill granted">Voice</span></div>
+                  <div className="gateway-row"><span>Location · Local weather &amp; info</span><span className="gateway-pill granted">Context</span></div>
+                  <div className="gateway-row"><span>Notifications · Job completion alerts</span><span className="gateway-pill granted">Alerts</span></div>
+                  <div className="gateway-row"><span>Accessibility &amp; Device Control</span><span className="gateway-pill granted">Control</span></div>
+                </div>
+                <button
+                  type="button"
+                  className="install-app-btn"
+                  onClick={async () => {
+                    await handleGrantAllPermissions();
+                    localStorage.setItem('mirai_perms_prompted', '1');
+                    setPermPromptOpen(false);
+                  }}
+                >
+                  <ShieldCheck size={14} />
+                  <span>Allow All &amp; Continue</span>
+                </button>
+                <button
+                  type="button"
+                  className="user-profile-btn"
+                  onClick={() => {
+                    localStorage.setItem('mirai_perms_prompted', '1');
+                    setPermPromptOpen(false);
+                  }}
+                >
+                  <span>Skip for now</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
       </AnimatePresence>
 
       <AnimatePresence>
