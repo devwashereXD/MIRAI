@@ -1,14 +1,35 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 
 export default function MiraiBootSplash({ theme = 'red', onComplete }) {
+  const [progress, setProgress] = useState(0);
+  const onCompleteRef = useRef(onComplete);
+
   useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const timer = setTimeout(() => {
-      onComplete?.();
-    }, reduced ? 280 : 1250);
-    return () => clearTimeout(timer);
+    onCompleteRef.current = onComplete;
   }, [onComplete]);
+
+  useEffect(() => {
+    const startedAt = performance.now();
+    const duration = 6000;
+    const timer = window.setInterval(() => {
+      const next = Math.min(100, Math.floor(((performance.now() - startedAt) / duration) * 100));
+      setProgress(next);
+      if (next >= 100) {
+        window.clearInterval(timer);
+        onCompleteRef.current?.();
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const status = progress < 28
+    ? 'Preparing your workspace'
+    : progress < 56
+      ? 'Loading your preferences'
+      : progress < 84
+        ? 'Checking available connections'
+        : 'Opening your home screen';
 
   return (
     <motion.div
@@ -18,7 +39,6 @@ export default function MiraiBootSplash({ theme = 'red', onComplete }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-      onClick={() => onComplete?.()}
       role="status"
       aria-label="Starting MIRAI"
     >
@@ -49,16 +69,21 @@ export default function MiraiBootSplash({ theme = 'red', onComplete }) {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3, delay: 0.28 }}
         >
-          CORE ONLINE · SYNCING GATEWAYS
+          {status}
         </motion.div>
 
-        <div className="mirai-boot-track" aria-hidden="true">
-          <motion.div
-            className="mirai-boot-bar"
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: 0.92, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          />
+        <div className="mirai-boot-progress-row">
+          <div
+            className="mirai-boot-track"
+            role="progressbar"
+            aria-label="MIRAI startup progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+          >
+            <motion.div className="mirai-boot-bar" animate={{ scaleX: progress / 100 }} />
+          </div>
+          <span className="mirai-boot-percent">{progress}%</span>
         </div>
       </div>
     </motion.div>

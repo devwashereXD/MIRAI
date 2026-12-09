@@ -32,6 +32,15 @@ Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, *
 - Local Playwright passed the 21-test baseline across Chromium, Firefox, and WebKit; the focused OpenMausBot project-link regression also passed in all three. GitHub Actions on commit `6caffb9` passed browser, Android APK, and Windows EXE workflows. Release assets are refreshed at `v2.0` and `v1.0-latest`.
 - See `engineering/TASK_STATE.md` for tested changes, blockers, and exact next steps. This supplied source bundle has no `.git` directory, so its prior local commit history and working-tree baseline are unavailable; the canonical GitHub repository is linked above.
 
+### Latest UI and Deployment Pass (2026-12-10)
+- Startup now reports progress from 0 to 100 over roughly six seconds, then offers a first-run guide once per browser profile.
+- Settings uses responsive glass cards with backdrop blur; persona changes stay in Settings. The screenshot's unwanted header “Try again” control is absent and covered by a three-browser assertion.
+- The OpenMausBot project entry launches its local workspace when installed and running; it gives separate NVIDIA-key setup steps and never shares MIRAI credentials.
+- Cloudflare Pages `mirai` was updated from a clean `UI WORK` build with Pages Functions. The live home, app, installer, and manifest routes returned 200. No NVIDIA/Turnstile secret was uploaded; only the no-key greeting path was exercised.
+- GitHub now has a workflow that compiles the path-selectable per-user `MIRAI-Setup.exe`. Its build/release must be checked in Actions after the continuation commit is pushed.
+- The OpenMausBot setup file on this PC is unsigned. Two approved UI launch attempts returned no installer window; local installation remains unverified and no Windows safety prompt was bypassed.
+- Latest local checks: backend 18/18, production and team Vite builds pass, lint exits 0 with warnings, Playwright 29 passed / 4 expected skips, and the 20-cycle Settings stress passed in Chromium. See `docs/TEST_RESULTS.md` for scope and limits.
+
 ## 3. Backend API Contract (`127.0.0.1:8765`)
 - `GET /health` — Status, `mirai-nim-moa-v4`, `skills_count`, `telemetry`, `nim_ready`.
 - `POST /api/agent` & `POST /chat` — Unified reasoning + live tools (weather, news, calc, diagnostics, workspace audit).
@@ -45,7 +54,7 @@ Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, *
 - **Live Sites & Releases:**
   - Cloudflare Portfolio & Installer: `https://mirai-81b.pages.dev/` (Web App at `/app`)
   - GitHub Repo: `https://github.com/devwashereXD/MIRAI`
-  - Windows `.exe` Release: `MIRAI-Windows.exe` (`v1.0-latest`)
+  - Windows Installer Release: `MIRAI-Setup.exe` (`v1.0-latest`, after its GitHub build completes)
   - Android 5+ `.apk` Release: `MIRAI-android5-debug.apk` (`v1.0-latest` / `v2.0`)
 - **Recommended Next Upgrades:**
   1. Set `NVIDIA_API_KEY` only as a backend or Cloudflare Pages server-side secret; also configure Turnstile site/secret keys before cloud inference.

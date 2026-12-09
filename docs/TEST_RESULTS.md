@@ -1,6 +1,21 @@
 # Test Results
 
-**Run:** 2026-12-09, local Windows workspace. The separately requested checks are grouped below.
+**Latest release pass:** 2026-12-10, local Windows workspace and Cloudflare production.
+
+## UI, Build, and Release Checks
+
+- **PASSED:** Final Playwright run — 29 passed, 4 skipped, across Chromium, Firefox, and WebKit. The skips are the explicitly Chromium-only timed startup and repeated-open stress flows.
+- **PASSED:** Focused “Try again” header check — the unwanted button is absent in Chromium, Firefox, and WebKit (3/3).
+- **PASSED:** Settings stress test — 20 open/navigation/close cycles in Chromium, no failure.
+- **PASSED:** Frontend `npm run build` and `npm run build:team`.
+- **PASSED WITH WARNINGS:** `npm run lint` exits 0; Oxlint reports existing React hooks/ref warnings.
+- **PASSED:** Backend unit suite — 18 tests passed; tests blank real provider credentials and use mocked model calls.
+- **PASSED (loopback stress):** 1,000 `/health` GET requests at 16 concurrent workers completed without failures in 8.91 s (p50 94 ms, p95 294 ms). A separate 48-worker burst overlapped with browser tests and timed out; it is not used as a capacity claim.
+- **PASSED (Cloudflare production):** `/`, `/app`, `/install`, `/install.html`, and `/manifest.webmanifest` returned HTTP 200. A no-key greeting request to `/api/agent` returned HTTP 200 without contacting NVIDIA.
+- **NOT VERIFIED:** GitHub Actions for the new setup package until the updated commit finishes its CI run.
+- **NOT VERIFIED (local companion install):** Two approved UI launch attempts for OpenMausBot's unsigned setup file did not show an installer window. No OpenMausBot process or install directory was found. No Windows security prompt was bypassed.
+
+**Prior run:** 2026-12-09, local Windows workspace. The separately requested checks are grouped below.
 
 ## Backend
 

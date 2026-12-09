@@ -3,7 +3,9 @@ import hmac
 import ipaddress
 import json
 import os
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -31,7 +33,11 @@ from mirai_nim import get_nim_api_key, get_nim_base_url, get_role_model_chain
 from mirai_token_optimizer import get_token_stats
 from mirai_tts import synthesize_speech_mp3
 
-load_dotenv()
+if getattr(sys, "frozen", False):
+    _dotenv_path = Path(sys.executable).resolve().with_name(".env")
+else:
+    _dotenv_path = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=_dotenv_path, override=False)
 
 MAX_REQUEST_BODY_BYTES = 256 * 1024
 

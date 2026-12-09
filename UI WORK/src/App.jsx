@@ -37,6 +37,7 @@ import MiraiOrb from './components/MiraiOrb';
 import NeuralGraph from './components/NeuralGraph';
 import MiraiConversationModal from './components/MiraiConversationModal';
 import MiraiBootSplash from './components/MiraiBootSplash';
+import WelcomeTour from './components/WelcomeTour';
 import OrbPersonaController from './components/OrbPersonaController';
 import { AuroraText, BorderTrail, Magnetic, DecryptScramble } from './components/MotionPrimitives';
 import { runMiraiCloudAgent } from './services/miraiCloudAgent';
@@ -57,11 +58,12 @@ function safeUrl(url) {
 
 const IS_MIRAI_TEAM_BUILD = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true';
 
-const API_BASE =
-  typeof window !== 'undefined' && window.location.port === '8000'
+const LOCAL_API_BASE =
+  typeof window !== 'undefined' && window.location.port === '8765'
     ? ''
-    : 'http://127.0.0.1:8000';
-const SEARCH_API_BASE = 'http://127.0.0.1:8765';
+    : 'http://127.0.0.1:8765';
+const API_BASE = LOCAL_API_BASE;
+const SEARCH_API_BASE = LOCAL_API_BASE;
 
 function needsLiveWebSearch(text) {
   const low = text.toLowerCase();
@@ -281,8 +283,10 @@ export default function App() {
   const [cmdQuery, setCmdQuery] = useState('');
   const [graphOpen, setGraphOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState('look');
   const [miraiConvOpen, setMiraiConvOpen] = useState(false);
   const [booting, setBooting] = useState(true);
+  const [tourOpen, setTourOpen] = useState(() => localStorage.getItem('mirai_tour_completed_v1') !== '1');
   const [permPromptOpen, setPermPromptOpen] = useState(
     () => localStorage.getItem('mirai_perms_prompted') !== '1'
   );
@@ -295,11 +299,11 @@ export default function App() {
     storage: 'prompt',
   });
   const [backendPerms, setBackendPerms] = useState({
-    system_telemetry: true,
-    workspace_read: true,
-    web_search: true,
-    browser_automation: true,
-    device_control: true,
+    system_telemetry: false,
+    workspace_read: false,
+    web_search: false,
+    browser_automation: false,
+    device_control: false,
   });
   const devicePlatform = useMemo(() => detectDevicePlatform(), []);
   const [cloudConfig, setCloudConfig] = useState(() => {
@@ -381,6 +385,7 @@ export default function App() {
   );
 
   const hasMessages = activeThread.messages.length > 0;
+  const isOpenMausBotProject = activeRef.type === 'project' && activeRef.projectId === 'p-openmausbot';
   const activeTheme = THEMES[theme] || THEMES.red;
   const isGenerating = phase === 'thinking' || phase === 'finding';
 
@@ -412,28 +417,11 @@ export default function App() {
             }
           );
         }
+        if (d2.active_brain) setActiveBrain(d2.active_brain);
+        if (typeof d2.kill_switch === 'boolean') setKillSwitch(d2.kill_switch);
       }
     } catch {
       // Offline local backend; browser/cloud modes remain available
-    }
-    try {
-      const res = await fetch(`${API_BASE}/health`, {
-        signal: AbortSignal.timeout(800),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setTelemetry(
-          data.telemetry || {
-            ram_percent: data.pc_ram_load_pct,
-            rss_mb: data.ultron_rss_mb,
-            disk_free_gb: data.disk_free_gb,
-          }
-        );
-        if (data.active_brain) setActiveBrain(data.active_brain);
-        if (typeof data.kill_switch === 'boolean') setKillSwitch(data.kill_switch);
-      }
-    } catch {
-      // Legacy port 8000 unavailable; 8765 engine handles local execution
     }
   }, [cloudConfig.mode]);
 
@@ -1280,6 +1268,7 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
+            {!isOpenMausBotProject && <>
             <OrbPersonaController
               isGenerating={isGenerating}
             >
@@ -1315,6 +1304,47 @@ export default function App() {
                 );
               })}
             </div>
+            </>}
+
+            {isOpenMausBotProject && (
+              <section className="openmaus-workspace-card" aria-label="OpenMausBot integration">
+                <div className="openmaus-card-head">
+                  <span className="openmaus-card-icon"><Network size={16} /></span>
+                  <div>
+                    <span className="openmaus-eyebrow">CONNECTED PROJECT</span>
+                    <h2>OpenMausBot</h2>
+                  </div>
+                  <span className="openmaus-provider-pill">NVIDIA NIM</span>
+                </div>
+                <p className="openmaus-card-copy">
+                  Open your local agent workspace from here. Add your NVIDIA key inside OpenMausBot settings; MIRAI never reads or copies it.
+                </p>
+                <ol className="openmaus-setup-steps">
+                  <li><span>1</span>Open OpenMausBot on this device.</li>
+                  <li><span>2</span>In App Settings, choose NVIDIA and paste your key.</li>
+                  <li><span>3</span>Choose an NVIDIA model for each bot.</li>
+                </ol>
+                <div className="openmaus-card-actions">
+                  <button
+                    type="button"
+                    className="openmaus-launch-btn"
+                    onClick={() => window.open('http://127.0.0.1:8799', '_blank', 'noopener,noreferrer')}
+                    aria-label="Open OpenMausBot workspace"
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open companion</span>
+                  </button>
+                  <a
+                    className="openmaus-repo-link"
+                    href="https://github.com/harmanhanjra/OpenMausBotV2"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View project <ArrowUp size={12} />
+                  </a>
+                </div>
+              </section>
+            )}
           </motion.section>
         ) : (
           <motion.section
@@ -1694,8 +1724,12 @@ export default function App() {
               transition={{ duration: 0.22 }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="graph-header">
-                <span>Mirai Settings &amp; Security</span>
+              <div className="settings-header">
+                <div>
+                  <span className="settings-kicker">PERSONAL SPACE</span>
+                  <h2>Settings</h2>
+                  <p>Shape how MIRAI looks, connects, and uses device access.</p>
+                </div>
                 <button
                   type="button"
                   className="icon-btn small"
@@ -1706,7 +1740,30 @@ export default function App() {
                 </button>
               </div>
 
+              <nav className="settings-section-nav" aria-label="Settings sections">
+                {[
+                  { id: 'look', label: 'Appearance' },
+                  { id: 'connection', label: 'AI & connection' },
+                  { id: 'permissions', label: 'Permissions' },
+                  { id: 'install', label: 'Install' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`settings-nav-item ${settingsSection === item.id ? 'active' : ''}`}
+                    aria-current={settingsSection === item.id ? 'location' : undefined}
+                    onClick={() => {
+                      setSettingsSection(item.id);
+                      document.getElementById(`settings-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+
               <div className="settings-stack">
+                <section className="settings-section-card" id="settings-look" aria-label="Appearance and personality">
                 <div className="sidebar-section-label">Appearance Theme</div>
                 <div className="segmented-pill full">
                   {Object.entries(THEMES).map(([id, cfg]) => (
@@ -1794,6 +1851,9 @@ export default function App() {
                   ))}
                 </div>
 
+                </section>
+
+                <section className="settings-section-card" id="settings-connection" aria-label="AI connection">
                 <div className="sidebar-section-label">{IS_MIRAI_TEAM_BUILD ? 'Team AI' : 'Connection (Internet-Ready)'}</div>
                 {IS_MIRAI_TEAM_BUILD ? (
                   <div className="cloud-input-group">
@@ -1857,6 +1917,9 @@ export default function App() {
                   </button>
                 </div>
 
+                </section>
+
+                <section className="settings-section-card" id="settings-permissions" aria-label="Permissions">
                 <div className="sidebar-section-label">Permission Gateways</div>
                 <div className="gateway-panel">
                   <div className="gateway-header-row">
@@ -1917,6 +1980,9 @@ export default function App() {
                   </div>
                 </div>
 
+                </section>
+
+                <section className="settings-section-card" id="settings-install" aria-label="Install MIRAI">
                 <div className="sidebar-section-label">Custom Installer ({devicePlatform})</div>
                 <div className="installer-box">
                   <div className="segmented-pill full">
@@ -1946,18 +2012,18 @@ export default function App() {
                   {installTarget === 'windows' && (
                     <div className="install-target-body">
                       <p className="install-hint">
-                        Standalone <code>MIRAI-Windows.exe</code> (bundles UI + backend, or run <code>installers\install-mirai.bat</code>).
+                        Setup bundles the UI and local backend. It lets you choose an install folder and includes a safe key template.
                       </p>
                       <button
                         type="button"
                         className="install-app-btn"
                         onClick={() => {
-                          window.open('https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Windows.exe', '_blank', 'noopener,noreferrer');
-                          setInstallNotice('Downloading MIRAI-Windows.exe from GitHub Releases.');
+                          window.open('https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Setup.exe', '_blank', 'noopener,noreferrer');
+                          setInstallNotice('Downloading MIRAI-Setup.exe from GitHub Releases.');
                         }}
                       >
                         <Download size={14} />
-                        <span>Download MIRAI-Windows.exe</span>
+                        <span>Download MIRAI Setup</span>
                       </button>
                     </div>
                   )}
@@ -2028,6 +2094,7 @@ export default function App() {
                     {telemetry ? ` · RAM ${telemetry.ram_percent ?? '--'}%` : ''}
                   </span>
                 </div>
+                </section>
               </div>
             </motion.div>
           </motion.div>
@@ -2039,7 +2106,13 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {!booting && userName && !editingName && permPromptOpen && (
+        {!booting && tourOpen && userName && !editingName && (
+          <WelcomeTour onComplete={() => setTourOpen(false)} />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {!booting && userName && !editingName && !tourOpen && permPromptOpen && (
           <motion.div
             className="cmd-backdrop"
             initial={{ opacity: 0 }}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-10 — UI polish and release preparation
+
+- Removed the header-level “Try again” control, refined the Settings layout with a frosted-glass treatment, and softened the screen backdrop when Settings is open.
+- Added a 0–100 startup sequence that completes in about six seconds and a short first-run guide that appears once.
+- Added an OpenMausBot project card with a local launch action and separate NVIDIA setup guidance; MIRAI does not read or copy the companion's provider key.
+- Corrected frontend backend-service URLs to the FastAPI port (`8765`) and removed a duplicate health request.
+- Added a selectable-folder, per-user Windows installer workflow; package templates contain no provider credentials.
+- Deployed the production Pages app and Pages Function from a clean staging folder with no secret files. Cloud AI stays fail-closed because no NVIDIA or Turnstile secret is configured on Pages.
+
 ## 2026-12-09 — Security and continuation pass
 
 - Removed browser-side NVIDIA key handling and cleaned legacy saved `cloudKey` values.

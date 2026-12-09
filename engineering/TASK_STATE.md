@@ -1,8 +1,8 @@
 # Task State
 
-**Date:** 2026-12-09 (Asia/Kolkata)
+**Date:** 2026-12-10 (Asia/Kolkata)
 **Objective:** Continue the pasted MIRAI 2.0 engineering directive and the creator's autonomous agent hub direction.
-**Status:** In progress. Local skill indexing, permission-gated skill instructions, the reference-led conversation refresh, and user-selectable orb designs are implemented. Full workflow integrations, hosting identity, and mobile/device verification remain open.
+**Status:** The requested UI refresh, startup guide, production Pages deployment, installer workflow, and local verification are complete. GitHub Actions still needs to finish for the new Windows setup package. Broader workflow integrations and mobile/device verification remain open.
 
 ## Repository Safety
 
@@ -28,12 +28,20 @@
 - Removed microphone input from the web and Android app, including capture prompts, Android speech-recognition bridge, and manifest permission. Typed prompts and TTS output remain; conversation ring bars now follow measured TTS amplitude individually.
 - Removed orb hold-to-change-persona behavior. All five persona choices remain in Customize & Security → Persona Mode.
 - Added an optional OpenMausBotV2 project entry with local-app and GitHub links plus NVIDIA NIM setup guidance. NVIDIA credentials remain in OpenMausBot's own App Settings; MIRAI does not copy them or configure Box/Composio.
+- Refined Settings into responsive glass cards and navigation, increased backdrop blur, removed the header-level “Try again” control, and added a measured 0–100 startup sequence (~6 seconds) plus a one-time quick-start guide.
+- Added an Inno Setup workflow for a path-selectable, per-user Windows setup package. The installer includes a blank `.env.example`; no live NVIDIA credential is bundled.
+- Updated Cloudflare Pages from a clean build staging folder containing the app and Pages Functions. No secret files were staged.
 - Added agent guidance to select up to five relevant skills for substantial tasks, while distinguishing skill references from available tools and permissions.
 - Hardened test isolation so backend unit tests blank real NIM credentials by default; tests with fake model calls opt in explicitly.
 - Added [AUTONOMY_CAPABILITY_MAP.md](../docs/AUTONOMY_CAPABILITY_MAP.md), which maps the supplied repository shortlist and requested Obsidian, Weaviate, media, browser, conversation, hosting, and device-control gaps without describing unconnected skill guides as tools.
 
 ## Verified Checks
 
+- UI release pass on 2026-12-10: 29 Playwright cases passed, 4 expected skips; the Settings cycle stress passed in Chromium and the no-“Try again” header check passed across all three browsers.
+- `npm run build` and `npm run build:team` passed; lint exited 0 with React hooks/ref warnings.
+- Cloudflare production routes `/`, `/app`, `/install`, `/install.html`, and `/manifest.webmanifest` returned 200. The no-key greeting function returned 200 without an NVIDIA request.
+- Local backend load: 1,000 `/health` requests at 16 concurrent workers returned successfully (8.91 s total; p50 94 ms, p95 294 ms). A separate 48-worker run overlapped with browser testing and timed out, so it is not treated as a capacity result.
+- OpenMausBot installation is **not verified**: its unsigned setup file did not produce a visible installer window after two approved launch attempts. No security prompt was bypassed.
 - Backend unittest: 18 passed in 0.868 s, including new skill discovery/permission/redaction coverage. Final test setup does not send prompts to live NIM.
 - Skill catalog smoke check: 157 files found; topic matching returned local video, motion, image, browser, React, spreadsheet, and Obsidian guides. No Weaviate guide was installed.
 - Windows installer completed; `MIRAI.lnk` points to the project launcher, and both local services returned HTTP 200. The launcher preview now binds to `127.0.0.1`.

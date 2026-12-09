@@ -229,16 +229,16 @@ export default function InstallerPage() {
                 <Monitor size={16} className="quick-chip-icon" />
                 <h2>1. Windows Desktop (.exe)</h2>
               </div>
-              <p>Windows desktop app. AI replies need your own NVIDIA key; it stays on your PC and is never included in the download.</p>
-              <code>MIRAI-Windows.exe</code>
+              <p>Choose an install folder and create Start menu and desktop shortcuts. The package includes a blank key template; your NVIDIA key stays on your PC.</p>
+              <code>MIRAI-Setup.exe</code>
               <a
                 className="chat-reset-btn installer-card-btn"
-                href="https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Windows.exe"
+                href="https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Setup.exe"
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <Download size={13} />
-                <span>Download Windows .exe</span>
+                <span>Download MIRAI Setup</span>
               </a>
             </article>
 

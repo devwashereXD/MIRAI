@@ -31,7 +31,8 @@ The local developer command binds to `127.0.0.1`. The Dockerfile includes the re
 
 ## Current Deployment Status
 
-Verified 2026-12-09:
-- Cloudflare Pages project `mirai` serves `/`, `/install`, and `/app` on `https://mirai-81b.pages.dev/`; page assets returned HTTP 200 after a direct production deployment.
-- GitHub main commit `cfd6fa5` passed the Windows EXE, Android APK, and Playwright workflows. The Windows download is published at release `v1.0-latest`; the current APK is at `v2.0`.
-- Wrangler showed no production Pages secrets when checked. The PC's NVIDIA key was not uploaded. Keep cloud NIM inference fail-closed until per-user authorization and durable request/spend limits are implemented and verified.
+Verified 2026-12-10:
+- Cloudflare Pages project `mirai` was deployed from a clean `UI WORK` production build with its Pages Functions. `/`, `/app`, `/install`, `/install.html`, and `/manifest.webmanifest` returned HTTP 200.
+- A no-key greeting request to `/api/agent` returned HTTP 200. This check did not call NVIDIA or any paid model endpoint.
+- No NVIDIA or Turnstile production secret was configured or uploaded. Cloud model inference remains fail-closed until access control and durable request/spend limits are configured.
+- GitHub remains the source of the Windows installer build. The workflow now compiles a path-selectable per-user `MIRAI-Setup.exe`, but this change still needs a successful GitHub Actions build before the updated installer release is verified.

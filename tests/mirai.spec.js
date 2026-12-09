@@ -1,10 +1,17 @@
 import { test, expect } from '@playwright/test'
 
+const setReturningUser = () => {
+  localStorage.setItem('mirai_user_name', 'Vasu')
+  localStorage.setItem('mirai_perms_prompted', '1')
+  localStorage.setItem('mirai_tour_completed_v1', '1')
+}
+
 test.describe('MIRAI browser harness smoke tests', () => {
   test('app boots and renders the shell', async ({ page }) => {
     await page.goto('/')
     await expect(page).toHaveTitle(/MIRAI/i)
     await expect(page.locator('#root')).not.toBeEmpty()
+    await expect(page.getByRole('button', { name: /try again/i })).toHaveCount(0)
   })
 
   test('page has no fatal console errors on load', async ({ page }) => {
@@ -40,7 +47,28 @@ test.describe('MIRAI browser harness smoke tests', () => {
     expect(text.trim().length).toBeGreaterThan(0)
   })
 
+  test('startup shows measured progress and a one-time quick start', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'Timed startup flow is checked once in Chromium.')
+    await page.addInitScript(() => {
+      localStorage.setItem('mirai_user_name', 'Vasu')
+      localStorage.setItem('mirai_perms_prompted', '1')
+      localStorage.removeItem('mirai_tour_completed_v1')
+    })
+    const startedAt = Date.now()
+    await page.goto('/')
+    const progress = page.getByRole('progressbar', { name: 'MIRAI startup progress' })
+    await expect(progress).toBeVisible()
+    await expect(progress).toHaveAttribute('aria-valuemin', '0')
+    await expect(progress).toHaveAttribute('aria-valuemax', '100')
+    await expect(page.getByRole('dialog', { name: 'Welcome to MIRAI' })).toBeVisible({ timeout: 8000 })
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5600)
+    await page.getByRole('button', { name: 'Got it' }).click()
+    await expect(page.getByRole('dialog', { name: 'Welcome to MIRAI' })).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('mirai_tour_completed_v1'))).toBe('1')
+  })
+
   test('OpenMausBot companion is listed in Projects with local and GitHub links', async ({ page }) => {
+    await page.addInitScript(setReturningUser)
     await page.goto('/')
     await expect(page.getByText('OpenMausBot · NVIDIA NIM', { exact: true })).toBeVisible()
     await page.evaluate(() => {
@@ -50,6 +78,11 @@ test.describe('MIRAI browser harness smoke tests', () => {
         return null
       }
     })
+    await page.getByText('NVIDIA Agent Team', { exact: true }).click()
+    await expect(page.getByRole('region', { name: 'OpenMausBot integration' })).toBeVisible()
+    await expect(page.getByText('MIRAI never reads or copies it.', { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: 'Open OpenMausBot workspace' }).click()
+    await expect.poll(() => page.evaluate(() => window.__miraiOpenedLinks.at(-1))).toBe('http://127.0.0.1:8799')
     await page.getByRole('button', { name: 'Open the local OpenMausBot workspace' }).click()
     await expect.poll(() => page.evaluate(() => window.__miraiOpenedLinks.at(-1))).toBe('http://127.0.0.1:8799')
     await page.getByRole('button', { name: 'Open the OpenMausBotV2 GitHub repository' }).click()
@@ -61,6 +94,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.addInitScript(() => {
       localStorage.setItem('mirai_user_name', 'Vasu')
       localStorage.setItem('mirai_perms_prompted', '1')
+      localStorage.setItem('mirai_tour_completed_v1', '1')
       window.__miraiMicAccessRequests = 0
       if (navigator.mediaDevices?.getUserMedia) {
         const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
@@ -104,6 +138,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.addInitScript(() => {
       localStorage.setItem('mirai_user_name', 'Vasu')
       localStorage.setItem('mirai_perms_prompted', '1')
+      localStorage.setItem('mirai_tour_completed_v1', '1')
       window.__miraiMicAccessRequests = 0
       if (navigator.mediaDevices?.getUserMedia) {
         const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
@@ -130,10 +165,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
   })
 
   test('users can choose and keep any of the three orb designs', async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('mirai_user_name', 'Vasu')
-      localStorage.setItem('mirai_perms_prompted', '1')
-    })
+    await page.addInitScript(setReturningUser)
     await page.goto('/')
     await page.getByRole('button', { name: 'Customize & Security' }).click()
 
@@ -147,5 +179,68 @@ test.describe('MIRAI browser harness smoke tests', () => {
 
     await page.reload()
     await expect(page.locator('.ultron-workspace')).toHaveAttribute('data-orb-design', 'fiery')
+  })
+
+  test('Settings glass panels, navigation, permissions, and pause controls work', async ({ page }) => {
+    await page.addInitScript(setReturningUser)
+    const permissions = {
+      system_telemetry: false,
+      workspace_read: false,
+      web_search: false,
+      browser_automation: false,
+      device_control: false,
+    }
+    await page.route('**/api/permissions', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { permissions } })
+        return
+      }
+      Object.assign(permissions, route.request().postDataJSON()?.permissions || {})
+      await route.fulfill({ json: { permissions } })
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Open settings' }).click()
+    const settings = page.getByRole('heading', { name: 'Settings' })
+    await expect(settings).toBeVisible()
+    await expect(page.locator('.cmd-backdrop').last()).toHaveCSS('backdrop-filter', /blur\(15px\)/)
+
+    await page.getByRole('button', { name: 'Blue', exact: true }).click()
+    await expect(page.locator('.ultron-workspace')).toHaveAttribute('data-theme', 'blue')
+    await page.getByRole('button', { name: 'Kawaii', exact: true }).click()
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mirai_persona'))).toBe('kawaii')
+
+    await page.getByRole('button', { name: 'AI & connection' }).click()
+    await expect(page.locator('#settings-connection')).toBeInViewport()
+    await page.getByRole('button', { name: 'Permissions', exact: true }).click()
+    const deviceRow = page.locator('.gateway-row').filter({ hasText: 'Device Control' })
+    await expect(deviceRow.getByRole('button', { name: 'Disabled' })).toBeVisible()
+    await deviceRow.getByRole('button', { name: 'Disabled' }).click()
+    await expect(deviceRow.getByRole('button', { name: 'Enabled' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'AI & connection' }).click()
+    await page.getByRole('button', { name: 'Pause Tools' }).click()
+    await expect(page.getByRole('button', { name: 'Paused (Resume)' })).toBeVisible()
+    await page.getByRole('button', { name: 'Paused (Resume)' }).click()
+    await expect(page.getByRole('button', { name: 'Pause Tools' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close settings' }).click()
+    await expect(page.getByRole('heading', { name: 'Settings' })).toHaveCount(0)
+  })
+
+  test('Settings panel survives repeated open and close cycles', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'UI stress loop is run once in Chromium.')
+    test.setTimeout(90000)
+    await page.addInitScript(setReturningUser)
+    await page.goto('/')
+    const pageErrors = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    for (let index = 0; index < 20; index += 1) {
+      await page.getByRole('button', { name: 'Open settings' }).click()
+      await page.getByRole('button', { name: 'AI & connection' }).click()
+      await page.getByRole('button', { name: 'Close settings' }).click()
+    }
+    await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible()
+    expect(pageErrors).toEqual([])
+    const width = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }))
+    expect(width.document).toBeLessThanOrEqual(width.viewport)
   })
 })

@@ -50,20 +50,31 @@ jobs:
             --hidden-import uvicorn.lifespan.on `
             BACKEND\mirai_desktop.py
 
+      - name: Build MIRAI path-selectable setup
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $compiler)) { $compiler = (Get-Command iscc -ErrorAction Stop).Source }
+          & $compiler installers\mirai-setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed with exit code $LASTEXITCODE" }
+
       - name: Upload MIRAI Windows EXE Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MIRAI-Windows-exe
-          path: dist/MIRAI-Windows.exe
+          name: MIRAI-Windows-installer
+          path: |
+            dist/MIRAI-Setup.exe
+            dist/MIRAI-Windows.exe
 
       - name: Publish MIRAI-Windows.exe to GitHub Release (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           Copy-Item "dist\MIRAI-Windows.exe" "MIRAI-Windows.exe" -Force
+          Copy-Item "dist\MIRAI-Setup.exe" "MIRAI-Setup.exe" -Force
           gh release view v1.0-latest 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload v1.0-latest MIRAI-Windows.exe --clobber
+            gh release upload v1.0-latest MIRAI-Setup.exe MIRAI-Windows.exe --clobber
           } else {
-            gh release create v1.0-latest MIRAI-Windows.exe --title "MIRAI Desktop & Android Releases (Latest)" --notes "Automated Windows EXE and Android 5+ APK builds from main." --latest
+            gh release create v1.0-latest MIRAI-Setup.exe MIRAI-Windows.exe --title "MIRAI Desktop & Android Releases (Latest)" --notes "Automated MIRAI Windows installer and executable. Setup installs per-user in a folder you choose and includes no NVIDIA API credentials." --latest
           }

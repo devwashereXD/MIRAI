@@ -69,7 +69,7 @@ export default function TeamAccessGate({ children }) {
         {status === 'unavailable' ? (
           <div className="mirai-team-message" role="status">
             <p>{message}</p>
-            <button className="mirai-team-submit" type="button" onClick={checkAccess}>Try again</button>
+            <p className="mirai-team-reassurance">Your access key is still safe. Please check back shortly.</p>
           </div>
         ) : status === 'checking' ? (
           <p className="mirai-team-checking" role="status">Checking access…</p>
