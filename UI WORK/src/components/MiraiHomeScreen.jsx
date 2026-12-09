@@ -19,7 +19,6 @@ export default function MiraiHomeScreen({
   userName,
   activeTheme,
   persona,
-  onChangePersona,
   renderOrb,
   orbSize,
   isGenerating,
@@ -37,10 +36,10 @@ export default function MiraiHomeScreen({
     {
       id: 'converse',
       icon: Radio,
-      title: 'MIRAI Live Voice',
-      desc: 'Full-screen real-time conversation with adaptive voice and orb.',
+      title: 'MIRAI Conversation',
+      desc: 'Type to MIRAI and hear spoken replies with the reactive orb.',
       action: onOpenMiraiVoice,
-      tag: 'Voice Mode',
+      tag: 'Spoken Replies',
     },
     {
       id: 'plan',
@@ -77,9 +76,6 @@ export default function MiraiHomeScreen({
         transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
       >
         <OrbPersonaController
-          persona={persona}
-          onChangePersona={onChangePersona}
-          size={orbSize}
           isGenerating={isGenerating}
         >
           {renderOrb(orbSize)}

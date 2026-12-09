@@ -2065,30 +2065,8 @@ input:focus-visible,
   flex-wrap: wrap;
 }
 
-.mirai-mic-btn {
-  width: 52px;
-  height: 52px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  border: 1px solid var(--accent-pill-border);
-  background: linear-gradient(135deg, var(--accent-pill-bg), rgba(255, 255, 255, 0.08));
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 0 22px var(--accent-glow);
-  transition: transform 0.16s ease;
-}
 
-.mirai-mic-btn:hover {
-  transform: scale(1.04);
-}
 
-.mirai-mic-btn.listening {
-  background: linear-gradient(135deg, var(--accent-core), var(--accent-bright));
-  animation: dotPulse 1.15s infinite ease-in-out;
-}
 
 .mirai-conv-input {
   flex: 1;
@@ -2118,35 +2096,15 @@ input:focus-visible,
   color: rgba(255, 255, 255, 0.44);
 }
 
-.mirai-autoloop-btn {
-  padding: 9px 13px;
-  border-radius: 999px;
-  border: 1px solid var(--border-glass);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.72);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
 
-.mirai-autoloop-btn.active {
-  background: var(--accent-pill-bg);
-  border-color: var(--accent-pill-border);
-  color: #ffffff;
-}
 
 @media (max-width: 560px) {
   .mirai-conv-overlay {
     padding: 14px 16px max(18px, env(safe-area-inset-bottom));
   }
-  .mirai-autoloop-btn {
-    width: 100%;
-    text-align: center;
-  }
 }
 
-/* Orb Touch-and-Hold 5-Persona Radial Switcher */
+/* Orb canvas wrapper */
 .icon-btn.active-home,
 .new-chat-btn.active-nav {
   border-color: var(--accent-pill-border);
@@ -2164,93 +2122,11 @@ input:focus-visible,
   -webkit-touch-callout: none;
 }
 
-.hero-orb-wrap.is-holding {
-  transform: scale(0.97);
-  transition: transform 0.2s ease;
-}
 
-.orb-hold-ring {
-  position: absolute;
-  inset: -20px;
-  width: calc(100% + 40px);
-  height: calc(100% + 40px);
-  pointer-events: none;
-  z-index: 3;
-}
 
-.persona-orbit-layer {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  z-index: 40;
-  pointer-events: auto;
-}
 
-.persona-orbit-node {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  background: rgba(10, 12, 18, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(18px);
-  color: rgba(255, 255, 255, 0.86);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
-  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
-}
 
-.persona-orbit-node.selected,
-.persona-orbit-node.hovered {
-  border-color: var(--p-accent, var(--accent-bright));
-  background: var(--p-bg, var(--accent-pill-bg));
-  color: #ffffff;
-  box-shadow: 0 0 22px var(--p-bg, var(--accent-glow)), 0 8px 24px rgba(0, 0, 0, 0.65);
-}
 
-.persona-status-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  color: rgba(255, 255, 255, 0.72);
-  font-family: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
-}
-
-.persona-status-chip:hover {
-  border-color: var(--p-accent, var(--accent-pill-border));
-  color: #ffffff;
-}
-
-.persona-status-chip.custom {
-  border-color: var(--p-accent);
-  background: var(--p-bg);
-  color: #ffffff;
-}
-
-.persona-chip-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--p-accent, var(--accent-bright));
-  box-shadow: 0 0 8px var(--p-accent, var(--accent-bright));
-}
 
 /* Interactive MIRAI Home Screen + React Bits Bento */
 .home-screen-stage {
@@ -2418,10 +2294,6 @@ input:focus-visible,
   }
   .home-bento-grid {
     grid-template-columns: 1fr;
-  }
-  .persona-orbit-node {
-    padding: 5px 9px;
-    font-size: 11px;
   }
 }
 

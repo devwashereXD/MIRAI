@@ -7,6 +7,7 @@
 - Added a 256 KiB backend request cap, bounded request fields, denied-by-default permissions, tool permission enforcement, and direct device confirmation checks.
 - Replaced 48-bit device-confirmation values with cryptographically random 256-bit tokens.
 - Added Cloudflare Turnstile Siteverify/action/hostname checks and request/time limits to the Pages NIM path.
-- Added editable Android speech transcription state flow; restricted the Android WebView bridge to appassets main-frame messages and disabled cleartext traffic.
+- Removed microphone speech input from the web and Android clients; kept TTS playback. Restricted the Android WebView bridge to appassets main-frame messages and disabled cleartext traffic.
 - Added scanner/tool evaluation and project continuation/security documentation.
-- Preserved the five personas per `AGENTS.md`.
+- Kept all five personas available from Settings; removed orb hold-to-switch.
+- Added an optional OpenMausBotV2 project entry with local-app and GitHub links and NVIDIA NIM setup guidance. Provider credentials stay in OpenMausBot's own settings.

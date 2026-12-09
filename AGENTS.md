@@ -9,9 +9,9 @@ Read `AGENT_HANDOFF.md` before making changes.
 ## Non-Negotiable UI & Product Rules
 1. **Selectable Orb Designs:** Keep `TransformingHexOrb`, `SingularityOrb`, and `FieryOrb` available through the user's Orb Design setting. Default to `TransformingHexOrb`; preserve the selected design across the app and in local preferences.
 2. **Classic Orb-First Interface:** Keep the clean obsidian-glass layout (`red`, `blue`, `fusion` themes), custom 5px dark-glass scrollbars, `.subtle-click-ripple`, and GPU-composited transitions. Never expose developer jargon in the primary UI.
-3. **5 Persona Modes:** `casual` (default), `kawaii`, `sarcastic`, `logical`, `professional` — switched by holding the orb (`OrbPersonaController.jsx`), affecting replies and Edge-TTS prosody.
+3. **5 Persona Modes:** `casual` (default), `kawaii`, `sarcastic`, `logical`, `professional` — selectable only in Customize & Security → Persona Mode; they affect replies and Edge-TTS prosody. The orb has no hold-to-switch gesture.
 4. **No Irrelevant Fallbacks:** Never return off-topic Wikipedia articles for greetings, daily planning, or general prompts.
-5. **Proactive Permissions:** App must ask for Microphone, Location, Notifications, and Accessibility/Device Control (`App.jsx` + `miraiPermissions.js` + `android/`).
+5. **Proactive Permissions:** Never request microphone access or offer speech input. Keep typed prompts and spoken TTS replies. Request Location and Notifications only when needed; gate Accessibility/Device Control behind its explicit permission (`App.jsx` + `miraiPermissions.js` + `android/`).
 6. **Responsive All-Screen:** Preserve `env(safe-area-inset-*)` and mobile/tablet/desktop breakpoints in `UI WORK/src/index.css`.
 
 ## Commands

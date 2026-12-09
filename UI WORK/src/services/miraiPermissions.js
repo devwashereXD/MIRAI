@@ -16,7 +16,6 @@ export function detectDevicePlatform() {
 
 export async function queryBrowserPermissions() {
   const status = {
-    microphone: 'prompt',
     notifications: typeof Notification !== 'undefined' ? Notification.permission : 'unsupported',
     geolocation: 'prompt',
     storage: 'prompt',
@@ -26,7 +25,6 @@ export async function queryBrowserPermissions() {
 
   if (navigator.permissions?.query) {
     for (const [key, permName] of [
-      ['microphone', 'microphone'],
       ['geolocation', 'geolocation'],
     ]) {
       try {
@@ -52,11 +50,6 @@ export async function queryBrowserPermissions() {
 
 export async function requestBrowserPermission(key) {
   try {
-    if (key === 'microphone' && navigator.mediaDevices?.getUserMedia) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
-      return 'granted';
-    }
     if (key === 'notifications' && typeof Notification !== 'undefined') {
       return await Notification.requestPermission();
     }
@@ -81,7 +74,7 @@ export async function requestBrowserPermission(key) {
 
 export async function requestAllBrowserPermissions() {
   const results = {};
-  for (const key of ['microphone', 'notifications', 'geolocation', 'storage']) {
+  for (const key of ['notifications', 'geolocation', 'storage']) {
     results[key] = await requestBrowserPermission(key);
   }
   return results;

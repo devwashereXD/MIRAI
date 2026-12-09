@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Mic, MicOff, ArrowUp, Volume2, VolumeX, X, Radio } from 'lucide-react';
+import { ArrowUp, Volume2, VolumeX, X, Radio } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import OrbPersonaController from './OrbPersonaController';
 import MiraiConversationMotionField from './MiraiConversationMotionField';
@@ -20,7 +20,6 @@ export default function MiraiConversationModal({
   theme,
   activeTheme,
   persona = 'casual',
-  onChangePersona,
   renderOrb,
   onRunAgent,
   onSpeak,
@@ -28,28 +27,21 @@ export default function MiraiConversationModal({
   onClose,
 }) {
   const reduceMotion = useReducedMotion();
-  const [convPhase, setConvPhase] = useState('idle'); // 'idle' | 'listening' | 'thinking' | 'speaking'
-  const [statusLabel, setStatusLabel] = useState('Tap the mic or type to talk');
+  const [convPhase, setConvPhase] = useState('idle'); // 'idle' | 'thinking' | 'speaking'
+  const [statusLabel, setStatusLabel] = useState('Type to talk · MIRAI speaks back');
   const [userLine, setUserLine] = useState('');
   const [miraiLine, setMiraiLine] = useState(
-    () => `I'm here${userName ? `, ${userName}` : ''}. Speak naturally — I'm listening.`
+    () => `I'm here${userName ? `, ${userName}` : ''}. Type a message and I'll speak back.`
   );
   const [draft, setDraft] = useState('');
-  const [autoListen, setAutoListen] = useState(true);
   const [muted, setMuted] = useState(false);
 
   const mountedRef = useRef(true);
-  const recRef = useRef(null);
   const abortRef = useRef(null);
-  const autoListenRef = useRef(autoListen);
   const mutedRef = useRef(muted);
   const onTurnCbRef = useRef(null);
   const onStopSpeechRef = useRef(null);
   const ringBarsRef = useRef(null);
-
-  useEffect(() => {
-    autoListenRef.current = autoListen;
-  }, [autoListen]);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -60,47 +52,44 @@ export default function MiraiConversationModal({
   }, [onStopSpeech]);
 
   useEffect(() => {
-    const bars = ringBarsRef.current;
-    if (!bars) return undefined;
+    const group = ringBarsRef.current;
+    if (!group) return undefined;
+    const bars = Array.from(group.querySelectorAll('line'));
     if (reduceMotion) {
-      bars.style.transform = '';
-      bars.style.opacity = '';
+      bars.forEach((bar) => {
+        bar.style.transform = '';
+        bar.style.opacity = '';
+      });
       return undefined;
     }
 
     let frame = 0;
     let easedLevel = 0;
     const animate = () => {
-      const speaking = bars.closest('.mirai-conv-orb-stage')?.dataset.phase === 'speaking';
+      const speaking = group.closest('.mirai-conv-orb-stage')?.dataset.phase === 'speaking';
       const targetLevel = speaking
         ? Math.max(0, Math.min(1, Number(window.__MIRAI_SPEECH_LEVEL__) || 0))
         : 0;
-      easedLevel += (targetLevel - easedLevel) * 0.24;
-      if (easedLevel > 0.004) {
-        bars.style.transform = `scale(${(1 + easedLevel * 0.62).toFixed(3)})`;
-        bars.style.opacity = (0.48 + easedLevel * 0.52).toFixed(3);
-      } else {
-        bars.style.transform = '';
-        bars.style.opacity = '';
-      }
+      easedLevel += (targetLevel - easedLevel) * 0.3;
+      const now = performance.now() * 0.009;
+      bars.forEach((bar, index) => {
+        const sweep = 0.36 + 0.64 * ((Math.sin(now - index * 0.42) + 1) / 2);
+        const height = speaking ? 0.24 + easedLevel * (0.55 + sweep * 1.35) : 1;
+        const opacity = speaking ? 0.22 + easedLevel * (0.38 + sweep * 0.48) : 0.22;
+        bar.style.transform = `scaleY(${height.toFixed(3)})`;
+        bar.style.opacity = opacity.toFixed(3);
+      });
       frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
     return () => {
       cancelAnimationFrame(frame);
-      bars.style.transform = '';
-      bars.style.opacity = '';
+      bars.forEach((bar) => {
+        bar.style.transform = '';
+        bar.style.opacity = '';
+      });
     };
   }, [reduceMotion]);
-
-  const stopListening = useCallback(() => {
-    if (recRef.current) {
-      try {
-        recRef.current.stop();
-      } catch {}
-      recRef.current = null;
-    }
-  }, []);
 
   useEffect(() => {
     const handleEsc = (e) => {
@@ -114,79 +103,16 @@ export default function MiraiConversationModal({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      stopListening();
       if (abortRef.current) abortRef.current.abort();
       onStopSpeechRef.current?.();
     };
-  }, [stopListening]);
-
-  const startListening = useCallback(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setStatusLabel('Voice mic unavailable in this browser — type below');
-      return;
-    }
-    stopListening();
-    onStopSpeech?.();
-
-    const rec = new SR();
-    rec.lang = 'en-US';
-    rec.interimResults = true;
-    rec.continuous = false;
-
-    rec.onstart = () => {
-      if (!mountedRef.current) return;
-      setConvPhase('listening');
-      setStatusLabel('Listening...');
-    };
-
-    rec.onresult = (evt) => {
-      if (!mountedRef.current) return;
-      let interim = '';
-      let finalText = '';
-      for (let i = evt.resultIndex; i < evt.results.length; i++) {
-        const chunk = evt.results[i][0]?.transcript || '';
-        if (evt.results[i].isFinal) finalText += chunk;
-        else interim += chunk;
-      }
-      if (interim) setUserLine(interim);
-      if (finalText.trim()) {
-        recRef.current = null;
-        onTurnCbRef.current?.(finalText.trim());
-      }
-    };
-
-    rec.onerror = (event) => {
-      if (!mountedRef.current) return;
-      recRef.current = null;
-      setConvPhase((prev) => (prev === 'listening' ? 'idle' : prev));
-      const blocked = ['not-allowed', 'service-not-allowed'].includes(event?.error);
-      setStatusLabel(blocked ? 'Microphone access blocked · You can type below' : 'Mic stopped · Tap to try again');
-    };
-
-    rec.onend = () => {
-      recRef.current = null;
-      if (mountedRef.current) {
-        setConvPhase((prev) => (prev === 'listening' ? 'idle' : prev));
-      }
-    };
-
-    recRef.current = rec;
-    try {
-      rec.start();
-    } catch {
-      recRef.current = null;
-      setConvPhase('idle');
-      setStatusLabel('Microphone unavailable · You can type below');
-    }
-  }, [onStopSpeech, stopListening]);
+  }, []);
 
   const handleTurn = useCallback(
     async (text) => {
       const clean = text.trim();
       if (!clean) return;
 
-      stopListening();
       onStopSpeech?.();
       if (abortRef.current) abortRef.current.abort();
 
@@ -252,11 +178,6 @@ export default function MiraiConversationModal({
             if (!mountedRef.current) return;
             setConvPhase('idle');
             setStatusLabel('Ready');
-            if (autoListenRef.current && !mutedRef.current) {
-              setTimeout(() => {
-                if (mountedRef.current) startListening();
-              }, 280);
-            }
           },
         });
       } catch (err) {
@@ -271,30 +192,12 @@ export default function MiraiConversationModal({
         if (abortRef.current === ctrl) abortRef.current = null;
       }
     },
-    [onRunAgent, onSpeak, onStopSpeech, startListening, stopListening, userName]
+    [onRunAgent, onSpeak, onStopSpeech, userName]
   );
 
   useEffect(() => {
     onTurnCbRef.current = handleTurn;
   }, [handleTurn]);
-
-  const toggleMic = () => {
-    if (convPhase === 'listening') {
-      stopListening();
-      setConvPhase('idle');
-      setStatusLabel('Paused');
-    } else if (convPhase === 'speaking') {
-      onStopSpeech?.();
-      startListening();
-    } else if (convPhase === 'thinking') {
-      abortRef.current?.abort();
-      setConvPhase('idle');
-      setStatusLabel('Ready');
-      startListening();
-    } else {
-      startListening();
-    }
-  };
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
@@ -306,8 +209,6 @@ export default function MiraiConversationModal({
       ? 'saying'
       : convPhase === 'thinking'
       ? 'thinking'
-      : convPhase === 'listening'
-      ? 'finding'
       : 'idle';
 
   const orbSize =
@@ -401,12 +302,7 @@ export default function MiraiConversationModal({
             </g>
           </svg>
           <div className="mirai-conv-orb-core">
-            <OrbPersonaController
-              persona={persona}
-              onChangePersona={onChangePersona}
-              size={orbSize}
-              isGenerating={convPhase !== 'idle'}
-            >
+            <OrbPersonaController isGenerating={convPhase !== 'idle'}>
               {renderOrb(orbSize, orbVariant)}
             </OrbPersonaController>
           </div>
@@ -428,15 +324,6 @@ export default function MiraiConversationModal({
 
       <footer className="mirai-conv-bottom">
         <div className="mirai-conv-controls">
-          <button
-            type="button"
-            className={`mirai-mic-btn ${convPhase === 'listening' ? 'listening' : ''}`}
-            onClick={toggleMic}
-            aria-label={convPhase === 'listening' ? 'Stop listening' : 'Speak to MIRAI'}
-          >
-            {convPhase === 'listening' ? <MicOff size={22} /> : <Mic size={22} />}
-          </button>
-
           <form className="mirai-conv-input" onSubmit={handleFormSubmit}>
             <input
               id="mirai-conv-input"
@@ -444,8 +331,8 @@ export default function MiraiConversationModal({
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={`Speak or type to Mirai${userName ? `, ${userName}` : ''}...`}
-              aria-label="Message Mirai in conversation mode"
+              placeholder={`Type a message for Mirai${userName ? `, ${userName}` : ''}...`}
+              aria-label="Message Mirai"
             />
             <button
               type="submit"
@@ -456,15 +343,6 @@ export default function MiraiConversationModal({
             </button>
           </form>
 
-          <button
-            type="button"
-            className={`mirai-autoloop-btn ${autoListen ? 'active' : ''}`}
-            onClick={() => setAutoListen((v) => !v)}
-            title="Automatically keep listening after Mirai speaks"
-            aria-pressed={autoListen}
-          >
-            Auto-Listen: {autoListen ? 'On' : 'Off'}
-          </button>
         </div>
       </footer>
     </motion.div>

@@ -12,7 +12,7 @@
 
 ### Android
 
-The APK hosts the built `UI WORK/dist` in `WebViewAssetLoader` at `https://appassets.androidplatform.net`. It requests OS microphone/location/notification grants, scopes WebView media/location grants to appassets, and uses `WebViewCompat.addWebMessageListener` for main-frame voice commands. Speech recognition is supplied by Android `SpeechRecognizer` and the installed device service; physical capture/transcription has not been tested here.
+The APK hosts the built `UI WORK/dist` in `WebViewAssetLoader` at `https://appassets.androidplatform.net`. It requests location/notification grants as needed, restricts location access to the MIRAI origin, and denies WebView media capture requests. The app accepts typed prompts and plays MIRAI's spoken TTS replies; it does not request microphone access or include speech recognition.
 
 ## Components and State
 

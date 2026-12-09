@@ -35,7 +35,6 @@ const THEMES = {
 
 export default function InstallerPage() {
   const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');
-  const [persona, setPersona] = useState(() => localStorage.getItem('mirai_persona') || 'casual');
   const [orbVariant, setOrbVariant] = useState('idle');
   const [installPrompt, setInstallPrompt] = useState(null);
   const [statusNote, setStatusNote] = useState('');
@@ -58,12 +57,6 @@ export default function InstallerPage() {
       localStorage.setItem('mirai_theme', theme);
     } catch {}
   }, [theme]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('mirai_persona', persona);
-    } catch {}
-  }, [persona]);
 
   useEffect(() => {
     const onResize = () => setOrbSize(window.innerWidth < 480 ? 180 : 220);
@@ -136,7 +129,7 @@ export default function InstallerPage() {
     setPermCount(granted);
     setStatusNote(
       granted > 0
-        ? `Granted ${granted}/4 device permissions! Click Launch MIRAI Web App to start.`
+        ? `Granted ${granted}/3 device permissions! Click Launch MIRAI Web App to start.`
         : 'Permissions skipped or blocked — enable in browser site settings anytime.'
     );
   };
@@ -186,9 +179,6 @@ export default function InstallerPage() {
 
           <section className="installer-live-hero">
             <OrbPersonaController
-              persona={persona}
-              onChangePersona={setPersona}
-              size={orbSize}
               isGenerating={false}
             >
               <MiraiOrb
@@ -213,7 +203,7 @@ export default function InstallerPage() {
                 Install <AuroraText colors={activeTheme.aurora}>Mirai</AuroraText> Anywhere
               </h1>
               <p className="installer-hero-sub">
-                Click the orb to shatter &amp; swirl · Hold the orb to preview persona modes · Pick your install target below.
+                Click the orb to preview its motion · Choose your persona in Settings · Pick your install target below.
               </p>
             </div>
 
@@ -305,8 +295,8 @@ export default function InstallerPage() {
 
           <section className="installer-perms-bar">
             <div>
-              <h3>Permission Gateways ({permCount}/4 Ready)</h3>
-              <p>Pre-authorize Microphone, Notifications, Location &amp; Persistent Storage for MIRAI.</p>
+              <h3>Permission Gateways ({permCount}/3 Ready)</h3>
+              <p>Notifications, Location &amp; Persistent Storage are optional. MIRAI never asks to use your microphone.</p>
             </div>
             <button type="button" className="gateway-grant-all-btn" onClick={handleGrantPerms}>
               <ShieldCheck size={13} />
@@ -321,7 +311,7 @@ export default function InstallerPage() {
               MIRAI started with a simple frustration: most AI assistants feel like sterile chat boxes stuck in a browser tab—slow, forgetful, and disconnected from the device you actually use.
             </p>
             <p>
-              I wanted an AI that felt alive and personal—with a reactive hex-armor core, a natural voice, five switchable personalities right from the orb, and real device awareness across microphone, location, notifications, and system controls.
+              I wanted an AI that felt alive and personal—with a reactive core, spoken replies, five switchable personalities in Settings, and permission-based access to location, notifications, and system controls.
             </p>
             <p>
               Every detail here—from stripping out generic clutter and optimizing token speed to shipping one-click builds for Windows, Android 5+, PWA, and the web—was built so anyone can run MIRAI anywhere in seconds.

@@ -4,7 +4,7 @@ Statuses reflect source review and the checks in `TEST_RESULTS.md`; a visible co
 
 | Feature | Current status | Evidence / limit |
 |---|---|---|
-| Five persona modes and orb hold selector | Implemented; preserved | Backend persona/day-planner test; persona tone also maps to Edge-TTS prosody |
+| Five persona modes in Settings | Implemented | Persona tone maps to replies and Edge-TTS prosody; orb hold gesture removed |
 | Three selectable orb designs | Implemented | Transforming Hex is the default; Singularity and Fiery remain available from Settings and persist across the app |
 | Red/blue/fusion theme, responsive layout | Implemented; browser smoke only | CSS exists; no screenshot/accessibility regression suite |
 | Local NIM MoA and function calling | Implemented but live inference NOT VERIFIED | Mocked multi-turn regression passes; no NVIDIA key configured |
@@ -15,7 +15,8 @@ Statuses reflect source review and the checks in `TEST_RESULTS.md`; a visible co
 | Conversation/project memory | Implemented locally | SQLite persistence test passes; no authenticated multi-user isolation |
 | Token optimization | Implemented | `tiktoken`/BM25 test and `/api/tokens` endpoint pass |
 | TTS | Implemented; provider reachability NOT VERIFIED | normalization and mocked endpoint test pass; requires Edge-TTS network service |
-| Android voice input | Source implemented; device behavior NOT VERIFIED | native `SpeechRecognizer` bridge, transcript editable before send; Android SDK/device absent |
+| Spoken replies | Implemented | MIRAI speaks its replies; the orb and conversation ring respond to TTS audio level |
+| Voice input | Removed | No microphone permission, speech recognition, or voice-input controls; users type prompts |
 | Notifications/location permission prompts | Partial | browser/native permissions exist; Android runtime and location flow not device-tested |
 | Accessibility/device control on Android | NOT IMPLEMENTED as a full accessibility service | Only allowlisted desktop actions exist; no Android accessibility service is present |
 | File upload/document processing | Partial / NOT VERIFIED | Agent prompt supports attachment context; no upload API was found in current FastAPI route inventory |

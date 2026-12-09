@@ -2,7 +2,7 @@
 
 ## 2026-12-09
 
-1. **Keep all five personas.** The directive requests removal, but `AGENTS.md` states personas are non-negotiable. The higher-priority project rule remains in force.
+1. **Keep all five personas in Settings.** Users select Casual, Kawaii, Sarcastic, Logical, or Professional from Customize & Security. The orb has no hold-to-switch gesture.
 2. **Server-only NVIDIA credentials.** A browser-supplied header or localStorage value is not a safe secret boundary. Backend and Pages functions read configured server environment only.
 3. **Fail closed on cloud NIM challenge failure.** A configured NIM key requires a Siteverify secret and a token with the expected action and hostname.
 4. **Denied-by-default backend permissions.** Local capabilities should remain off until the user enables them. Tests set permissions explicitly to keep ordinary test scenarios deterministic.

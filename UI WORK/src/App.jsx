@@ -1,7 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
-  AudioLines,
   ArrowUp,
   ArrowDown,
   Square,
@@ -195,6 +194,17 @@ const INITIAL_PROJECTS = [
       { id: 'pc-2', title: 'Shader Optimization', messages: [] },
     ],
   },
+  {
+    id: 'p-openmausbot',
+    name: 'OpenMausBot · NVIDIA NIM',
+    sharedMemory: [
+      'OpenMausBotV2 companion repository: https://github.com/harmanhanjra/OpenMausBotV2',
+      'OpenMausBot desktop workspace runs locally at http://127.0.0.1:8799 when its desktop app is open.',
+      'Use NVIDIA NIM as the model provider. Add the user’s NVIDIA key only in OpenMausBot → App Settings, then choose an NVIDIA model for the bot.',
+      'MIRAI does not read, copy, or share the NVIDIA key. Do not enable Box or Composio services without explicit user approval.',
+    ],
+    chats: [{ id: 'pc-openmausbot', title: 'NVIDIA Agent Team', messages: [] }],
+  },
 ];
 
 const INITIAL_CHATS = [
@@ -209,6 +219,18 @@ function loadSaved(key, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function loadProjects() {
+  const projects = loadSaved('mirai_projects', INITIAL_PROJECTS);
+  if (!Array.isArray(projects)) return INITIAL_PROJECTS;
+  if (
+    projects.some((project) => project?.id === 'p-openmausbot') ||
+    localStorage.getItem('mirai_openmausbot_project_dismissed') === '1'
+  ) {
+    return projects;
+  }
+  return [...projects, INITIAL_PROJECTS.find((project) => project.id === 'p-openmausbot')];
 }
 
 function buildOfflineFallback(prompt, _projectContext, userName) {
@@ -236,7 +258,7 @@ export default function App() {
   const [userName, setUserName] = useState(() => localStorage.getItem('mirai_user_name') || '');
   const [nameDraft, setNameDraft] = useState('');
   const [editingName, setEditingName] = useState(false);
-  const [projects, setProjects] = useState(() => loadSaved('mirai_projects', INITIAL_PROJECTS));
+  const [projects, setProjects] = useState(() => loadProjects());
   const [chats, setChats] = useState(() => loadSaved('mirai_chats', INITIAL_CHATS));
   const [activeRef, setActiveRef] = useState({ type: 'chat', chatId: 'c-1' });
   const [sidebarOpen, setSidebarOpen] = useState(() =>
@@ -268,7 +290,6 @@ export default function App() {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installNotice, setInstallNotice] = useState('');
   const [browserPerms, setBrowserPerms] = useState({
-    microphone: 'prompt',
     notifications: 'prompt',
     geolocation: 'prompt',
     storage: 'prompt',
@@ -292,8 +313,6 @@ export default function App() {
   const [telemetry, setTelemetry] = useState(null);
   const [activeBrain, setActiveBrain] = useState('normal');
   const [killSwitch, setKillSwitch] = useState(false);
-  const [voicePhase, setVoicePhase] = useState('idle');
-  const [voiceMessage, setVoiceMessage] = useState('');
 
   const shellRef = useRef(null);
   const rippleLayerRef = useRef(null);
@@ -302,7 +321,6 @@ export default function App() {
   const abortRef = useRef(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const audioRef = useRef(null);
-  const recognitionRef = useRef(null);
   const cancelledRef = useRef(false);
   const fileInputRef = useRef(null);
 
@@ -782,89 +800,6 @@ export default function App() {
     setPhase('idle');
   };
 
-  const toggleVoiceInput = () => {
-    if (isVoiceActive) {
-      stopAudio();
-      return;
-    }
-    if (window.MiraiAndroid?.postMessage) {
-      if (voicePhase === 'recording' || voicePhase === 'ready') {
-        window.MiraiAndroid.postMessage('stopVoiceRecognition');
-        setVoicePhase('processing');
-        return;
-      }
-      if (voicePhase === 'processing' || voicePhase === 'requesting_permission') return;
-      setVoicePhase('requesting_permission');
-      setVoiceMessage('');
-      window.MiraiAndroid.postMessage('startVoiceRecognition');
-      return;
-    }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setVoicePhase('error');
-      setVoiceMessage('Voice input is not supported in this browser.');
-      return;
-    }
-    if ((voicePhase === 'recording' || voicePhase === 'ready') && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setVoicePhase('processing');
-      return;
-    }
-    const rec = new SR();
-    rec.lang = 'en-US';
-    rec.interimResults = false;
-    let hasTranscript = false;
-    let failed = false;
-    rec.onresult = (evt) => {
-      const transcript = evt.results?.[0]?.[0]?.transcript || '';
-      hasTranscript = Boolean(transcript.trim());
-      if (hasTranscript) {
-        setInput(transcript.trim());
-        setVoicePhase('transcribed');
-        setVoiceMessage('Transcription ready to edit.');
-      }
-    };
-    rec.onerror = () => {
-      failed = true;
-      setVoicePhase('error');
-      setVoiceMessage('Voice input did not finish. Tap the microphone to try again.');
-    };
-    rec.onend = () => {
-      recognitionRef.current = null;
-      if (!hasTranscript && !failed) setVoicePhase('idle');
-    };
-    recognitionRef.current = rec;
-    setVoicePhase('recording');
-    setVoiceMessage('Listening.');
-    try {
-      rec.start();
-    } catch {
-      recognitionRef.current = null;
-      setVoicePhase('error');
-      setVoiceMessage('Voice input could not start. Tap the microphone to try again.');
-    }
-  };
-
-  useEffect(() => {
-    const onAndroidTranscript = (event) => {
-      const transcript = String(event.detail || '').trim();
-      if (transcript) setInput(transcript);
-    };
-    const onAndroidVoiceState = (event) => {
-      const state = event.detail?.state;
-      if (!['ready', 'recording', 'processing', 'transcribed', 'error'].includes(state)) return;
-      setVoicePhase(state);
-      setVoiceMessage(String(event.detail?.message || ''));
-    };
-
-    window.addEventListener('mirai-android-transcript', onAndroidTranscript);
-    window.addEventListener('mirai-android-voice-state', onAndroidVoiceState);
-    return () => {
-      window.removeEventListener('mirai-android-transcript', onAndroidTranscript);
-      window.removeEventListener('mirai-android-voice-state', onAndroidVoiceState);
-    };
-  }, []);
-
   const switchBrain = async (brainId) => {
     setActiveBrain(brainId);
     try {
@@ -920,9 +855,7 @@ export default function App() {
     e.preventDefault();
     if (isGenerating) {
       stopGenerating();
-    } else if (!input.trim()) {
-      toggleVoiceInput();
-    } else {
+    } else if (input.trim() || attachments.length > 0) {
       sendPrompt(input);
     }
   };
@@ -965,6 +898,9 @@ export default function App() {
 
   const deleteProject = (e, projectId) => {
     e.stopPropagation();
+    if (projectId === 'p-openmausbot') {
+      localStorage.setItem('mirai_openmausbot_project_dismissed', '1');
+    }
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
     if (activeRef.type === 'project' && activeRef.projectId === projectId && chats[0]) {
       setActiveRef({ type: 'chat', chatId: chats[0].id });
@@ -1104,6 +1040,34 @@ export default function App() {
                       {p.name}
                     </span>
                     <div className="row-actions">
+                      {p.id === 'p-openmausbot' && (
+                        <button
+                          type="button"
+                          className="mini-icon-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.open('http://127.0.0.1:8799', '_blank', 'noopener,noreferrer');
+                          }}
+                          title="Open the local OpenMausBot workspace"
+                          aria-label="Open the local OpenMausBot workspace"
+                        >
+                          <ExternalLink size={12} />
+                        </button>
+                      )}
+                      {p.id === 'p-openmausbot' && (
+                        <button
+                          type="button"
+                          className="mini-icon-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.open('https://github.com/harmanhanjra/OpenMausBotV2', '_blank', 'noopener,noreferrer');
+                          }}
+                          title="Open the OpenMausBotV2 GitHub repository"
+                          aria-label="Open the OpenMausBotV2 GitHub repository"
+                        >
+                          <ExternalLink size={12} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="mini-icon-btn"
@@ -1249,28 +1213,6 @@ export default function App() {
             >
               <SlidersHorizontal size={15} />
             </button>
-            <button
-              type="button"
-              className={`voice-toggle-btn ${isVoiceActive || voicePhase === 'recording' || voicePhase === 'processing' ? 'active' : ''}`}
-              onClick={toggleVoiceInput}
-              title={voiceMessage || 'Voice input'}
-              aria-label={voiceMessage || 'Voice input'}
-            >
-              <AudioLines size={15} />
-              <span>
-                {voicePhase === 'recording'
-                  ? 'Listening'
-                  : voicePhase === 'processing'
-                    ? 'Processing'
-                    : voicePhase === 'transcribed'
-                      ? 'Text ready'
-                      : voicePhase === 'error'
-                        ? 'Try again'
-                        : isVoiceActive
-                          ? 'Speaking'
-                          : 'Voice'}
-              </span>
-            </button>
           </div>
         </header>
 
@@ -1339,9 +1281,6 @@ export default function App() {
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
             <OrbPersonaController
-              persona={persona}
-              onChangePersona={setPersona}
-              size={orbSize}
               isGenerating={isGenerating}
             >
               {renderOrb(orbSize)}
@@ -1644,14 +1583,13 @@ export default function App() {
               <button
                 type="submit"
                 className={`action-btn ${input.trim() || attachments.length > 0 || isGenerating ? 'ready' : ''}`}
-                aria-label={isGenerating ? 'Stop generating' : input.trim() || attachments.length > 0 ? 'Send message' : 'Voice input'}
+                aria-label={isGenerating ? 'Stop generating' : 'Send message'}
+                disabled={!isGenerating && !input.trim() && attachments.length === 0}
               >
                 {isGenerating ? (
                   <Square size={14} fill="currentColor" />
-                ) : input.trim() || attachments.length > 0 ? (
-                  <ArrowUp size={17} />
                 ) : (
-                  <AudioLines size={17} />
+                  <ArrowUp size={17} />
                 )}
               </button>
             </Magnetic>
@@ -1702,7 +1640,6 @@ export default function App() {
                   ...VARIANTS.map((v) => ({
                     label: `Variation: ${v.label}`,
                     action: () => {
-                      setIsVoiceActive(false);
                       setPhase('idle');
                       setManualVariant(v.id);
                     },
@@ -1814,7 +1751,6 @@ export default function App() {
                       type="button"
                       className={`variant-pill ${orbVariant === v.id ? 'active' : ''}`}
                       onClick={() => {
-                        setIsVoiceActive(false);
                         setPhase('idle');
                         setManualVariant(v.id);
                       }}
@@ -1825,7 +1761,7 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="sidebar-section-label">Persona Mode (or Hold Orb)</div>
+                <div className="sidebar-section-label">Persona Mode</div>
                 <div className="segmented-pill full">
                   {PERSONA_ORDER.map((id) => {
                     const pCfg = PERSONAS[id];
@@ -1936,7 +1872,6 @@ export default function App() {
                   </div>
                   <div className="gateway-grid">
                     {[
-                      { key: 'microphone', label: 'Microphone' },
                       { key: 'notifications', label: 'Notifications' },
                       { key: 'geolocation', label: 'Location' },
                       { key: 'storage', label: 'Offline Storage' },
@@ -2135,10 +2070,9 @@ export default function App() {
               </div>
               <div className="settings-stack">
                 <p className="install-hint">
-                  Allow MIRAI to access your device so voice, local info, task alerts, and device control work seamlessly:
+                  Allow MIRAI to access local info, task alerts, and device control when you choose:
                 </p>
                 <div className="gateway-panel">
-                  <div className="gateway-row"><span>Microphone · Talk with MIRAI</span><span className="gateway-pill granted">Voice</span></div>
                   <div className="gateway-row"><span>Location · Local weather &amp; info</span><span className="gateway-pill granted">Context</span></div>
                   <div className="gateway-row"><span>Notifications · Job completion alerts</span><span className="gateway-pill granted">Alerts</span></div>
                   <div className="gateway-row"><span>Accessibility &amp; Device Control</span><span className="gateway-pill granted">Control</span></div>
@@ -2178,7 +2112,6 @@ export default function App() {
             theme={theme}
             activeTheme={activeTheme}
             persona={persona}
-            onChangePersona={setPersona}
             renderOrb={renderOrb}
             onRunAgent={runAgentInConversation}
             onSpeak={speakText}

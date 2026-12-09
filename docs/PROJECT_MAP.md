@@ -14,7 +14,7 @@
 | NVIDIA gateway | `BACKEND/mirai_nim.py` | OpenAI-compatible NVIDIA NIM API client and role model chains |
 | Token optimizer | `BACKEND/mirai_token_optimizer.py` | `tiktoken` token stats and BM25 relevant chunk selection |
 | Memory | `BACKEND/mirai_memory.py` | SQLite conversations and project memory |
-| Android wrapper | `android/app/` | WebView assets, runtime permissions, speech recognition bridge |
+| Android wrapper | `android/app/` | WebView assets, location/notification runtime permissions; no microphone access |
 | Backup Pages copy | `dev.mirai/` | Copy of Pages routes and public files; not the frontend build source for Android CI |
 | Root harness | `tests/`, `playwright.config.js` | Playwright smoke tests against `UI WORK/` at port 5199 |
 | CI | `.github/workflows/` | Playwright, Windows executable, Android APK workflows |

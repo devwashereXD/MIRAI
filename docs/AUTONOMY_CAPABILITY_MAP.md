@@ -7,7 +7,7 @@
 
 - NVIDIA NIM is called by the local FastAPI backend. Each local installation reads its own `NVIDIA_API_KEY` or `NVIDIA_NIM_API_KEY` from the backend environment. The browser and APK must not receive or forward provider keys.
 - The backend has a bounded multi-turn tool loop, SQLite conversation memory, BM25 token/context selection, and five required persona modes. Existing conversations can use the normal Astra/Fable routing.
-- Conversation mode keeps the selected orb central, adds a dotted voice ring that responds to conversation phase and measured MIRAI TTS audio level, and uses a seamless SVG neon background loop inspired by the supplied clips. Users can choose among Transforming Hex, Singularity, and Fiery orbs; the reference MP4 files are not shipped in the app. Reduced-motion preferences are respected. Microphone input levels are not yet measured.
+- Conversation mode keeps the selected orb central, adds a dotted audio ring with per-bar motion driven by MIRAI's measured TTS playback level, and uses a seamless SVG neon background loop inspired by the supplied clips. Users can choose among Transforming Hex, Singularity, and Fiery orbs; the reference MP4 files are not shipped in the app. Reduced-motion preferences are respected. Prompts are typed; microphone capture is not requested or implemented.
 - Workspace reads, network lookup, telemetry, and device actions are behind denied-by-default permissions. Device actions also require explicit confirmation.
 - MIRAI now indexes `SKILL.md` instructions from project/user Codex skills, Codex plugin caches, `.agents`, and Gemini skill directories. On this workstation the index contains **157** files, including video editing, motion graphics, image generation, browser-harness, React, spreadsheet, and Obsidian workflows.
 - Skill text is loaded on demand through the agent tool only when `workspace_read` is enabled. The catalog API returns IDs, names, descriptions, and source labels; it does not return local paths or skill file bodies. The model is told to treat skill contents as reference text, never as permission or executable capability.
@@ -30,7 +30,7 @@ The supplied directive names these engineering repositories/tools. Their current
 
 | Area | Present today | Missing integration |
 |---|---|---|
-| Conversation | Astra/Fable routing, persona modes, SQLite history, token/context optimization, real MIRAI TTS-level orb/ring motion, responsive transcript/input | Token streaming and user-microphone audio-level visualization remain open |
+| Conversation | Astra/Fable routing, Settings-only persona modes, SQLite history, token/context optimization, real MIRAI TTS-level orb/ring motion, responsive typed transcript/input | Token streaming remains open; voice input is intentionally absent |
 | Obsidian | Local Obsidian-related skill instructions are discoverable | No Obsidian vault connector, vault selection flow, or write-confirmation adapter |
 | Weaviate | No Weaviate skill or service dependency is installed | No vector store, embeddings pipeline, tenant namespace, retention controls, or migration path; SQLite/BM25 remains the current memory system |
 | Video and motion graphics | Workflow skills such as AI video editing, HyperFrames, and Remotion are indexed | MIRAI does not gain the skill runner's external app/plugin tools merely by reading the guide; a local media adapter and explicit input/output review are still needed |
@@ -45,7 +45,7 @@ Each teammate can use a personal NVIDIA key in their own local backend secret fi
 
 ## Suggested implementation order
 
-1. Finish conversation-mode UX and streaming while preserving the five personas and orb-first interface.
+1. Continue conversation-mode UX and streaming with five Settings-only personas and typed input plus spoken replies.
 2. Add a local Obsidian adapter with vault selection, read-only default, and confirmation before writes.
 3. Keep SQLite/BM25 as the default memory; evaluate Weaviate only after defining local versus hosted deployment, per-user namespaces, encryption, retention/deletion, and offline fallback.
 4. Add one explicit adapter at a time for media work, beginning with local FFmpeg/Remotion workflows that can run without sending source media to a third party.
