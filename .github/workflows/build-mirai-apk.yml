@@ -58,13 +58,13 @@ jobs:
           name: MIRAI-android5-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Publish APK to GitHub Release (latest)
+      - name: Publish APK to GitHub Release (v2.0)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk MIRAI-android5-debug.apk
-          if gh release view v1.0-latest >/dev/null 2>&1; then
-            gh release upload v1.0-latest MIRAI-android5-debug.apk --clobber
+          if gh release view v2.0 >/dev/null 2>&1; then
+            gh release upload v2.0 MIRAI-android5-debug.apk --clobber
           else
-            gh release create v1.0-latest MIRAI-android5-debug.apk --title "MIRAI Android 5+ APK (Latest)" --notes "Automated Android 5.0+ (API 21+) build from main." --latest
+            gh release create v2.0 MIRAI-android5-debug.apk --title "MIRAI v2.0 (Android 5+ APK)" --notes "Responsive all-screen UI, new MIRAI orb icon, and proactive Mic/Location/Notification/Device permissions." --latest
           fi
