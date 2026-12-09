@@ -1,0 +1,54 @@
+name: Playwright Browser Harness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Browser harness (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      - name: Install harness
+        run: npm install
+
+      - name: Install UI deps
+        working-directory: "UI WORK"
+        run: npm install
+
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Run harness
+        run: |
+          set +e
+          npx playwright test --project=${{ matrix.browser }} > "$RUNNER_TEMP/pw.log" 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            tail -n 80 "$RUNNER_TEMP/pw.log" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{printf "%s%%0A", $0}' > "$RUNNER_TEMP/err.txt"
+            echo "::error title=PlaywrightFailure::$(cat "$RUNNER_TEMP/err.txt" | head -c 6000)"
+            exit $status
+          fi
+          tail -n 10 "$RUNNER_TEMP/pw.log"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: playwright-report/
+          retention-days: 7

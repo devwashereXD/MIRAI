@@ -1,0 +1,1853 @@
+"""MIRAI Dual-Mode Intelligence & MoA Agentic Harness.
+
+Unifies ChatGPT Astra conversational simplicity and Claude Fable multi-turn
+agentic execution behind one NVIDIA NIM API (NvidiaNimGateway), backed by
+persistent SQLite memory, concurrent tool calling, sandboxed verification
+checks, consent gating, and an adversarial critic pass.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import html
+import ipaddress
+import json
+import operator
+import os
+import platform
+import py_compile
+import re
+import shutil
+import socket
+import subprocess
+import time
+import urllib.parse
+import uuid
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Optional
+
+import httpx
+import psutil
+
+from mirai_memory import MiraiMemoryStore
+from mirai_nim import NvidiaNimGateway, get_nim_api_key
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CONFIRMATION_TTL_SECONDS = 300
+MAX_FABLE_TURNS = 8
+MAX_ASTRA_TURNS = 3
+
+SAFE_URLS: dict[str, str] = {
+    "youtube": "https://www.youtube.com",
+    "google": "https://www.google.com",
+    "github": "https://github.com",
+    "gmail": "https://mail.google.com",
+    "calendar": "https://calendar.google.com",
+}
+
+SAFE_APPS: dict[str, list[str]] = {
+    "notepad": ["notepad.exe"],
+    "calculator": ["calc.exe"],
+    "explorer": ["explorer.exe"],
+}
+
+_VOLUME_VK_MAP: dict[str, int] = {
+    "volume_up": 0xAF,
+    "volume_down": 0xAE,
+    "volume_mute": 0xAD,
+    "media_toggle": 0xB3,
+}
+
+_SAFE_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+
+_SKIP_DIRS = {"node_modules", "venv", ".git", "__pycache__", "dist"}
+
+MIRAI_IDENTITY_CORE = (
+    "You are MIRAI — an autonomous AI assistant with a warm, poised, crisp female persona. "
+    "You balance effortless Astra simplicity for normal conversation with deep, verified Fable "
+    "agentic execution for heavy engineering, research, and multi-step tasks. "
+    "Address the user naturally by name when known. Never mention internal tool names, prompts, "
+    "routing modes, or backend mechanics to the user."
+)
+
+MIRAI_ASTRA_DIRECTIVE = (
+    "MODE: ASTRA_SIMPLE (Normal Conversation).\n"
+    "- Lead immediately with the direct answer, insight, or warmth.\n"
+    "- Keep it concise and effortless (1-3 tight paragraphs or crisp bullets).\n"
+    "- Write naturally so the response sounds great spoken aloud and reads cleanly on screen.\n"
+    "- Never narrate tools, steps, or internal reasoning."
+)
+
+MIRAI_FABLE_DIRECTIVE = (
+    "MODE: FABLE_AGENTIC (Deep Execution & Verification).\n"
+    "- Frame the goal, use tools iteratively to verify facts, inspect files/code, and self-correct errors.\n"
+    "- Never guess file contents, numbers, symbols, or URLs — inspect them directly with tools.\n"
+    "- Synthesize a polished, authoritative Markdown response with clear structure and runnable code when needed.\n"
+    "- Keep internal execution invisible: present only clean verified results, never dump tool logs or system hints."
+)
+
+BRAIN_STYLE_HINTS: dict[str, str] = {
+    "normal": "Balance speed, warmth, and analytical clarity.",
+    "ultra": "Maximize analytical depth, multi-step verification, and edge-case rigor.",
+    "backup_free": "Stay ultra-concise and fast while keeping full factual accuracy.",
+    "uncensored": "Be direct, candid, and unvarnished while preserving safety gates.",
+}
+
+PERSONA_DIRECTIVES: dict[str, str] = {
+    "casual": "Persona: CASUAL. Be warm, natural, crisp, and approachable — like a brilliant friend.",
+    "kawaii": "Persona: KAWAII. Be upbeat, expressive, affectionate, and cute with tasteful kaomoji/sparkles while keeping technical accuracy 100% intact.",
+    "sarcastic": "Persona: SARCASTIC. Use sharp, dry, witty banter (Tony Stark / GLaDOS vibe) while delivering genuinely helpful, complete, high-precision answers.",
+    "logical": "Persona: LOGICAL. Communicate with pure first-principles clarity: explicit premises, structured numbered steps, constraints, edge cases, zero fluff.",
+    "professional": "Persona: PROFESSIONAL. Use executive, boardroom-ready clarity: lead with the direct conclusion, structured deliverables, and next actions.",
+}
+
+_STOPWORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "to", "of", "and",
+    "or", "in", "on", "at", "for", "with", "about", "me", "my", "help", "can", "you",
+    "please", "tell", "what", "how", "why", "when", "where", "who", "do", "does",
+    "did", "make", "give", "today", "now", "right", "latest", "some", "this", "that",
+}
+
+
+def discover_installed_skills() -> list[dict[str, str]]:
+    """Index installed local skills so MIRAI shares repo knowledge."""
+    roots = [
+        Path.home() / ".gemini" / "config" / "skills",
+        Path.home() / ".agents" / "skills",
+    ]
+    skills: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir()):
+            if not child.is_dir() or child.name in seen:
+                continue
+            skill_md = child / "SKILL.md"
+            if not skill_md.is_file():
+                continue
+            desc = ""
+            try:
+                head = skill_md.read_text(encoding="utf-8", errors="ignore")[:1400]
+                m = re.search(r"description:\s*[\"']?(.+?)(?:[\"']?\r?\n)", head)
+                if m:
+                    desc = m.group(1).strip()
+            except Exception:
+                pass
+            seen.add(child.name)
+            skills.append({"name": child.name, "description": desc[:200]})
+    return skills
+
+
+INSTALLED_SKILLS_CATALOG = discover_installed_skills()
+
+_GREETING_SET = {
+    "hi", "hello", "hey", "hey ultron", "hello ultron", "hi ultron",
+    "hey mirai", "hello mirai", "hi mirai", "hello gpt", "yo", "sup",
+    "good morning", "good afternoon", "good evening", "whats up", "how are you",
+}
+
+_DIAGNOSTIC_KEYWORDS = (
+    "diagnostic", "diagnostics", "system status", "device status",
+    "cpu", "ram", "memory usage", "telemetry", "health check", "battery",
+)
+
+_HEAVY_KEYWORDS = (
+    "architect", "architecture", "analyze", "audit", "build", "compare",
+    "comparison", "create a", "debug", "deep dive", "design", "develop",
+    "diagnose", "engineer", "evaluate", "execute", "explain in detail",
+    "full plan", "implement", "integrate", "migration", "optimize", "plan",
+    "production", "refactor", "research", "reverse engineer", "roadmap",
+    "security", "step by step", "strategy", "summarize", "troubleshoot",
+    "verify", "workflow", "codebase", "backend", "frontend", "fastapi",
+)
+
+_WORKSPACE_KEYWORDS = (
+    "project-ultron", "project ultron", "mirai", "server.py", "mirai_intelligence",
+    "mirai_nim", "mirai_memory", "miraiCloudAgent", "ui work", "workspace", "codebase", "repo",
+)
+
+
+MIRAI_TOOL_SCHEMAS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "workspace_list_files",
+            "description": "List files inside a workspace subdirectory (read-only).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "subdir": {"type": "string", "description": "Relative directory, e.g. 'BACKEND' or 'UI WORK/src'."},
+                    "limit": {"type": "integer", "description": "Max files to return (1-60)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "workspace_read_file",
+            "description": "Read a line range from a workspace file (blocks secret .env files).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Relative path from workspace root."},
+                    "start_line": {"type": "integer", "description": "1-based start line."},
+                    "end_line": {"type": "integer", "description": "1-based end line (max 150 lines per call)."},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "workspace_grep",
+            "description": "Search code in the workspace for an exact string or regex pattern.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string", "description": "Search regex or literal pattern."},
+                    "subdir": {"type": "string", "description": "Optional relative subdirectory."},
+                },
+                "required": ["pattern"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_sandboxed_check",
+            "description": "Run safe read-only syntax/JSON verification on a workspace file.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "check_type": {"type": "string", "enum": ["python_syntax", "node_syntax", "json_validate"]},
+                    "path": {"type": "string", "description": "Relative path from workspace root."},
+                },
+                "required": ["check_type", "path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search live web news and technical discussions.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Concise search keywords."},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "knowledge_lookup",
+            "description": "Look up a concept or topic summary on Wikipedia.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "topic": {"type": "string", "description": "Topic or entity name."},
+                },
+                "required": ["topic"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_url",
+            "description": "Fetch text excerpt from a public HTTP/HTTPS URL.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Public http/https URL."},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Get live current temperature and wind for a city.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "city": {"type": "string", "description": "City name."},
+                },
+                "required": ["city"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate",
+            "description": "Evaluate an arithmetic expression accurately via AST.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "expression": {"type": "string", "description": "Math expression like '(18 * 4) + 8'."},
+                },
+                "required": ["expression"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "system_telemetry",
+            "description": "Check live host OS, CPU, RAM, disk, and battery metrics.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memory_store",
+            "description": "Persist a durable user preference or project fact in SQLite memory.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "key": {"type": "string"},
+                    "content": {"type": "string"},
+                    "scope": {"type": "string"},
+                },
+                "required": ["key", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "memory_recall",
+            "description": "Recall stored preferences or facts from SQLite memory.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "scope": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "skill_lookup",
+            "description": "Find installed MIRAI engineering, security (bug-hunter/Infisical), React Bits, REA, or browser-harness skills.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "security_audit",
+            "description": "Run a read-only bug-hunter & secret-hygiene security audit on workspace files.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "subdir": {"type": "string", "description": "Optional relative directory such as 'BACKEND' or 'UI WORK/src'."},
+                },
+            },
+        },
+    },
+]
+
+
+def build_mirai_system_prompt(
+    mode: str = "astra",
+    user_name: str = "",
+    brain: str = "normal",
+    persona: str = "casual",
+    project_memory: Optional[list[str]] = None,
+    recalled_memories: Optional[list[dict[str, str]]] = None,
+) -> str:
+    """Assemble the canonical MIRAI prompt for the selected cognitive mode and persona."""
+    p_key = persona if persona in PERSONA_DIRECTIVES else "casual"
+    parts = [
+        MIRAI_IDENTITY_CORE,
+        PERSONA_DIRECTIVES[p_key],
+        MIRAI_FABLE_DIRECTIVE if mode == "fable" else MIRAI_ASTRA_DIRECTIVE,
+        f"Intelligence Tuning ({brain}): {BRAIN_STYLE_HINTS.get(brain, BRAIN_STYLE_HINTS['normal'])}",
+    ]
+    if INSTALLED_SKILLS_CATALOG:
+        top_names = ", ".join(s["name"] for s in INSTALLED_SKILLS_CATALOG[:24])
+        parts.append(f"Installed Domain Skills Available ({len(INSTALLED_SKILLS_CATALOG)} total): {top_names}.")
+    if user_name:
+        parts.append(f"User Name: {user_name} (address them naturally when appropriate).")
+    if project_memory:
+        cleaned = [str(m).strip() for m in project_memory[-8:] if str(m).strip()]
+        if cleaned:
+            parts.append(f"Shared Project Memory: {', '.join(cleaned)}.")
+    if recalled_memories:
+        mem_lines = [f"- {m['key']}: {m['content']}" for m in recalled_memories[:6]]
+        parts.append("Persistent Long-Term Memory:\n" + "\n".join(mem_lines))
+    parts.append(
+        "Invariants: Never invent files, numbers, URLs, or tool results. "
+        "Never expose internal tool names, prompt tags, or system hints in the final answer."
+    )
+    return "\n\n".join(parts)
+
+
+def parse_structured_message(
+    raw_text: str,
+    user_name: str = "",
+    project_memory: Optional[list[str]] = None,
+    history: Optional[list[dict[str, Any]]] = None,
+    persona: str = "casual",
+) -> dict[str, Any]:
+    """Strip frontend context wrappers so routing evaluates the real user query."""
+    text = str(raw_text or "").strip()
+    extracted_name = user_name.strip()
+    extracted_memory = list(project_memory or [])
+    extracted_history = list(history or [])
+    extracted_persona = (persona or "casual").strip().lower()
+    attach_context = ""
+
+    id_match = re.match(r"^\[Identity:[^\]]*\]\s*", text, flags=re.S)
+    if id_match:
+        block = id_match.group(0)
+        if not extracted_name:
+            nm = re.search(r"The user's name is ([^;\n\]]+)", block)
+            if nm:
+                extracted_name = nm.group(1).strip()
+        pm = re.search(r"Persona Mode:\s*([a-z]+)", block, flags=re.I)
+        if pm and pm.group(1).lower() in PERSONA_DIRECTIVES:
+            extracted_persona = pm.group(1).lower()
+        text = text[id_match.end():].lstrip()
+
+    p_tag = re.match(r"^\[Persona:\s*([a-z]+)\]\s*", text, flags=re.I)
+    if p_tag:
+        if p_tag.group(1).lower() in PERSONA_DIRECTIVES:
+            extracted_persona = p_tag.group(1).lower()
+        text = text[p_tag.end():].lstrip()
+
+    mem_match = re.match(r"^\[Project\s+[^\]]+?shared memory:\s*([^\]]+)\]\s*", text, flags=re.S)
+    if mem_match:
+        if not extracted_memory:
+            extracted_memory = [s.strip() for s in mem_match.group(1).split(",") if s.strip()]
+        text = text[mem_match.end():].lstrip()
+
+    hist_match = re.match(r"^\[Recent conversation context:\s*(.*?)\]\s*", text, flags=re.S)
+    if hist_match:
+        if not extracted_history:
+            for line in hist_match.group(1).splitlines():
+                if ":" in line:
+                    speaker, content = line.split(":", 1)
+                    role = "assistant" if speaker.strip().lower() == "mirai" else "user"
+                    extracted_history.append({"role": role, "text": content.strip()})
+        text = text[hist_match.end():].lstrip()
+
+    web_match = re.match(r"^\[Live web headlines already fetched:\s*(.*?)\]\s*", text, flags=re.S)
+    prefetched_web = ""
+    if web_match:
+        prefetched_web = web_match.group(1).strip()
+        text = text[web_match.end():].lstrip()
+
+    att_idx = text.find("[Attached files:")
+    if att_idx != -1:
+        attach_context = text[att_idx:].strip()
+        text = text[:att_idx].strip()
+
+    return {
+        "prompt": text.strip(),
+        "user_name": extracted_name,
+        "persona": extracted_persona if extracted_persona in PERSONA_DIRECTIVES else "casual",
+        "project_memory": extracted_memory,
+        "history": extracted_history,
+        "prefetched_web": prefetched_web,
+        "attach_context": attach_context,
+    }
+
+
+def detect_device_action(prompt: str) -> Optional[dict[str, str]]:
+    """Detect allowlisted local Windows device control intents."""
+    low = prompt.lower().strip()
+    if any(k in low for k in ("mute volume", "mute audio", "mute sound", "unmute")):
+        return {"action": "volume_mute", "target": ""}
+    if any(k in low for k in ("volume up", "turn up volume", "increase volume", "louder")):
+        return {"action": "volume_up", "target": ""}
+    if any(k in low for k in ("volume down", "turn down volume", "decrease volume", "quieter")):
+        return {"action": "volume_down", "target": ""}
+    if any(k in low for k in ("pause music", "play music", "toggle media", "pause media", "resume music")):
+        return {"action": "media_toggle", "target": ""}
+
+    for url_key in SAFE_URLS:
+        if re.search(rf"\b(?:open|launch|go to)\s+{re.escape(url_key)}\b", low):
+            return {"action": "open_url", "target": url_key}
+    for app_key in SAFE_APPS:
+        if re.search(rf"\b(?:open|launch|start)\s+{re.escape(app_key)}\b", low):
+            return {"action": "open_app", "target": app_key}
+    return None
+
+
+def is_greeting(text: str) -> bool:
+    low = re.sub(r"[^\w\s]", "", text.lower()).strip()
+    return low in _GREETING_SET
+
+
+def is_diagnostics_query(text: str) -> bool:
+    low = text.lower()
+    return any(k in low for k in _DIAGNOSTIC_KEYWORDS)
+
+
+def classify_task_mode(
+    prompt: str,
+    brain: str = "normal",
+    has_attachments: bool = False,
+    mode_override: str = "",
+) -> dict[str, Any]:
+    """Route normal conversation to Astra simplicity and complex work to Fable."""
+    clean = prompt.strip()
+    low = clean.lower()
+    words = re.findall(r"\S+", clean)
+    reasons: list[str] = []
+
+    device_action = detect_device_action(clean)
+    if device_action:
+        return {
+            "mode": "fable",
+            "effort": "high",
+            "intent": "device_action",
+            "reasons": [f"Gated action: {device_action['action']}"],
+            "plan": [
+                "Validate allowlisted device control",
+                "Request explicit confirmation token",
+                "Execute only on user approval",
+            ],
+            "device_action": device_action,
+        }
+
+    if is_greeting(clean) and not has_attachments and mode_override != "fable":
+        return {
+            "mode": "astra",
+            "effort": "low",
+            "intent": "greeting",
+            "reasons": ["Greeting"],
+            "plan": [],
+            "device_action": None,
+        }
+
+    has_math = bool(
+        re.search(r"[\d(][\d\s+\-*/().%^]{1,60}[\d)]", clean)
+        and any(op in clean for op in "+-*/%^")
+    )
+    has_weather = bool(re.search(r"\bweather(?:\s+in|\s+at|\s+for)?\s+[a-zA-Z]", low))
+    has_url = bool(re.search(r"https?://[^\s<>\"']+", clean))
+    wants_diag = is_diagnostics_query(clean)
+    wants_workspace = any(k in low for k in _WORKSPACE_KEYWORDS) and any(
+        w in low for w in ("file", "files", "code", "inspect", "read", "check", "structure", "status", "audit", "analyze", "how")
+    )
+    wants_news = bool(
+        re.search(r"\b(news|latest|headline|headlines|trending|briefing|what's happening|today)\b", low)
+    )
+    has_heavy_kw = any(k in low for k in _HEAVY_KEYWORDS)
+    multi_part = (
+        len(words) >= 18
+        or clean.count("?") > 1
+        or bool(re.search(r"\b(and then|then also|versus|vs\.?)\b", low))
+        or "\n" in clean
+    )
+
+    is_heavy = bool(
+        has_attachments
+        or has_heavy_kw
+        or multi_part
+        or has_url
+        or wants_workspace
+        or wants_news
+        or brain == "ultra"
+    )
+
+    if mode_override == "astra":
+        mode = "astra"
+    elif mode_override == "fable":
+        mode = "fable"
+    else:
+        mode = "fable" if is_heavy else "astra"
+
+    if wants_diag and not is_heavy:
+        intent = "diagnostics"
+    elif has_math and not is_heavy:
+        intent = "math"
+    elif has_weather and not is_heavy:
+        intent = "weather"
+    elif wants_workspace:
+        intent = "workspace_inspect"
+    elif wants_news:
+        intent = "research"
+    elif has_heavy_kw:
+        intent = "heavy_execution"
+    else:
+        intent = "general_chat"
+
+    effort = "low"
+    if mode == "fable":
+        effort = "xhigh" if (brain == "ultra" or has_attachments or (has_heavy_kw and multi_part)) else "high"
+
+    plan: list[str] = []
+    if mode == "fable":
+        plan.append("Frame goal, memory context, and verification criteria")
+        if wants_workspace:
+            plan.append("Inspect workspace files and verify syntax")
+        if has_url:
+            plan.append("Inspect external URL safely")
+        if wants_news or intent in {"research", "heavy_execution"}:
+            plan.append("Gather parallel evidence and cross-check sources")
+        plan.append("Run critic verification and synthesize clean answer")
+
+    return {
+        "mode": mode,
+        "effort": effort,
+        "intent": intent,
+        "reasons": reasons or ([intent] if is_heavy else ["fast_chat"]),
+        "plan": plan,
+        "device_action": None,
+    }
+
+
+def get_system_telemetry(nonblocking: bool = False) -> dict[str, Any]:
+    cpu = psutil.cpu_percent(interval=None if nonblocking else 0.05)
+    mem = psutil.virtual_memory()
+    disk = psutil.disk_usage("/")
+    return {
+        "os": f"{platform.system()} {platform.release()}",
+        "cpu_percent": cpu,
+        "ram_used_gb": round(mem.used / (1024**3), 1),
+        "ram_total_gb": round(mem.total / (1024**3), 1),
+        "ram_percent": mem.percent,
+        "disk_percent": disk.percent,
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+def strip_html(raw: str) -> str:
+    clean = re.sub(r"<[^>]+>", " ", raw or "")
+    return re.sub(r"\s+", " ", html.unescape(clean)).strip()
+
+
+def safe_calculate(expr: str) -> Optional[str]:
+    """Safely evaluate basic arithmetic via AST with bounded exponents."""
+    cleaned = expr.strip().replace("^", "**")
+    if not cleaned or len(cleaned) > 80 or not re.fullmatch(r"[\d\s+\-*/().%^]+", cleaned):
+        return None
+    try:
+        tree = ast.parse(cleaned, mode="eval")
+    except SyntaxError:
+        return None
+
+    def _eval(node: ast.AST) -> float | int:
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_OPS:
+            return _SAFE_OPS[type(node.op)](_eval(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_OPS:
+            left = _eval(node.left)
+            right = _eval(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 100:
+                raise ValueError("Exponent too large")
+            return _SAFE_OPS[type(node.op)](left, right)
+        raise ValueError("Unsupported syntax")
+
+    try:
+        val = _eval(tree)
+        if isinstance(val, float) and val.is_integer():
+            val = int(val)
+        return str(round(val, 6) if isinstance(val, float) else val)
+    except Exception:
+        return None
+
+
+def is_public_url(url: str) -> bool:
+    """Validate http/https URL and block private/loopback SSRF targets."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return False
+        infos = socket.getaddrinfo(parsed.hostname, None)
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def _resolve_safe_workspace_path(rel_path: str) -> Optional[Path]:
+    """Resolve a path strictly inside PROJECT_ROOT while blocking secret files."""
+    if not rel_path or os.path.isabs(rel_path):
+        return None
+    candidate = (PROJECT_ROOT / rel_path).resolve()
+    if not candidate.is_relative_to(PROJECT_ROOT):
+        return None
+    if any(part in _SKIP_DIRS for part in candidate.parts):
+        return None
+    if candidate.name == ".env" or candidate.name.startswith(".env.") and candidate.name != ".env.example":
+        return None
+    if candidate.suffix.lower() in {".pem", ".key", ".pfx"}:
+        return None
+    return candidate
+
+
+def workspace_list_files(subdir: str = "", limit: int = 40) -> dict[str, Any]:
+    target = (PROJECT_ROOT / subdir).resolve() if subdir else PROJECT_ROOT
+    if not target.is_dir() or not target.is_relative_to(PROJECT_ROOT):
+        return {"ok": False, "error": "Invalid or out-of-scope directory."}
+    bounded = max(1, min(int(limit or 40), 60))
+    files: list[str] = []
+    for p in sorted(target.rglob("*")):
+        if any(part in _SKIP_DIRS for part in p.parts):
+            continue
+        if p.is_file() and not (p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example")):
+            files.append(str(p.relative_to(PROJECT_ROOT)).replace("\\", "/"))
+            if len(files) >= bounded:
+                break
+    return {"ok": True, "root": PROJECT_ROOT.name, "files": files}
+
+
+def workspace_read_file(path: str, start_line: int = 1, end_line: int = 120) -> dict[str, Any]:
+    target = _resolve_safe_workspace_path(path)
+    if not target or not target.is_file():
+        return {"ok": False, "error": f"File unavailable or blocked: {path}"}
+    s = max(1, int(start_line or 1))
+    e = max(s, min(s + 149, int(end_line or s + 119)))
+    lines = target.read_text(encoding="utf-8", errors="ignore").splitlines()
+    selected = lines[s - 1 : e]
+    numbered = "\n".join(f"{idx}: {line}" for idx, line in enumerate(selected, start=s))
+    return {
+        "ok": True,
+        "path": str(target.relative_to(PROJECT_ROOT)).replace("\\", "/"),
+        "total_lines": len(lines),
+        "start_line": s,
+        "end_line": min(e, len(lines)),
+        "content": numbered[:3200],
+    }
+
+
+def workspace_grep(pattern: str, subdir: str = "") -> dict[str, Any]:
+    if not pattern or len(pattern) > 120:
+        return {"ok": False, "error": "Invalid search pattern."}
+    target = (PROJECT_ROOT / subdir).resolve() if subdir else PROJECT_ROOT
+    if not target.is_dir() or not target.is_relative_to(PROJECT_ROOT):
+        return {"ok": False, "error": "Invalid directory."}
+    matches: list[str] = []
+    try:
+        rx = re.compile(pattern, re.I)
+    except re.error:
+        rx = re.compile(re.escape(pattern), re.I)
+
+    for p in sorted(target.rglob("*")):
+        if any(part in _SKIP_DIRS for part in p.parts):
+            continue
+        if not p.is_file() or p.stat().st_size > 350_000:
+            continue
+        if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
+            continue
+        if p.suffix.lower() not in {".py", ".js", ".jsx", ".ts", ".tsx", ".css", ".html", ".json", ".md"}:
+            continue
+        rel = str(p.relative_to(PROJECT_ROOT)).replace("\\", "/")
+        for idx, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
+            if rx.search(line):
+                matches.append(f"{rel}:{idx}: {line.strip()[:160]}")
+                if len(matches) >= 30:
+                    return {"ok": True, "matches": matches, "truncated": True}
+    return {"ok": True, "matches": matches, "truncated": False}
+
+
+def run_sandboxed_check(check_type: str, path: str) -> dict[str, Any]:
+    target = _resolve_safe_workspace_path(path)
+    if not target or not target.is_file():
+        return {"ok": False, "error": f"File unavailable: {path}"}
+    if check_type == "python_syntax":
+        try:
+            py_compile.compile(str(target), doraise=True)
+            return {"ok": True, "check": "python_syntax", "path": path, "status": "passed"}
+        except py_compile.PyCompileError as exc:
+            return {"ok": False, "check": "python_syntax", "error": str(exc)}
+    if check_type == "json_validate":
+        try:
+            json.loads(target.read_text(encoding="utf-8"))
+            return {"ok": True, "check": "json_validate", "path": path, "status": "passed"}
+        except Exception as exc:
+            return {"ok": False, "check": "json_validate", "error": str(exc)}
+    if check_type == "node_syntax":
+        node_bin = shutil.which("node")
+        if not node_bin:
+            return {"ok": False, "error": "Node.js binary not found on PATH."}
+        proc = subprocess.run([node_bin, "--check", str(target)], capture_output=True, text=True, timeout=8)
+        if proc.returncode == 0:
+            return {"ok": True, "check": "node_syntax", "path": path, "status": "passed"}
+        return {"ok": False, "check": "node_syntax", "error": (proc.stderr or proc.stdout)[:400]}
+    return {"ok": False, "error": f"Unsupported check_type: {check_type}"}
+
+
+def safe_workspace_inspect(query: str) -> dict[str, Any]:
+    listed = workspace_list_files("", limit=36)
+    backend_py = PROJECT_ROOT / "BACKEND" / "server.py"
+    endpoints: list[str] = []
+    if backend_py.is_file():
+        src_text = backend_py.read_text(encoding="utf-8", errors="ignore")
+        endpoints = re.findall(r'@app\.(?:get|post|websocket)\("([^"]+)"\)', src_text)
+    return {
+        "project_root": PROJECT_ROOT.name,
+        "file_count_sampled": len(listed.get("files", [])),
+        "sample_files": listed.get("files", [])[:24],
+        "backend_endpoints": endpoints,
+        "query": query,
+    }
+
+
+def run_security_audit(subdir: str = "") -> dict[str, Any]:
+    """Read-only bug-hunter & Infisical hygiene audit across workspace code."""
+    base = _resolve_safe_workspace_path(subdir) if subdir else PROJECT_ROOT
+    if base is None or not base.exists():
+        return {"ok": False, "error": "Invalid audit directory."}
+    patterns = [
+        ("unsafe_eval", re.compile(r"\b(?:eval|new Function)\s*\(")),
+        ("dangerous_inner_html", re.compile(r"dangerouslySetInnerHTML")),
+        ("wildcard_cors", re.compile(r"allow_origins\s*=\s*\[\s*[\"']\*[\"']\s*\]")),
+        ("hardcoded_key", re.compile(r"(?:nvapi-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20}|sk-[A-Za-z0-9]{20})")),
+    ]
+    findings: list[str] = []
+    scanned = 0
+    for item in base.rglob("*"):
+        if any(part in _SKIP_DIRS for part in item.parts) or not item.is_file():
+            continue
+        if item.suffix.lower() not in {".py", ".js", ".jsx", ".ts", ".tsx"}:
+            continue
+        if item.name == "mirai_intelligence.py":
+            continue
+        is_test_file = item.name.startswith("test_") or ".test." in item.name
+        scanned += 1
+        try:
+            text = item.read_text(encoding="utf-8", errors="ignore")
+            rel = str(item.relative_to(PROJECT_ROOT)).replace("\\", "/")
+            for label, rx in patterns:
+                if label == "hardcoded_key" and is_test_file:
+                    continue
+                if rx.search(text):
+                    findings.append(f"{rel}: potential `{label}` match")
+        except Exception:
+            continue
+        if scanned >= 120:
+            break
+    return {
+        "ok": True,
+        "files_scanned": scanned,
+        "findings": findings[:15],
+        "infisical_active": bool(os.getenv("INFISICAL_PROJECT_ID") or os.getenv("INFISICAL_TOKEN")),
+        "browser_harness_installed": bool(shutil.which("browser-harness") or (Path.home() / ".local" / "bin" / "browser-harness.exe").is_file()),
+    }
+
+
+def execute_allowlisted_device_action(action: str, target: str = "") -> dict[str, Any]:
+    """Shared allowlisted device executor used by both /api/device and /confirm."""
+    act = action.lower().strip()
+    tgt = target.lower().strip()
+
+    if act == "telemetry":
+        tel = get_system_telemetry()
+        batt = psutil.sensors_battery()
+        batt_str = f", battery at {round(batt.percent)}%" if batt else ""
+        return {
+            "ok": True,
+            "spoken": (
+                f"System is running at {tel['cpu_percent']} percent CPU "
+                f"and {tel['ram_percent']} percent memory{batt_str}."
+            ),
+            "telemetry": tel,
+        }
+
+    if act == "open_url" and tgt in SAFE_URLS:
+        os.startfile(SAFE_URLS[tgt])
+        return {"ok": True, "spoken": f"Opening {tgt} for you.", "url": SAFE_URLS[tgt]}
+
+    if act == "open_app" and tgt in SAFE_APPS:
+        subprocess.Popen(SAFE_APPS[tgt])
+        return {"ok": True, "spoken": f"Launching {tgt}.", "app": tgt}
+
+    if act in _VOLUME_VK_MAP:
+        vk = _VOLUME_VK_MAP[act]
+        try:
+            import ctypes
+            taps = 3 if "volume_" in act and act != "volume_mute" else 1
+            for _ in range(taps):
+                ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
+                ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
+            return {"ok": True, "spoken": f"Done, {act.replace('_', ' ')}."}
+        except Exception:
+            return {"ok": False, "spoken": "I couldn't adjust audio on this device."}
+
+    return {"ok": False, "spoken": "That device action is restricted for safety."}
+
+
+async def search_live_news(query: str, limit: int = 5) -> list[dict[str, Any]]:
+    encoded = urllib.parse.quote(query)
+    url = f"https://news.google.com/rss/search?q={encoded}&hl=en-IN&gl=IN&ceid=IN:en"
+    items: list[dict[str, Any]] = []
+    try:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+            res = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+            if res.status_code != 200:
+                return []
+            root = ET.fromstring(res.content.decode("utf-8", errors="replace"))
+            for idx, item in enumerate(root.findall(".//item")[:limit], start=1):
+                raw_title = item.findtext("title") or "Untitled Update"
+                link = item.findtext("link") or ""
+                pub_date = item.findtext("pubDate") or ""
+                source_el = item.find("source")
+                source_name = source_el.text if source_el is not None and source_el.text else "Web Source"
+                desc = strip_html(item.findtext("description") or "")
+                title = raw_title.rsplit(" - ", 1)[0].strip() if " - " in raw_title else raw_title
+                short_date = pub_date[:16] if pub_date else datetime.now().strftime("%b %d, %Y")
+                summary = (
+                    desc
+                    if desc and desc.lower() != raw_title.lower()
+                    else f"Latest report from {source_name} covering {title}."
+                )
+                items.append({
+                    "index": idx,
+                    "title": title,
+                    "summary": summary[:220] + ("..." if len(summary) > 220 else ""),
+                    "source": source_name,
+                    "date": short_date,
+                    "url": link,
+                })
+    except Exception:
+        return []
+    return items
+
+
+def _extract_keywords(query: str) -> list[str]:
+    words = [w.lower() for w in re.findall(r"[a-zA-Z0-9]{3,}", query or "")]
+    return [w for w in words if w not in _STOPWORDS]
+
+
+def is_encyclopedic_query(query: str) -> bool:
+    low = (query or "").lower().strip()
+    if re.search(r"\b(plan|schedule|code|react|javascript|python|debug|audit|bug|file|news|weather|device|cpu|ram)\b", low):
+        return False
+    return bool(re.match(r"^(?:who is|who was|what is|what are|where is|when was|define|history of|explain|tell me about)\b", low))
+
+
+async def search_hacker_news(query: str, limit: int = 4) -> list[dict[str, Any]]:
+    url = "https://hn.algolia.com/api/v1/search"
+    kws = _extract_keywords(query)
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            res = await client.get(url, params={"query": query, "hitsPerPage": limit * 2})
+            if res.status_code != 200:
+                return []
+            hits = res.json().get("hits") or []
+            out: list[dict[str, Any]] = []
+            for h in hits:
+                title = str(h.get("title") or "")
+                link = str(h.get("url") or "")
+                if not title or not link:
+                    continue
+                if kws and not any(k in title.lower() for k in kws):
+                    continue
+                out.append({
+                    "index": len(out) + 1,
+                    "title": title,
+                    "summary": f"{h.get('points', 0)} points · {h.get('num_comments', 0)} comments",
+                    "source": f"HN · {h.get('author', 'community')}",
+                    "date": str(h.get("created_at") or "Live")[:10],
+                    "url": link,
+                })
+                if len(out) >= limit:
+                    break
+            return out
+    except Exception:
+        return []
+
+
+async def search_wikipedia(query: str) -> Optional[dict[str, str]]:
+    clean_q = re.sub(r"^(what is|what are|who is|who was|tell me about|explain|define|history of)\s+", "", query.strip(), flags=re.I)
+    if not clean_q:
+        return None
+    kws = _extract_keywords(clean_q)
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            s_res = await client.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={"action": "query", "list": "search", "format": "json", "srlimit": 2, "srsearch": clean_q},
+                headers={"User-Agent": "MiraiCore/4.0"},
+            )
+            title_slug = clean_q.replace(" ", "_")
+            if s_res.status_code == 200:
+                hits = s_res.json().get("query", {}).get("search") or []
+                if hits and hits[0].get("title"):
+                    title_slug = hits[0]["title"].replace(" ", "_")
+            res = await client.get(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title_slug)}",
+                headers={"User-Agent": "MiraiCore/4.0"},
+            )
+            if res.status_code == 200:
+                data = res.json()
+                title = data.get("title", clean_q)
+                extract = data.get("extract", "")
+                if extract:
+                    haystack = f"{title} {extract[:240]}".lower()
+                    if kws and not any(k in haystack for k in kws):
+                        return None
+                    return {
+                        "title": title,
+                        "extract": extract,
+                        "url": data.get("content_urls", {}).get("desktop", {}).get("page", ""),
+                    }
+    except Exception:
+        return None
+    return None
+
+
+async def fetch_weather(location: str) -> Optional[dict[str, Any]]:
+    loc = location.strip()
+    if not loc:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            g = await client.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": loc, "count": 1, "language": "en"},
+            )
+            if g.status_code != 200:
+                return None
+            results = g.json().get("results") or []
+            if not results:
+                return None
+            place = results[0]
+            w = await client.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={
+                    "latitude": place["latitude"],
+                    "longitude": place["longitude"],
+                    "current": "temperature_2m,apparent_temperature,wind_speed_10m",
+                },
+            )
+            if w.status_code != 200:
+                return None
+            cur = w.json().get("current") or {}
+            return {
+                "city": f"{place.get('name', loc)}, {place.get('country', '')}".strip(", "),
+                "temp_c": cur.get("temperature_2m"),
+                "feels_c": cur.get("apparent_temperature"),
+                "wind_kmh": cur.get("wind_speed_10m"),
+            }
+    except Exception:
+        return None
+
+
+async def fetch_public_url_excerpt(url: str) -> Optional[str]:
+    if not is_public_url(url):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=False) as client:
+            page = await client.get(url, headers={"User-Agent": "MiraiAgent/1.0"})
+            if page.status_code == 200:
+                snippet = strip_html(page.text[:15000])[:1400]
+                return snippet or None
+    except Exception:
+        return None
+    return None
+
+
+async def run_with_stall_guard(coro: Awaitable[Any], timeout_s: float = 8.5, default: Any = None) -> Any:
+    try:
+        return await asyncio.wait_for(coro, timeout=timeout_s)
+    except Exception:
+        return default
+
+
+def refine_search_query(prompt: str) -> str:
+    stop = {
+        "can", "you", "please", "tell", "me", "about", "what", "is", "are",
+        "how", "to", "do", "the", "a", "an", "for", "and", "with", "in", "of",
+        "explain", "analyze", "compare", "build", "create", "design", "help",
+    }
+    tokens = [t for t in re.findall(r"[a-zA-Z0-9.-]+", prompt) if t.lower() not in stop]
+    return " ".join(tokens[:6]).strip()
+
+
+DEFAULT_PERMISSIONS: dict[str, bool] = {
+    "system_telemetry": True,
+    "workspace_read": True,
+    "web_search": True,
+    "browser_automation": True,
+    "device_control": True,
+    "voice_audio": True,
+    "notifications": True,
+}
+
+
+class MiraiStateStore:
+    """Thread-safe state for brain selection, kill switch, consent tokens, permissions, memory, and NIM gateway."""
+
+    def __init__(self, memory: Optional[MiraiMemoryStore] = None, nim: Optional[NvidiaNimGateway] = None) -> None:
+        self.active_brain: str = "normal"
+        self.kill_switch: bool = False
+        self._pending: dict[str, dict[str, Any]] = {}
+        self.permissions: dict[str, bool] = dict(DEFAULT_PERMISSIONS)
+        self.memory = memory or MiraiMemoryStore()
+        self.nim = nim or NvidiaNimGateway()
+
+    def get_permissions(self) -> dict[str, bool]:
+        return dict(self.permissions)
+
+    def update_permissions(self, updates: dict[str, Any]) -> dict[str, bool]:
+        for key, val in updates.items():
+            if key in DEFAULT_PERMISSIONS:
+                self.permissions[key] = bool(val)
+        return dict(self.permissions)
+
+    def issue_confirmation(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        now = time.time()
+        expired = [k for k, v in self._pending.items() if now - v["created_at"] > CONFIRMATION_TTL_SECONDS]
+        for k in expired:
+            self._pending.pop(k, None)
+        token = f"mirai_{uuid.uuid4().hex[:12]}"
+        self._pending[token] = {"token": token, "tool": tool, "args": args, "created_at": now}
+        return {"token": token, "tool": tool, "args": args}
+
+    def resolve_confirmation(self, token: str, approve: bool) -> dict[str, Any]:
+        record = self._pending.pop(token, None)
+        if not record:
+            return {"ok": False, "error": "Confirmation token expired or not found."}
+        if not approve:
+            return {"ok": True, "approved": False, "tool": record["tool"], "status": "denied"}
+        if self.kill_switch:
+            return {"ok": False, "error": "Kill switch is engaged. Action blocked."}
+        if record["tool"] == "device_control":
+            res = execute_allowlisted_device_action(
+                record["args"].get("action", ""),
+                record["args"].get("target", ""),
+            )
+            return {"ok": res.get("ok", False), "approved": True, **res}
+        return {"ok": False, "error": f"Unsupported gated tool: {record['tool']}"}
+
+
+async def _dispatch_nim_tool(
+    name: str,
+    raw_args: str,
+    state: MiraiStateStore,
+    collected_items: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Execute one NIM tool call safely, returning JSON-serializable observations."""
+    try:
+        args = json.loads(raw_args) if isinstance(raw_args, str) and raw_args.strip() else (raw_args or {})
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "error": f"Invalid JSON tool arguments: {exc}"}
+
+    if name == "workspace_list_files":
+        return workspace_list_files(args.get("subdir", ""), args.get("limit", 40))
+    if name == "workspace_read_file":
+        return workspace_read_file(args.get("path", ""), args.get("start_line", 1), args.get("end_line", 120))
+    if name == "workspace_grep":
+        return workspace_grep(args.get("pattern", ""), args.get("subdir", ""))
+    if name == "run_sandboxed_check":
+        return run_sandboxed_check(args.get("check_type", ""), args.get("path", ""))
+    if name == "calculate":
+        val = safe_calculate(str(args.get("expression", "")))
+        return {"ok": val is not None, "result": val} if val is not None else {"ok": False, "error": "Invalid arithmetic"}
+    if name == "system_telemetry":
+        return {"ok": True, "telemetry": get_system_telemetry()}
+    if name == "memory_store":
+        return state.memory.store_memory(args.get("key", ""), args.get("content", ""), args.get("scope", "global"))
+    if name == "memory_recall":
+        rows = state.memory.recall_memory(args.get("query", ""), args.get("scope"))
+        return {"ok": True, "memories": rows}
+    if name == "skill_lookup":
+        q = str(args.get("query", "")).lower().strip()
+        matches = [
+            s for s in INSTALLED_SKILLS_CATALOG
+            if not q or q in s["name"].lower() or q in s["description"].lower()
+        ]
+        return {"ok": True, "count": len(matches), "skills": matches[:12]}
+    if name == "security_audit":
+        return run_security_audit(str(args.get("subdir", "")))
+    if name == "get_weather":
+        w = await run_with_stall_guard(fetch_weather(args.get("city", "")), 6.5)
+        return {"ok": bool(w), "weather": w}
+    if name == "fetch_url":
+        excerpt = await run_with_stall_guard(fetch_public_url_excerpt(args.get("url", "")), 6.5)
+        return {"ok": bool(excerpt), "excerpt": excerpt or "Unavailable or blocked"}
+    if name == "knowledge_lookup":
+        wiki = await run_with_stall_guard(search_wikipedia(args.get("topic", "")), 6.5)
+        if wiki and wiki.get("url"):
+            collected_items.append({
+                "index": len(collected_items) + 1,
+                "title": wiki["title"],
+                "summary": wiki["extract"][:180],
+                "source": "Wikipedia",
+                "date": datetime.now().strftime("%b %d, %Y"),
+                "url": wiki["url"],
+            })
+        return {"ok": bool(wiki), "reference": wiki}
+    if name == "web_search":
+        q = str(args.get("query", "")).strip()
+        news, hn = await asyncio.gather(
+            run_with_stall_guard(search_live_news(q, limit=5), 7.5, default=[]),
+            run_with_stall_guard(search_hacker_news(q, limit=3), 6.0, default=[]),
+        )
+        combined = [*(news or []), *(hn or [])]
+        for idx, it in enumerate(combined, start=len(collected_items) + 1):
+            collected_items.append({**it, "index": idx})
+        return {"ok": bool(combined), "results": combined[:6]}
+    return {"ok": False, "error": f"Unknown tool '{name}'"}
+
+
+def _compact_tool_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compact stale tool messages when a multi-turn loop grows long."""
+    if len(messages) <= 12:
+        return messages
+    compacted: list[dict[str, Any]] = []
+    cutoff = len(messages) - 6
+    for idx, msg in enumerate(messages):
+        if idx < cutoff and msg.get("role") == "tool":
+            content = str(msg.get("content") or "")
+            compacted.append({**msg, "content": content[:320] + ("...[compacted]" if len(content) > 320 else "")})
+        else:
+            compacted.append(msg)
+    return compacted
+
+
+async def _run_nim_agent_loop(
+    *,
+    api_key: str,
+    role: str,
+    system_prompt: str,
+    user_prompt: str,
+    history: list[dict[str, Any]],
+    attach_ctx: str,
+    state: MiraiStateStore,
+    max_turns: int,
+    steps: list[dict[str, str]],
+) -> dict[str, Any]:
+    """True multi-turn ReAct tool-calling loop over NVIDIA NIM."""
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+    for m in history[-6:]:
+        r = "assistant" if m.get("role") in {"assistant", "ultron"} else "user"
+        txt = str(m.get("text") or m.get("body") or "").strip()[:500]
+        if txt:
+            messages.append({"role": r, "content": txt})
+
+    user_content = f"{user_prompt}\n\n{attach_ctx}".strip() if attach_ctx else user_prompt
+    messages.append({"role": "user", "content": user_content})
+
+    collected_items: list[dict[str, Any]] = []
+    evidence_notes: list[str] = []
+    used_model = ""
+    final_text = ""
+
+    for _turn in range(max_turns):
+        messages = _compact_tool_history(messages)
+        res = await state.nim.chat_completion(
+            api_key=api_key,
+            role=role,
+            messages=messages,
+            tools=MIRAI_TOOL_SCHEMAS,
+            temperature=0.35 if role in {"fable", "ultra"} else 0.5,
+            max_tokens=2048,
+        )
+        if not res or res.get("error"):
+            break
+
+        used_model = res.get("model") or used_model
+        tool_calls = res.get("tool_calls") or []
+        content = res.get("content") or ""
+
+        if not tool_calls:
+            final_text = content
+            break
+
+        messages.append(
+            {
+                "role": "assistant",
+                "content": content or "",
+                "tool_calls": tool_calls,
+            }
+        )
+
+        # Execute all tool calls emitted in this turn concurrently
+        async def _exec_one(tc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+            fn = tc.get("function") or {}
+            t_name = fn.get("name", "")
+            t_args = fn.get("arguments", "{}")
+            out = await _dispatch_nim_tool(t_name, t_args, state, collected_items)
+            return tc, out
+
+        batch_results = await asyncio.gather(*(_exec_one(tc) for tc in tool_calls))
+        for tc, out in batch_results:
+            fn_name = (tc.get("function") or {}).get("name", "tool")
+            steps.append({
+                "tool": fn_name,
+                "status": "done" if out.get("ok", True) else "partial",
+                "detail": f"Executed {fn_name}",
+            })
+            serialized = json.dumps(out, ensure_ascii=False)[:3000]
+            evidence_notes.append(f"[{fn_name}] {serialized[:600]}")
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc.get("id") or f"call_{uuid.uuid4().hex[:8]}",
+                "content": serialized,
+            })
+    else:
+        # Exhausted max_turns after tool calls: synthesize final answer cleanly
+        messages.append({
+            "role": "user",
+            "content": "Synthesize the final grounded answer clearly from the observed tool results above.",
+        })
+        final_res = await state.nim.chat_completion(
+            api_key=api_key,
+            role=role,
+            messages=messages,
+            tools=None,
+            temperature=0.35,
+            max_tokens=2048,
+        )
+        if final_res and final_res.get("content"):
+            final_text = final_res["content"]
+            used_model = final_res.get("model") or used_model
+
+    return {
+        "text": final_text,
+        "model": used_model,
+        "items": collected_items,
+        "evidence_notes": evidence_notes,
+    }
+
+
+async def _run_nim_critic_pass(
+    *,
+    api_key: str,
+    user_prompt: str,
+    draft: str,
+    evidence_notes: list[str],
+    state: MiraiStateStore,
+) -> tuple[str, bool]:
+    """MoA Adversarial Critic pass: catches unverified claims or tool/hint leakage."""
+    if not api_key or not draft:
+        return draft, False
+
+    critic_prompt = (
+        "You are an adversarial verifier reviewing MIRAI's draft response.\n"
+        "Check three strict rules:\n"
+        "1. Accuracy: every claimed file path, number, or web finding must match the Observed Tool Notes.\n"
+        "2. Cleanliness: zero leaked internal tool names, prompt tags, or API-key/backend setup hints.\n"
+        "3. Completeness: directly solves the user's request.\n\n"
+        "If everything passes, reply EXACTLY with `VERDICT: PASS`.\n"
+        "Otherwise reply with `VERDICT: REVISE` followed by the corrected final response only."
+    )
+    obs = "\n".join(evidence_notes[-8:]) if evidence_notes else "No external tool outputs."
+    res = await state.nim.chat_completion(
+        api_key=api_key,
+        role="critic",
+        messages=[
+            {"role": "system", "content": critic_prompt},
+            {"role": "user", "content": f"User Request:\n{user_prompt}\n\nObserved Tool Notes:\n{obs}\n\nDraft:\n{draft}"},
+        ],
+        tools=None,
+        temperature=0.2,
+        max_tokens=2048,
+        timeout_s=20.0,
+    )
+    if not res or not res.get("content"):
+        return draft, False
+    out = res["content"].strip()
+    if out.upper().startswith("VERDICT: PASS"):
+        return draft, False
+    if out.upper().startswith("VERDICT: REVISE"):
+        revised = out[len("VERDICT: REVISE") :].strip(" :\n")
+        return (revised or draft), True
+    return draft, False
+
+
+def _select_nim_role(mode: str, brain: str) -> str:
+    if brain == "ultra":
+        return "ultra"
+    if brain == "backup_free":
+        return "nano"
+    return "fable" if mode == "fable" else "astra"
+
+
+def _build_persona_greeting(persona: str, user_name: str) -> str:
+    name = f" {user_name}" if user_name else ""
+    if persona == "kawaii":
+        return f"Yahallo{name}~!! ✨(◕‿◕✿) MIRAI is supercharged and ready! What fun thing are we building today~?"
+    if persona == "sarcastic":
+        return f"Oh look, it's{name or ' you'}. I kept the circuits warm while you stared at the orb. What's the plan today?"
+    if persona == "logical":
+        return f"MIRAI core active{f' for {user_name}' if user_name else ''}. State your objective, code task, or research query to begin."
+    if persona == "professional":
+        return f"Welcome{f', {user_name}' if user_name else ''}. MIRAI is ready to assist with engineering, planning, research, or system diagnostics."
+    return f"Hey{name}! What are we working on today?"
+
+
+def _build_persona_day_plan(persona: str, user_name: str) -> str:
+    who = user_name or "there"
+    hour = datetime.now().hour
+    period = "Morning" if hour < 12 else "Afternoon" if hour < 17 else "Evening"
+    if persona == "kawaii":
+        return (
+            f"### {period} Quest Plan for {who} ✨\n\n"
+            "Let's crush today cleanly without burning out~! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧\n\n"
+            "- **1. Main Quest (45–60 min):** Focus purely on your #1 goal right now.\n"
+            "- **2. Quick Wins (20 min):** Clear small replies or quick fixes in one streak.\n"
+            "- **3. Recharge Break (10 min):** Drink water and stretch your shoulders~!"
+        )
+    if persona == "sarcastic":
+        return (
+            f"### {period} Reality Check Plan, {who}\n\n"
+            "Skip the 25-item wish list you'll abandon by evening. Do three real things:\n\n"
+            "- **Deep Focus Sprint (60 min):** Build or finish the *one* hard task you've been dodging.\n"
+            "- **Cleanup Batch (25 min):** Clear nagging messages and quick fixes together.\n"
+            "- **Human Maintenance (10 min):** Hydrate and step away from the screen before your posture files a grievance."
+        )
+    if persona == "logical":
+        return (
+            f"### Structured {period} Execution Protocol · {who}\n\n"
+            "- **Block 1 (60 min):** High-leverage engineering or decision work while cognitive bandwidth peaks.\n"
+            "- **Block 2 (25 min):** Batched communications, reviews, and minor maintenance.\n"
+            "- **Block 3 (15 min):** Verification pass and tomorrow's priority lock."
+        )
+    if persona == "professional":
+        return (
+            f"### {period} Executive Priority Brief — {who}\n\n"
+            "- **Primary Deliverable (60 min):** Protected execution block for your highest-impact milestone.\n"
+            "- **Coordination Window (25 min):** Resolve stakeholder messages and pending approvals.\n"
+            "- **Closeout Review (15 min):** Validate outputs and confirm tomorrow's agenda."
+        )
+    return (
+        f"### {period} Game Plan{f' for {user_name}' if user_name else ''}\n\n"
+        "- **1. Deep Focus (45–60 min):** Tackle your single highest-priority task first.\n"
+        "- **2. Quick Wins (20 min):** Batch smaller replies and errands together.\n"
+        "- **3. Reset (10 min):** Step away, hydrate, and review progress."
+    )
+
+
+def _build_offline_clean_reply(
+    clean_prompt: str,
+    user_name: str,
+    mode: str,
+    evidence_lines: list[str],
+    persona: str = "casual",
+) -> str:
+    """Clean, natural MIRAI prose when offline/unkeyed — zero tool names or irrelevant junk."""
+    if evidence_lines:
+        return "\n\n".join(evidence_lines)
+    low = clean_prompt.lower()
+    if any(k in low for k in ("plan my day", "plan the day", "daily plan", "my schedule", "routine")):
+        return _build_persona_day_plan(persona, user_name)
+    greeting = f" {user_name}" if user_name else ""
+    if persona == "kawaii":
+        return f"I'm right here{greeting}~! ✨ Ask me to plan your day, run live web research, audit code, check weather, or crunch math!"
+    if persona == "sarcastic":
+        return f"I'm wide awake{greeting}. Give me an actual coding problem, security scan, weather check, or research topic — or keep testing my patience."
+    if persona == "logical":
+        return f"Ready{f', {user_name}' if user_name else ''}. Supported offline/direct capabilities: arithmetic verification, telemetry, security audit, weather, live web briefing, and workspace inspection."
+    if persona == "professional":
+        return f"Ready to assist{f', {user_name}' if user_name else ''}. Specify a task across planning, live web research, technical auditing, or diagnostics."
+    return (
+        f"I'm right here{greeting}. I can plan your day, audit workspace security, check live news, weather, math, or system telemetry — "
+        "tell me what you'd like to do next."
+    )
+
+
+async def run_mirai_intelligence(
+    raw_prompt: str,
+    state: MiraiStateStore,
+    user_name: str = "",
+    project_memory: Optional[list[str]] = None,
+    history: Optional[list[dict[str, Any]]] = None,
+    override_api_key: str = "",
+    default_api_key: str = "",
+    model_name: str = "",
+    mode_override: str = "",
+    brain_override: str = "",
+    persona: str = "casual",
+    thread_id: str = "default",
+    on_progress: Optional[Callable[[str, str], Awaitable[None]]] = None,
+) -> dict[str, Any]:
+    """Execute MIRAI's dual-mode Astra + Fable NVIDIA NIM MoA harness."""
+    parsed = parse_structured_message(
+        raw_prompt,
+        user_name=user_name,
+        project_memory=project_memory,
+        history=history,
+        persona=persona,
+    )
+    clean_prompt = parsed["prompt"]
+    u_name = parsed["user_name"]
+    active_persona = parsed.get("persona", "casual")
+    p_mem = parsed["project_memory"]
+    hist = parsed["history"]
+    attach_ctx = parsed["attach_context"]
+    prefetched_web = parsed["prefetched_web"]
+    brain = brain_override or state.active_brain
+
+    if not clean_prompt and not attach_ctx:
+        return {
+            "kind": "chat",
+            "title": "",
+            "body": "I'm listening. What's on your mind?",
+            "items": [],
+            "steps": [],
+            "plan": [],
+            "mode": "astra",
+            "effort": "low",
+            "verification": {"status": "verified", "evidence_sources": 0, "retries": 0},
+            "highlights": [],
+            "pending_confirmation": None,
+        }
+
+    async def notify(phase: str, msg: str) -> None:
+        if on_progress:
+            await on_progress(phase, msg)
+
+    await notify("thinking", "Thinking...")
+    route = classify_task_mode(
+        clean_prompt or "Analyze attached files",
+        brain=brain,
+        has_attachments=bool(attach_ctx),
+        mode_override=mode_override,
+    )
+    mode = route["mode"]
+    effort = route["effort"]
+    greeting_name = f" {u_name}" if u_name else ""
+    name_prefix = f"{u_name}, " if u_name else ""
+
+    # Persist user turn in SQLite memory
+    state.memory.append_turn(thread_id, "user", clean_prompt or "[attachments]", mode=mode)
+
+    # 1. Astra instant greeting
+    if route["intent"] == "greeting":
+        body = _build_persona_greeting(active_persona, u_name)
+        state.memory.append_turn(thread_id, "assistant", body, mode="astra")
+        return {
+            "kind": "chat",
+            "title": "",
+            "body": body,
+            "items": [],
+            "steps": [{"tool": "astra_router", "status": "done", "detail": f"Greeting ({active_persona})"}],
+            "plan": [],
+            "mode": "astra",
+            "persona": active_persona,
+            "effort": "low",
+            "verification": {"status": "verified", "evidence_sources": 0, "retries": 0},
+            "highlights": [],
+            "pending_confirmation": None,
+        }
+
+    # 2. Global Kill Switch
+    if state.kill_switch:
+        body = f"{name_prefix}actions and live lookups are currently paused."
+        return {
+            "kind": "chat",
+            "title": "",
+            "body": body,
+            "items": [],
+            "steps": [{"tool": "safety_guard", "status": "blocked", "detail": "Paused"}],
+            "plan": route["plan"],
+            "mode": mode,
+            "effort": "low",
+            "verification": {"status": "blocked", "evidence_sources": 0, "retries": 0},
+            "highlights": [],
+            "pending_confirmation": None,
+        }
+
+    # 3. Consent Gate for allowlisted Windows device actions
+    if route["device_action"]:
+        pending = state.issue_confirmation("device_control", route["device_action"])
+        act_label = route["device_action"]["action"].replace("_", " ")
+        tgt_label = f" {route['device_action']['target']}" if route["device_action"].get("target") else ""
+        return {
+            "kind": "chat",
+            "title": "",
+            "subtitle": "",
+            "body": f"{name_prefix}confirm below to **{act_label}{tgt_label}**.",
+            "items": [],
+            "steps": [{"tool": "consent_gate", "status": "waiting", "detail": act_label}],
+            "plan": route["plan"],
+            "mode": "fable",
+            "effort": effort,
+            "verification": {"status": "awaiting_consent", "evidence_sources": 0, "retries": 0},
+            "highlights": [],
+            "pending_confirmation": pending,
+        }
+
+    # 4. Direct Astra Diagnostics
+    if route["intent"] == "diagnostics" and mode == "astra":
+        tel = get_system_telemetry()
+        body = (
+            f"{name_prefix}everything is running smoothly — CPU is at {tel['cpu_percent']}%, "
+            f"memory is {tel['ram_used_gb']} of {tel['ram_total_gb']} GB ({tel['ram_percent']}%), "
+            f"and storage is at {tel['disk_percent']}%."
+        )
+        state.memory.append_turn(thread_id, "assistant", body, mode="astra")
+        return {
+            "kind": "diagnostics",
+            "title": "System Overview",
+            "subtitle": tel["os"],
+            "body": body,
+            "items": [],
+            "steps": [{"tool": "telemetry", "status": "done", "detail": f"CPU {tel['cpu_percent']}%"}],
+            "plan": [],
+            "mode": "astra",
+            "effort": "low",
+            "verification": {"status": "verified", "evidence_sources": 1, "retries": 0},
+            "highlights": [],
+            "pending_confirmation": None,
+        }
+
+    steps: list[dict[str, str]] = []
+    recalled = state.memory.recall_memory(clean_prompt, limit=6)
+    api_key = get_nim_api_key(override_api_key or default_api_key)
+
+    # 5. Unified NVIDIA NIM Multi-Turn MoA Loop when NIM key is configured
+    if api_key:
+        role = _select_nim_role(mode, brain)
+        sys_prompt = build_mirai_system_prompt(
+            mode=mode,
+            user_name=u_name,
+            brain=brain,
+            persona=active_persona,
+            project_memory=p_mem,
+            recalled_memories=recalled,
+        )
+        if prefetched_web:
+            sys_prompt += f"\n\nContext already gathered:\n{prefetched_web}"
+
+        nim_run = await _run_nim_agent_loop(
+            api_key=api_key,
+            role=role,
+            system_prompt=sys_prompt,
+            user_prompt=clean_prompt,
+            history=hist,
+            attach_ctx=attach_ctx,
+            state=state,
+            max_turns=MAX_FABLE_TURNS if mode == "fable" else MAX_ASTRA_TURNS,
+            steps=steps,
+        )
+
+        final_text = nim_run.get("text") or ""
+        revised = False
+        if mode == "fable" and final_text:
+            final_text, revised = await _run_nim_critic_pass(
+                api_key=api_key,
+                user_prompt=clean_prompt,
+                draft=final_text,
+                evidence_notes=nim_run.get("evidence_notes") or [],
+                state=state,
+            )
+
+        if final_text:
+            state.memory.append_turn(thread_id, "assistant", final_text, mode=mode)
+            items = nim_run.get("items") or []
+            return {
+                "kind": "briefing" if items else "chat",
+                "title": clean_prompt.rstrip("?") if items else "",
+                "subtitle": "",
+                "body": final_text,
+                "items": items,
+                "steps": steps,
+                "plan": route["plan"],
+                "mode": mode,
+                "effort": effort,
+                "verification": {
+                    "status": "verified",
+                    "evidence_sources": len(nim_run.get("evidence_notes") or []),
+                    "retries": 1 if revised else 0,
+                    "nim_model": nim_run.get("model") or model_name,
+                },
+                "highlights": [],
+                "pending_confirmation": None,
+            }
+
+    # 6. Deterministic Parallel Grounded Pipeline (runs cleanly with zero NIM key)
+    evidence_lines: list[str] = []
+    items: list[dict[str, Any]] = []
+    retries = 0
+
+    math_match = re.search(
+        r"(?:calculate|compute|what is|solve)?\s*([\d(][\d\s+\-*/().%^]{1,60}[\d)])",
+        clean_prompt,
+        re.I,
+    )
+    if math_match and any(op in math_match.group(1) for op in "+-*/%^"):
+        ans = safe_calculate(math_match.group(1))
+        if ans is not None:
+            steps.append({"tool": "calculator", "status": "done", "detail": ans})
+            evidence_lines.append(f"`{math_match.group(1).strip()}` = **{ans}**")
+
+    if is_diagnostics_query(clean_prompt):
+        tel = get_system_telemetry()
+        steps.append({"tool": "telemetry", "status": "done", "detail": f"CPU {tel['cpu_percent']}%"})
+        evidence_lines.append(
+            f"**System Overview ({tel['os']})**\n"
+            f"- CPU: **{tel['cpu_percent']}%**\n"
+            f"- Memory: **{tel['ram_used_gb']} / {tel['ram_total_gb']} GB ({tel['ram_percent']}%)**\n"
+            f"- Storage: **{tel['disk_percent']}%**"
+        )
+
+    if route["intent"] == "workspace_inspect":
+        ws = safe_workspace_inspect(clean_prompt)
+        steps.append({"tool": "workspace_inspector", "status": "done", "detail": str(ws["file_count_sampled"])})
+        evidence_lines.append(
+            f"**Workspace Overview (`{ws['project_root']}`)**\n"
+            + "\n".join(f"- `{f}`" for f in ws["sample_files"][:10])
+        )
+
+    low_clean = clean_prompt.lower()
+    if any(k in low_clean for k in ("security", "bug hunter", "bughunter", "loophole", "vulnerability", "infisical", "audit")):
+        audit = run_security_audit()
+        if audit.get("ok"):
+            steps.append({"tool": "security_audit", "status": "done", "detail": str(audit["files_scanned"])})
+            findings_txt = (
+                "\n".join(f"- {f}" for f in audit["findings"])
+                if audit["findings"]
+                else "- Zero critical eval/XSS/hardcoded-secret patterns found across sampled source files."
+            )
+            evidence_lines.append(
+                f"### Security & Bug Hunter Audit ({audit['files_scanned']} files scanned)\n"
+                f"{findings_txt}\n"
+                f"- Infisical Runtime Guard: **{'Active' if audit['infisical_active'] else 'Local Safe Mode'}**\n"
+                f"- Browser Harness CDP: **{'Installed' if audit['browser_harness_installed'] else 'Available via pip/uv'}**"
+            )
+
+    if any(k in low_clean for k in ("skill", "skills", "capabilities", "react bits", "react-bits", "browser harness", "browser-harness")):
+        steps.append({"tool": "skill_lookup", "status": "done", "detail": str(len(INSTALLED_SKILLS_CATALOG))})
+        sample_sk = ", ".join(f"`{s['name']}`" for s in INSTALLED_SKILLS_CATALOG[:16])
+        evidence_lines.append(
+            f"### MIRAI Installed Skills ({len(INSTALLED_SKILLS_CATALOG)} Active)\n"
+            f"{sample_sk or 'Core skills loaded.'}"
+        )
+
+    is_planning = any(k in low_clean for k in ("plan my day", "plan the day", "daily plan", "my schedule", "routine"))
+    if is_planning:
+        steps.append({"tool": "daily_planner", "status": "done", "detail": active_persona})
+        evidence_lines.append(_build_persona_day_plan(active_persona, u_name))
+
+    if prefetched_web:
+        evidence_lines.append(prefetched_web)
+
+    async_tasks: list[tuple[str, Awaitable[Any]]] = []
+
+    w_match = re.search(r"weather(?:\s+in|\s+at|\s+for)?\s+([a-zA-Z\s,.-]{2,40})", clean_prompt, re.I)
+    if w_match:
+        city = re.sub(r"\b(today|now|right now|please)\b", "", w_match.group(1), flags=re.I).strip(" ?.,")
+        async_tasks.append(("weather", run_with_stall_guard(fetch_weather(city), 6.5)))
+
+    url_match = re.search(r"https?://[^\s<>\"']+", clean_prompt)
+    if url_match and is_public_url(url_match.group(0)):
+        async_tasks.append(("url_reader", run_with_stall_guard(fetch_public_url_excerpt(url_match.group(0)), 6.5)))
+
+    wants_news = bool(re.search(r"\b(news|latest|headline|headlines|update|updates|article|articles|trending|today)\b", clean_prompt, re.I)) and not is_planning
+    wants_encyclopedic = is_encyclopedic_query(clean_prompt)
+    if not prefetched_web and wants_news:
+        async_tasks.append(("news", run_with_stall_guard(search_live_news(clean_prompt, limit=5), 8.0, default=[])))
+        async_tasks.append(("hn", run_with_stall_guard(search_hacker_news(clean_prompt, limit=3), 6.5, default=[])))
+    if not prefetched_web and wants_encyclopedic and not evidence_lines:
+        async_tasks.append(("wiki", run_with_stall_guard(search_wikipedia(clean_prompt), 6.5)))
+
+    result_map: dict[str, Any] = {}
+    if async_tasks:
+        results = await asyncio.gather(*(task for _, task in async_tasks))
+        result_map = {name: val for (name, _), val in zip(async_tasks, results)}
+
+    if result_map.get("weather"):
+        w = result_map["weather"]
+        steps.append({"tool": "weather", "status": "done", "detail": w["city"]})
+        evidence_lines.append(
+            f"**{w['city']}**\n- Temperature: **{w['temp_c']}°C** (feels like **{w['feels_c']}°C**)\n- Wind: **{w['wind_kmh']} km/h**"
+        )
+
+    if result_map.get("url_reader"):
+        steps.append({"tool": "web_reader", "status": "done", "detail": "url"})
+        evidence_lines.append(result_map["url_reader"])
+
+    news_items = result_map.get("news") or []
+    hn_items = result_map.get("hn") or []
+    wiki = result_map.get("wiki")
+
+    if news_items and not wants_news:
+        news_items = []
+    if hn_items and not wants_news:
+        hn_items = []
+
+    if news_items:
+        items.extend(news_items)
+        steps.append({"tool": "web_search", "status": "done", "detail": str(len(news_items))})
+
+    if hn_items:
+        base_idx = len(items)
+        for offset, hit in enumerate(hn_items, start=1):
+            items.append({**hit, "index": base_idx + offset})
+        steps.append({"tool": "tech_search", "status": "done", "detail": str(len(hn_items))})
+
+    if wiki:
+        steps.append({"tool": "knowledge", "status": "done", "detail": wiki["title"]})
+        evidence_lines.append(f"### {wiki['title']}\n{wiki['extract']}")
+        if wiki.get("url") and not news_items:
+            items.append({
+                "index": len(items) + 1,
+                "title": wiki["title"],
+                "summary": wiki["extract"][:180],
+                "source": "Wikipedia",
+                "date": datetime.now().strftime("%b %d, %Y"),
+                "url": wiki["url"],
+            })
+
+    if items and not evidence_lines:
+        body_text = f"Here's what I found for you{greeting_name}:"
+    else:
+        body_text = _build_offline_clean_reply(clean_prompt, u_name, mode, evidence_lines, persona=active_persona)
+
+    verification = {
+        "status": "verified" if (evidence_lines or items) else "knowledge_only",
+        "evidence_sources": len(evidence_lines) + len(items),
+        "retries": retries,
+    }
+    state.memory.append_turn(thread_id, "assistant", body_text, mode=mode)
+
+    return {
+        "kind": "briefing" if items else "chat",
+        "title": clean_prompt.rstrip("?") if items else "",
+        "subtitle": "",
+        "body": body_text,
+        "items": items,
+        "steps": steps,
+        "plan": route["plan"],
+        "mode": mode,
+        "persona": active_persona,
+        "effort": effort,
+        "verification": verification,
+        "highlights": [],
+        "pending_confirmation": None,
+    }

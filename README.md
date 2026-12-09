@@ -1,0 +1,52 @@
+# MIRAI
+
+[![Windows Build](https://github.com/devwashereXD/MIRAI/actions/workflows/build-windows-exe.yml/badge.svg)](https://github.com/devwashereXD/MIRAI/actions/workflows/build-windows-exe.yml)
+[![Android APK](https://github.com/devwashereXD/MIRAI/actions/workflows/build-mirai-apk.yml/badge.svg)](https://github.com/devwashereXD/MIRAI/actions/workflows/build-mirai-apk.yml)
+[![Playwright](https://github.com/devwashereXD/MIRAI/actions/workflows/playwright.yml/badge.svg)](https://github.com/devwashereXD/MIRAI/actions/workflows/playwright.yml)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare%20Pages-Live-ff4b2b?logo=cloudflarepages&logoColor=white)](https://mirai-81b.pages.dev/)
+[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Personal AI assistant with a React/Vite frontend, FastAPI backend, Edge-TTS voice mode, and NVIDIA NIM routing. Runs on web, PWA, Windows desktop, and Android 5.0+.
+
+## Downloads & Live Site
+
+| Target | Link |
+| --- | --- |
+| Installer & Web Hub | [mirai-81b.pages.dev](https://mirai-81b.pages.dev/) |
+| Web App / PWA | [mirai-81b.pages.dev/app](https://mirai-81b.pages.dev/app) |
+| Windows Desktop (`.exe`) | [MIRAI-Windows.exe](https://github.com/devwashereXD/MIRAI/releases/latest/download/MIRAI-Windows.exe) |
+| Android 5.0+ (`.apk`) | [MIRAI-android5-debug.apk](https://github.com/devwashereXD/MIRAI/releases/latest/download/MIRAI-android5-debug.apk) |
+
+## What's Inside
+
+- `BACKEND/` — FastAPI server (`127.0.0.1:8765`), SQLite memory, `edge-tts` voice synthesis, `tiktoken`/`bm25s` context pruning, and PyInstaller desktop launcher (`mirai_desktop.py`).
+- `UI WORK/` — Vite + React UI with the `TransformingHexOrb`, 3 color themes (`red`, `blue`, `fusion`), 5 persona modes (long-press orb to switch), conversation overlay, PWA manifest/SW, and Cloudflare Pages Functions.
+- `android/` — Android 5.0+ (`minSdk 21`) project for APK builds.
+- `installers/` — Windows (`.bat`/`.ps1`) and macOS/Linux (`.sh`) setup scripts.
+
+## Local Setup
+
+Backend:
+```powershell
+cd BACKEND
+python -m venv venv
+.\venv\Scripts\pip install -r requirements.txt
+.\venv\Scripts\uvicorn server:app --host 127.0.0.1 --port 8765
+```
+
+Frontend:
+```powershell
+cd "UI WORK"
+npm install
+npm run dev
+```
+
+Tests & build:
+```powershell
+cd BACKEND && .\venv\Scripts\python -m unittest -v test_mirai_engine.py
+cd "UI WORK" && npm run lint && npm run build
+```
+
+## License
+
+[MIT](LICENSE)

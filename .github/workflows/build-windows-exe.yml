@@ -1,0 +1,69 @@
+name: Build MIRAI Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build MIRAI Web UI
+        working-directory: UI WORK
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Install Python Dependencies & PyInstaller
+        working-directory: BACKEND
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Package MIRAI-Windows.exe
+        run: |
+          pyinstaller `
+            --noconfirm `
+            --onefile `
+            --name MIRAI-Windows `
+            --paths BACKEND `
+            --add-data "UI WORK\dist;ui_dist" `
+            --add-data "BACKEND\prompts;prompts" `
+            --hidden-import uvicorn.logging `
+            --hidden-import uvicorn.loops.auto `
+            --hidden-import uvicorn.protocols.http.auto `
+            --hidden-import uvicorn.protocols.websockets.auto `
+            --hidden-import uvicorn.lifespan.on `
+            BACKEND\mirai_desktop.py
+
+      - name: Upload MIRAI Windows EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIRAI-Windows-exe
+          path: dist/MIRAI-Windows.exe
+
+      - name: Publish MIRAI-Windows.exe to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Copy-Item "dist\MIRAI-Windows.exe" "MIRAI-Windows.exe" -Force
+          gh release view v1.0-latest 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload v1.0-latest MIRAI-Windows.exe --clobber
+          } else {
+            gh release create v1.0-latest MIRAI-Windows.exe --title "MIRAI Desktop & Android Releases (Latest)" --notes "Automated Windows EXE and Android 5+ APK builds from main." --latest
+          }
