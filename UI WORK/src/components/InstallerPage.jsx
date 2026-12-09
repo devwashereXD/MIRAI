@@ -307,6 +307,24 @@ export default function InstallerPage() {
             </button>
           </section>
 
+          <section className="installer-story-card" aria-label="Creator Story and Credits">
+            <div className="story-eyebrow">CREATOR STORY &amp; CREDITS</div>
+            <h2>Built by Vasu (devwashereXD)</h2>
+            <p>
+              MIRAI started with a simple frustration: most AI assistants feel like sterile chat boxes stuck in a browser tab—slow, forgetful, and disconnected from the device you actually use.
+            </p>
+            <p>
+              I wanted an AI that felt alive and personal—with a reactive hex-armor core, a natural voice, five switchable personalities right from the orb, and real device awareness across microphone, location, notifications, and system controls.
+            </p>
+            <p>
+              Every detail here—from stripping out generic clutter and optimizing token speed to shipping one-click builds for Windows, Android 5+, PWA, and the web—was built so anyone can run MIRAI anywhere in seconds.
+            </p>
+            <div className="story-credits-row">
+              <span><strong>Concept, Direction &amp; Product:</strong> Vasu (devwashereXD)</span>
+              <span><strong>Stack:</strong> React · Vite · FastAPI · NVIDIA NIM · Cloudflare Pages</span>
+            </div>
+          </section>
+
           {statusNote && <p className="installer-live-status">{statusNote}</p>}
         </div>
       </main>
