@@ -28,6 +28,7 @@ Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, *
 - The conversation screen uses the supplied clips as design references: a CSS/SVG neon loop sits behind the selected orb, and the dotted audio ring follows conversation phase and MIRAI's measured TTS level. User-microphone level display remains phase-based. Reduced-motion preferences are honored.
 - The user can choose Transforming Hex, Singularity, or Fiery Orb in Customize & Security → Orb Design. The choice is stored in local preferences and is used throughout app, conversation, installer, and team-gate views.
 - The browser harness now verifies conversation mode at 390×844, the speaking ring, seamless motion animation, and reduced-motion behavior across Chromium, Firefox, and WebKit.
+- Local Playwright passed 18/18 across Chromium, Firefox, and WebKit; GitHub Actions on commit `6caffb9` passed browser, Android APK, and Windows EXE workflows. Release assets are refreshed at `v2.0` and `v1.0-latest`.
 - See `engineering/TASK_STATE.md` for tested changes, blockers, and exact next steps. This supplied source bundle has no `.git` directory, so its prior local commit history and working-tree baseline are unavailable; the canonical GitHub repository is linked above.
 
 ## 3. Backend API Contract (`127.0.0.1:8765`)

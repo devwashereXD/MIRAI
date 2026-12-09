@@ -36,6 +36,7 @@
 - Windows installer completed; `MIRAI.lnk` points to the project launcher, and both local services returned HTTP 200. The launcher preview now binds to `127.0.0.1`.
 - Playwright: 18/18 passed across Chromium, Firefox, and WebKit, including the 390×844 conversation view, measured TTS-level ring response, reduced-motion setting, and all three orb choices/persistence.
 - Vite build: passed with 2,758 modules; frontend lint exits 0 with existing React hooks/ref warnings.
+- GitHub Actions on `6caffb9`: Playwright, Android APK, and Windows EXE jobs all succeeded. The `v2.0` APK and `v1.0-latest` Windows EXE release assets were refreshed.
 - Gitleaks filtered scan: 0 findings; Trivy: 0 npm CVEs, 0 misconfigurations, 0 secrets, 24 low license notices.
 - Earlier profession UI exercise: 30 sample prompts rendered with mocked local NIM replies; 1,000 local `/health` requests at 40-way concurrency had 0 failures (p95 55.4 ms).
 - Semgrep and ZAP scans blocked by local tool startup/engine errors; Android SDK/build/device absent; live NIM authentication remains unverified.
@@ -50,4 +51,4 @@
 6. Add and verify real adapters for Obsidian, media workflows, and browser automation; skill instructions alone do not connect these tools.
 7. Decide whether vector memory is needed before adding Weaviate; design namespace, retention, encryption, deletion, and offline behavior first.
 8. Rerun Semgrep in supported Linux/CI and ZAP passive scan after updating compatible tools.
-9. CI and production deployment remain unverified; no production deployment was performed.
+9. GitHub CI is verified for commit `6caffb9`; Cloudflare production deployment remains unverified and was not performed.

@@ -31,10 +31,12 @@
 
 ## Android
 
-- **NOT VERIFIED:** Gradle/APK build, Android Lint, emulator, device permissions, microphone capture/transcription, location, notifications, or crash behavior. No Android SDK variables, `adb`, or `gradle` command is installed. Android Java bridge changes were code-reviewed only.
+- **PASSED (GitHub Actions, commit `6caffb9`):** Android 5+ debug APK packaging succeeded and refreshed the `v2.0` release asset. Windows EXE packaging and the browser harness also passed for this commit.
+- **NOT VERIFIED:** Local Android Lint, emulator/device permissions, microphone capture/transcription, location, notifications, or crash behavior. No Android SDK variables, `adb`, or `gradle` command is installed. Android Java bridge changes were code-reviewed only.
 
 ## Production / Deployment
 
 - **NOT VERIFIED:** Docker image build/runtime. The Dockerfile passed the static Trivy configuration scan, but Docker is not installed on this PC.
+- **PASSED (GitHub Actions, commit `6caffb9`):** Playwright, Android APK, and Windows EXE workflows all succeeded. The Android release asset and Windows executable were refreshed.
 - **NOT VERIFIED:** Cloudflare Pages deployment, `turnstile.html` public key configuration, backend secrets, health endpoint, live NIM, spend controls, or production logs. No deployment was performed.
 - **NOT VERIFIED:** The original source bundle's prior Git history; it was supplied without `.git` metadata.
