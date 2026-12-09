@@ -25,6 +25,17 @@ class MiraiHarnessTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp_dir = tempfile.TemporaryDirectory()
         self._db_path = Path(self._tmp_dir.name) / "test_memory.db"
+        # Unit tests must never send prompts using a developer's real NIM credential.
+        for key_target, key_name in (
+            (mi, "get_nim_api_key"),
+            (server, "get_nim_api_key"),
+        ):
+            key_patcher = patch.object(key_target, key_name, return_value="")
+            key_patcher.start()
+            self.addCleanup(key_patcher.stop)
+        server_key_patcher = patch.object(server, "NVIDIA_API_KEY", "")
+        server_key_patcher.start()
+        self.addCleanup(server_key_patcher.stop)
         server.STATE = mi.MiraiStateStore(memory=MiraiMemoryStore(self._db_path))
         # Baseline tests opt in explicitly; production starts with permissions denied.
         server.STATE.update_permissions({key: True for key in mi.DEFAULT_PERMISSIONS})
@@ -63,6 +74,61 @@ class MiraiHarnessTests(unittest.TestCase):
         grep_res = mi.workspace_grep("MiraiStateStore", "BACKEND")
         self.assertTrue(grep_res["ok"])
         self.assertTrue(any("mirai_intelligence.py" in m for m in grep_res["matches"]))
+
+    def test_skill_catalog_loads_matching_instructions_only_with_workspace_permission(self) -> None:
+        skills_root = Path(self._tmp_dir.name) / "installed-skills"
+        skill_file = skills_root / "video-editing" / "SKILL.md"
+        skill_file.parent.mkdir(parents=True)
+        skill_file.write_text(
+            "---\n"
+            "name: Video Editing Workflow\n"
+            "description: Edit video, motion graphics, captions, and exports.\n"
+            "---\n"
+            "Use a timeline, review the cut, then export.\n"
+            "NVIDIA_API_KEY=example-secret-must-not-escape\n",
+            encoding="utf-8",
+        )
+        catalog, paths = mi.discover_installed_skills([("test skills", skills_root)])
+        self.assertEqual(len(catalog), 1)
+        self.assertEqual(catalog[0]["name"], "Video Editing Workflow")
+        self.assertNotIn("path", catalog[0])
+        self.assertEqual(paths[catalog[0]["id"]], skill_file.resolve())
+
+        with (
+            patch.object(mi, "INSTALLED_SKILLS_CATALOG", catalog),
+            patch.object(mi, "INSTALLED_SKILL_PATHS", paths),
+        ):
+            denied_state = mi.MiraiStateStore(memory=MiraiMemoryStore(self._db_path))
+            denied = asyncio.run(mi._dispatch_nim_tool(
+                "skill_lookup",
+                json.dumps({"query": "video editing", "include_instructions": True}),
+                denied_state,
+                [],
+            ))
+            self.assertFalse(denied["ok"])
+            self.assertIn("workspace read permission is disabled", denied["error"].lower())
+
+            public_metadata = asyncio.run(mi._dispatch_nim_tool(
+                "skill_lookup",
+                json.dumps({"query": "video editing"}),
+                denied_state,
+                [],
+            ))
+            self.assertTrue(public_metadata["ok"])
+            self.assertNotIn("instructions", public_metadata)
+            self.assertNotIn(str(skill_file), json.dumps(public_metadata))
+
+            allowed_state = mi.MiraiStateStore(memory=MiraiMemoryStore(self._db_path))
+            allowed_state.update_permissions({"workspace_read": True})
+            loaded = asyncio.run(mi._dispatch_nim_tool(
+                "skill_lookup",
+                json.dumps({"query": "video editing", "include_instructions": True}),
+                allowed_state,
+                [],
+            ))
+            self.assertTrue(loaded["ok"])
+            self.assertIn("Use a timeline", loaded["instructions"])
+            self.assertNotIn("example-secret-must-not-escape", loaded["instructions"])
 
     def test_multi_turn_nim_moa_tool_loop_and_adversarial_critic(self) -> None:
         """Prove multi-turn parallel tool execution, self-correction, and MoA critic repair."""
@@ -325,7 +391,10 @@ class MiraiHarnessTests(unittest.TestCase):
         sarcastic_res = self.client.post("/api/agent", json={"prompt": "hi", "user_name": "Vasu", "persona": "sarcastic"}).json()
         self.assertNotEqual(kawaii_res["reply"], sarcastic_res["reply"])
 
-        with patch.object(mi, "search_wikipedia", new=AsyncMock(return_value={"title": "Irrelevant", "extract": "Hymn", "url": "https://example.com"})) as mock_wiki:
+        with (
+            patch.object(mi, "search_wikipedia", new=AsyncMock(return_value={"title": "Irrelevant", "extract": "Hymn", "url": "https://example.com"})) as mock_wiki,
+            patch.object(mi, "get_nim_api_key", return_value=""),
+        ):
             plan_res = self.client.post(
                 "/api/agent",
                 json={"prompt": "Help me plan my day", "user_name": "Vasu", "persona": "logical"},
@@ -338,6 +407,8 @@ class MiraiHarnessTests(unittest.TestCase):
         skills_res = self.client.get("/api/skills").json()
         self.assertTrue(skills_res["ok"])
         self.assertIn("skills", skills_res)
+        self.assertTrue(all(set(skill).issubset({"id", "name", "description", "source"}) for skill in skills_res["skills"]))
+        self.assertNotIn('"path":', json.dumps(skills_res["skills"]).lower())
         self.assertTrue(skills_res["security_summary"]["ok"])
 
     def test_permission_gateways_endpoint(self) -> None:

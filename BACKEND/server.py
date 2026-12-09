@@ -290,10 +290,14 @@ def health():
 
 @app.get("/api/skills")
 def list_skills():
+    public_skills = [
+        {key: skill[key] for key in ("id", "name", "description", "source") if key in skill}
+        for skill in INSTALLED_SKILLS_CATALOG
+    ]
     return {
         "ok": True,
-        "count": len(INSTALLED_SKILLS_CATALOG),
-        "skills": INSTALLED_SKILLS_CATALOG,
+        "count": len(public_skills),
+        "skills": public_skills,
         "security_summary": run_security_audit("BACKEND")
         if STATE.permissions.get("workspace_read", False)
         else {"ok": False, "error": "Workspace read permission is disabled."},

@@ -4,10 +4,13 @@
 
 ## Backend
 
-- **PASSED:** `cd BACKEND; .\venv\Scripts\python.exe -m unittest -v test_mirai_engine.py` — 17 tests passed in 0.904 s, including loopback default/remote bearer checks, local UI/Playwright CORS allowlist checks, default-deny tool checks, 256 KiB body rejection, client NVIDIA header ignored, high-entropy device confirmation, SQLite persistence, and mocked NIM tool loops.
+- **PASSED:** `cd BACKEND; .\venv\Scripts\python.exe -m unittest -v test_mirai_engine.py` — 18 tests passed in 0.828 s. Includes skill catalog discovery, permission denial, API-key redaction, loopback/bearer checks, CORS allowlists, 256 KiB request cap, client NVIDIA header rejection, device confirmation, SQLite persistence, and mocked NIM tool loops.
+- **PASSED:** Skill discovery indexed 157 local `SKILL.md` files. Topic lookup matched video editing, motion graphics, image generation, browser harness, React, spreadsheets, and Obsidian. No Weaviate skill was found. Catalog responses omit filesystem paths; full instructions require `workspace_read`.
+- **PASSED (local lookup stress):** 3,000 topic searches against the 157-entry catalog completed in 5.628 s (1.876 ms average, max 12 results); no exceptions. This exercises local skill ranking only, not model inference or media tools.
+- **PASSED:** Backend test setup replaces locally configured NIM credentials with blank values; mocked tool-loop tests use fake credentials. The final suite run did not send prompts to live NIM.
 - **PASSED:** `python -m pip check` — no broken requirements.
 - **Warning:** Starlette emits a deprecation warning for `httpx` use in `TestClient`; tests still pass.
-- **NOT VERIFIED:** Live NIM auth/response, real external tool results, network deployment, or account rate limits; no NVIDIA credentials present.
+- **NOT VERIFIED:** Live NIM auth/response, real external tool results, network deployment, or account rate limits. Unit tests do not use live credentials.
 
 ## Frontend
 

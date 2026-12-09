@@ -21,6 +21,9 @@ Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, *
 - The Pages Function and `turnstile.html` are under `UI WORK/`; matching copies are kept in `dev.mirai/`. Android APK CI packages `UI WORK/dist`.
 - Backend capabilities default to denied, request bodies are capped at 256 KiB, device actions require permission plus confirmation, and NVIDIA credentials are read only from server environment variables.
 - FastAPI accepts loopback clients by default. Set server-side `MIRAI_API_TOKEN` to require a shared bearer token for remote HTTP/WebSocket clients; this is not per-user authentication or a rate limit. Keep public exposure disabled until tenant isolation and durable abuse controls exist.
+- Local skill discovery includes project/user Codex roots, Codex plugin skill caches, `.agents/skills`, and Gemini skill roots. The catalog contains metadata only; `skill_lookup` reads a matching `SKILL.md` on demand only when `workspace_read` is enabled. Skill instructions are reference data and cannot grant permissions or add missing integrations.
+- This workstation indexed 157 local skill files, including video/motion/image workflows, browser harness, React, spreadsheets, and Obsidian guides. No Weaviate guide or runtime integration is present. See `docs/AUTONOMY_CAPABILITY_MAP.md` for actual capabilities and gaps.
+- Backend tests blank NVIDIA credentials by default; tests that exercise model tool calls inject fake keys and mocked responses.
 - See `engineering/TASK_STATE.md` for tested changes, blockers, and exact next steps. This supplied source bundle has no `.git` directory, so its prior local commit history and working-tree baseline are unavailable; the canonical GitHub repository is linked above.
 
 ## 3. Backend API Contract (`127.0.0.1:8765`)
@@ -28,7 +31,7 @@ Use this file to continue building **MIRAI** in **OpenCode**, **Claude Code**, *
 - `POST /api/agent` & `POST /chat` — Unified reasoning + live tools (weather, news, calc, diagnostics, workspace audit).
 - `GET /api/permissions` & `POST /api/permissions` — Process-local capability toggles (all default denied) + `grant_all`.
 - `GET /api/tokens` — `tiktoken` + `bm25s` token optimization metrics.
-- `GET /api/skills` — Indexed workspace skills + security audit summary.
+- `GET /api/skills` — Local skill metadata (`id`, name, description, source; no file paths) + permission-gated security audit summary. Full instructions are loaded through the model tool only when workspace-read permission is enabled.
 - `POST /tts` — Edge-TTS MP3 synthesis with persona prosody.
 - `WS /ws/ultron` — Live progress/status events; not token-by-token response streaming.
 
