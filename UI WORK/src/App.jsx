@@ -2000,8 +2000,8 @@ export default function App() {
                         type="button"
                         className="install-app-btn"
                         onClick={() => {
-                          window.open('https://github.com/devwashereXD/MIRAI/actions', '_blank', 'noopener,noreferrer');
-                          setInstallNotice('Opened GitHub Actions — run or download MIRAI-android5-debug-apk after pushing.');
+                          window.open('https://github.com/devwashereXD/MIRAI/releases/latest/download/MIRAI-android5-debug.apk', '_blank', 'noopener,noreferrer');
+                          setInstallNotice('Opening direct Android 5+ APK download (or check GitHub Actions/Releases after build finishes).');
                         }}
                       >
                         <Download size={14} />
