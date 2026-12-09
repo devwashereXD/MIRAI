@@ -62,31 +62,42 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await expect(progress).toHaveAttribute('aria-valuemax', '100')
     await expect(page.getByRole('dialog', { name: 'Welcome to MIRAI' })).toBeVisible({ timeout: 8000 })
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5600)
-    await page.getByRole('button', { name: 'Got it' }).click()
+    for (const title of ['Ask MIRAI', 'Make it yours', 'Keep work together', 'Try conversation mode', 'Choose device access']) {
+      await expect(page.getByRole('heading', { name: title })).toBeVisible()
+      if (title !== 'Choose device access') await page.getByRole('button', { name: 'Next' }).click()
+    }
+    await page.getByRole('button', { name: 'Finish' }).click()
     await expect(page.getByRole('dialog', { name: 'Welcome to MIRAI' })).toHaveCount(0)
     expect(await page.evaluate(() => localStorage.getItem('mirai_tour_completed_v1'))).toBe('1')
   })
 
-  test('OpenMausBot companion is listed in Projects with local and GitHub links', async ({ page }) => {
+  test('OpenMausBot is clearly marked coming soon with an upstream project link', async ({ page }) => {
     await page.addInitScript(setReturningUser)
     await page.goto('/')
     await expect(page.getByText('OpenMausBot · NVIDIA NIM', { exact: true })).toBeVisible()
-    await page.evaluate(() => {
-      window.__miraiOpenedLinks = []
-      window.open = (url) => {
-        window.__miraiOpenedLinks.push(url)
-        return null
-      }
-    })
     await page.getByText('NVIDIA Agent Team', { exact: true }).click()
     await expect(page.getByRole('region', { name: 'OpenMausBot integration' })).toBeVisible()
-    await expect(page.getByText('MIRAI never reads or copies it.', { exact: false })).toBeVisible()
-    await page.getByRole('button', { name: 'Open OpenMausBot workspace' }).click()
-    await expect.poll(() => page.evaluate(() => window.__miraiOpenedLinks.at(-1))).toBe('http://127.0.0.1:8799')
-    await page.getByRole('button', { name: 'Open the local OpenMausBot workspace' }).click()
-    await expect.poll(() => page.evaluate(() => window.__miraiOpenedLinks.at(-1))).toBe('http://127.0.0.1:8799')
-    await page.getByRole('button', { name: 'Open the OpenMausBotV2 GitHub repository' }).click()
-    await expect.poll(() => page.evaluate(() => window.__miraiOpenedLinks.at(-1))).toBe('https://github.com/harmanhanjra/OpenMausBotV2')
+    await expect(page.getByText('COMING SOON', { exact: true })).toBeVisible()
+    await expect(page.getByRole('status').getByText('Companion setup coming soon')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Open.*workspace/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open the OpenMausBotV2 GitHub repository' })).toBeVisible()
+  })
+
+  test('home and welcome tour fit narrow and tablet viewports', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'Responsive viewport matrix is checked once in Chromium.')
+    for (const size of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 768, height: 1024 }, { width: 1280, height: 720 }]) {
+      await page.setViewportSize(size)
+      await page.addInitScript(() => {
+        localStorage.setItem('mirai_user_name', 'Vasu')
+        localStorage.setItem('mirai_perms_prompted', '1')
+        localStorage.removeItem('mirai_tour_completed_v1')
+      })
+      await page.goto('/')
+      await expect(page.getByRole('dialog', { name: 'Welcome to MIRAI' })).toBeVisible({ timeout: 8000 })
+      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      expect(fits, `horizontal overflow at ${size.width}x${size.height}`).toBeTruthy()
+      await page.getByRole('button', { name: 'Close quick start' }).click()
+    }
   })
 
   test('conversation mode keeps the selected orb inside the looping TTS-reactive field', async ({ page }, testInfo) => {

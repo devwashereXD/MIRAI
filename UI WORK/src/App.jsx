@@ -201,7 +201,7 @@ const INITIAL_PROJECTS = [
     name: 'OpenMausBot · NVIDIA NIM',
     sharedMemory: [
       'OpenMausBotV2 companion repository: https://github.com/harmanhanjra/OpenMausBotV2',
-      'OpenMausBot desktop workspace runs locally at http://127.0.0.1:8799 when its desktop app is open.',
+      'Coming soon: OpenMausBot desktop companion integration. See the upstream project for platform support.',
       'Use NVIDIA NIM as the model provider. Add the user’s NVIDIA key only in OpenMausBot → App Settings, then choose an NVIDIA model for the bot.',
       'MIRAI does not read, copy, or share the NVIDIA key. Do not enable Box or Composio services without explicit user approval.',
     ],
@@ -1034,20 +1034,6 @@ export default function App() {
                           className="mini-icon-btn"
                           onClick={(e) => {
                             e.stopPropagation();
-                            window.open('http://127.0.0.1:8799', '_blank', 'noopener,noreferrer');
-                          }}
-                          title="Open the local OpenMausBot workspace"
-                          aria-label="Open the local OpenMausBot workspace"
-                        >
-                          <ExternalLink size={12} />
-                        </button>
-                      )}
-                      {p.id === 'p-openmausbot' && (
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
                             window.open('https://github.com/harmanhanjra/OpenMausBotV2', '_blank', 'noopener,noreferrer');
                           }}
                           title="Open the OpenMausBotV2 GitHub repository"
@@ -1311,29 +1297,21 @@ export default function App() {
                 <div className="openmaus-card-head">
                   <span className="openmaus-card-icon"><Network size={16} /></span>
                   <div>
-                    <span className="openmaus-eyebrow">CONNECTED PROJECT</span>
+                    <span className="openmaus-eyebrow">COMING SOON</span>
                     <h2>OpenMausBot</h2>
                   </div>
                   <span className="openmaus-provider-pill">NVIDIA NIM</span>
                 </div>
                 <p className="openmaus-card-copy">
-                  Open your local agent workspace from here. Add your NVIDIA key inside OpenMausBot settings; MIRAI never reads or copies it.
+                  OpenMausBot is a separate app. MIRAI’s companion launch and computer-control integration are not ready yet. Its local mouse control is macOS-only; Windows computer control needs OpenMausBot’s separate cloud setup. Your NVIDIA key stays in its own app settings.
                 </p>
                 <ol className="openmaus-setup-steps">
-                  <li><span>1</span>Open OpenMausBot on this device.</li>
-                  <li><span>2</span>In App Settings, choose NVIDIA and paste your key.</li>
-                  <li><span>3</span>Choose an NVIDIA model for each bot.</li>
+                  <li><span>1</span>Review the upstream project’s install and device requirements.</li>
+                  <li><span>2</span>Configure your NVIDIA key in OpenMausBot’s own settings.</li>
+                  <li><span>3</span>Use only the computer controls supported on your device.</li>
                 </ol>
                 <div className="openmaus-card-actions">
-                  <button
-                    type="button"
-                    className="openmaus-launch-btn"
-                    onClick={() => window.open('http://127.0.0.1:8799', '_blank', 'noopener,noreferrer')}
-                    aria-label="Open OpenMausBot workspace"
-                  >
-                    <ExternalLink size={14} />
-                    <span>Open companion</span>
-                  </button>
+                  <span className="openmaus-coming-soon" role="status">Companion setup coming soon</span>
                   <a
                     className="openmaus-repo-link"
                     href="https://github.com/harmanhanjra/OpenMausBotV2"
