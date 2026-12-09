@@ -37,6 +37,7 @@ import java.util.Set;
 public class MainActivity extends Activity {
   private static final int REQ_PERMS = 1001;
   private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
+  private static final String TEAM_APP_HOST = "mirai-team.atlas-lead-console.workers.dev";
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private WebView web;
   private SpeechRecognizer speechRecognizer;
@@ -159,10 +160,15 @@ public class MainActivity extends Activity {
   }
 
   private boolean isMiraiAppOrigin(Uri uri) {
+    String expectedHost = BuildConfig.MIRAI_TEAM_APP ? TEAM_APP_HOST : APP_ASSET_HOST;
     return uri != null
         && "https".equalsIgnoreCase(uri.getScheme())
-        && APP_ASSET_HOST.equalsIgnoreCase(uri.getHost())
+        && expectedHost.equalsIgnoreCase(uri.getHost())
         && (uri.getPort() == -1 || uri.getPort() == 443);
+  }
+
+  private String getMiraiAppOrigin() {
+    return "https://" + (BuildConfig.MIRAI_TEAM_APP ? TEAM_APP_HOST : APP_ASSET_HOST);
   }
 
   private void requestRuntimePermissions() {
@@ -205,7 +211,7 @@ public class MainActivity extends Activity {
     settings.setUseWideViewPort(true);
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       Set<String> bridgeOrigins = new HashSet<>(Collections.singletonList(
-          "https://" + APP_ASSET_HOST));
+          getMiraiAppOrigin()));
       WebViewCompat.addWebMessageListener(web, "MiraiAndroid", bridgeOrigins,
           (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
             if (!isMainFrame || !isMiraiAppOrigin(sourceOrigin) || message == null) return;
@@ -266,7 +272,10 @@ public class MainActivity extends Activity {
       }
     });
 
-    web.loadUrl("https://appassets.androidplatform.net/assets/public/index.html");
+    String startUrl = BuildConfig.MIRAI_TEAM_APP
+        ? "https://" + TEAM_APP_HOST + "/app"
+        : "https://" + APP_ASSET_HOST + "/assets/public/index.html";
+    web.loadUrl(startUrl);
     setContentView(web);
   }
 

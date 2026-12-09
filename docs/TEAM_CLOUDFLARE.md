@@ -2,6 +2,8 @@
 
 The team app is a separate Cloudflare Worker. It uses `UI WORK/wrangler.team.toml` and serves the team-only frontend build from `UI WORK/dist-team`. The regular MIRAI Pages site and its NVIDIA configuration are separate.
 
+The team Android APK is a separate `team` build type. It opens the hosted `/app` URL so the shared-key session stays same-origin, and its native bridge is allowlisted only for the team Worker host. It is built and published as `MIRAI-Team-android5.apk` in GitHub Release `v2.1`; the standard Android APK remains a separate build.
+
 ## Team access
 
 - Share one randomly generated access code with the 10 teammates.

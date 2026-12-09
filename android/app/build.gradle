@@ -6,6 +6,10 @@ android {
   namespace 'ai.mirai.app'
   compileSdk 34
 
+  buildFeatures {
+    buildConfig true
+  }
+
   defaultConfig {
     applicationId 'ai.mirai.app'
     minSdk 21
@@ -15,8 +19,20 @@ android {
   }
 
   buildTypes {
+    debug {
+      buildConfigField 'boolean', 'MIRAI_TEAM_APP', 'false'
+    }
+
     release {
       minifyEnabled false
+      buildConfigField 'boolean', 'MIRAI_TEAM_APP', 'false'
+    }
+
+    team {
+      initWith debug
+      applicationIdSuffix '.team'
+      versionNameSuffix '-team'
+      buildConfigField 'boolean', 'MIRAI_TEAM_APP', 'true'
     }
   }
 
