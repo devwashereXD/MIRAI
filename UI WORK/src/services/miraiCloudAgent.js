@@ -547,12 +547,12 @@ export async function runMiraiCloudAgent({
     return {
       title: '',
       subtitle: '',
-      body: 'I could not reach an AI service just now. Please try again in a moment.',
+      body: 'Hosted AI is not configured for this deployment yet. Add the Cloudflare Turnstile site and secret keys, then redeploy MIRAI. Local greetings and offline tools are still available.',
       items: [],
       mode: route.mode,
       effort: route.effort,
       highlights: [getPersona(persona).label],
-      transport: 'unavailable',
+      transport: 'configuration-required',
     };
   }
 

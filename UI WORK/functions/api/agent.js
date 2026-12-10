@@ -81,7 +81,7 @@ export async function onRequestPost(context) {
     if (apiKey) {
       const turnstileSecret = String(env?.TURNSTILE_SECRET_KEY || '').trim();
       if (!turnstileSecret) {
-        return jsonResponse({ ok: false, body: 'MIRAI secure inference is not configured yet.' }, 503, headers);
+        return jsonResponse({ ok: false, body: 'Hosted MIRAI is waiting for Cloudflare Turnstile security keys. Add TURNSTILE_SECRET_KEY and VITE_TURNSTILE_SITE_KEY, then redeploy.' }, 503, headers);
       }
       const turnstileToken = String(body?.turnstile_token || '').trim();
       if (!turnstileToken || turnstileToken.length > 4096) {

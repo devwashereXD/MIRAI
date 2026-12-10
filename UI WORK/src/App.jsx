@@ -753,7 +753,10 @@ export default function App() {
         };
         appendMessage(target, reply);
         setPhase('results');
-        speakText(result.body);
+        // Do not speak infrastructure/configuration errors as if they were an answer.
+        if (!['unavailable', 'configuration-required'].includes(result.transport)) {
+          speakText(result.body);
+        }
         fetchHealth();
         setTimeout(() => setPhase('idle'), 1600);
         return;
