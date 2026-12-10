@@ -218,6 +218,19 @@ class ConfirmRequest(BaseModel):
     approve: bool = False
 
 
+class AgentTaskCreateRequest(BaseModel):
+    request: str = Field(min_length=1, max_length=8000)
+    thread_id: str = Field(default="default", max_length=128)
+
+
+class AgentTaskUpdateRequest(BaseModel):
+    status: Optional[str] = Field(default=None, max_length=32)
+    plan: Optional[list[dict]] = Field(default=None, max_length=32)
+    checkpoint: Optional[dict] = None
+    result: Optional[dict] = None
+    error: Optional[str] = Field(default=None, max_length=2000)
+
+
 class TtsRequest(BaseModel):
     text: str = Field(max_length=20_000)
     voice: Optional[str] = Field(default=None, max_length=120)
@@ -308,6 +321,40 @@ def list_skills():
         if STATE.permissions.get("workspace_read", False)
         else {"ok": False, "error": "Workspace read permission is disabled."},
     }
+
+
+@app.post("/api/tasks")
+def create_agent_task(req: AgentTaskCreateRequest):
+    try:
+        task = STATE.memory.create_task(req.request, req.thread_id)
+    except ValueError as exc:
+        return Response(status_code=422, content=json.dumps({"ok": False, "error": str(exc)}), media_type="application/json")
+    return {"ok": True, "task": task}
+
+
+@app.get("/api/tasks")
+def list_agent_tasks(limit: int = 50):
+    return {"ok": True, "tasks": STATE.memory.list_tasks(limit)}
+
+
+@app.get("/api/tasks/{task_id}")
+def get_agent_task(task_id: str):
+    task = STATE.memory.get_task(task_id)
+    if not task:
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Task not found."}), media_type="application/json")
+    return {"ok": True, "task": task}
+
+
+@app.post("/api/tasks/{task_id}")
+def update_agent_task(task_id: str, req: AgentTaskUpdateRequest):
+    try:
+        task = STATE.memory.update_task(task_id, status=req.status, plan=req.plan,
+                                        checkpoint=req.checkpoint, result=req.result, error=req.error)
+    except ValueError as exc:
+        return Response(status_code=409, content=json.dumps({"ok": False, "error": str(exc)}), media_type="application/json")
+    if not task:
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Task not found."}), media_type="application/json")
+    return {"ok": True, "task": task}
 
 
 @app.get("/api/tokens")

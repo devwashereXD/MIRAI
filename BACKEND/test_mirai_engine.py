@@ -61,6 +61,26 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertEqual(len(recalled), 1)
         self.assertEqual(recalled[0]["key"], "preferred_stack")
 
+    def test_agent_task_records_persist_and_enforce_transitions(self) -> None:
+        created = self.client.post("/api/tasks", json={"request": "Create a project brief", "thread_id": "project-1"})
+        self.assertEqual(created.status_code, 200)
+        task = created.json()["task"]
+        self.assertEqual(task["status"], "queued")
+        started = self.client.post(f"/api/tasks/{task['id']}", json={
+            "status": "running", "plan": [{"step": "draft", "status": "pending"}],
+            "checkpoint": {"next_step": 0},
+        })
+        self.assertEqual(started.status_code, 200)
+        self.assertEqual(started.json()["task"]["checkpoint"]["next_step"], 0)
+        reopened = MiraiMemoryStore(self._db_path).get_task(task["id"])
+        self.assertEqual(reopened["plan"][0]["step"], "draft")
+        invalid = self.client.post(f"/api/tasks/{task['id']}", json={"status": "queued"})
+        self.assertEqual(invalid.status_code, 409)
+        paused = self.client.post(f"/api/tasks/{task['id']}", json={"status": "paused"})
+        self.assertEqual(paused.json()["task"]["status"], "paused")
+        resumed = self.client.post(f"/api/tasks/{task['id']}", json={"status": "running"})
+        self.assertEqual(resumed.json()["task"]["status"], "running")
+
     def test_workspace_security_and_real_sandbox_syntax_check(self) -> None:
         blocked_traversal = mi.workspace_read_file("../../Windows/win.ini")
         self.assertFalse(blocked_traversal["ok"])

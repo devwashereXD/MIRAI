@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -58,6 +60,84 @@ class MiraiMemoryStore:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agent_tasks (
+                    id TEXT PRIMARY KEY,
+                    thread_id TEXT NOT NULL,
+                    request TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    plan_json TEXT NOT NULL DEFAULT '[]',
+                    checkpoint_json TEXT NOT NULL DEFAULT '{}',
+                    result_json TEXT NOT NULL DEFAULT '{}',
+                    error TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+
+    _TASK_TRANSITIONS = {
+        "queued": {"running", "paused", "cancelled", "failed"},
+        "running": {"awaiting_approval", "paused", "completed", "cancelled", "failed"},
+        "awaiting_approval": {"running", "paused", "cancelled", "failed"},
+        "paused": {"queued", "running", "cancelled"},
+        "completed": set(), "failed": set(), "cancelled": set(),
+    }
+
+    @staticmethod
+    def _task_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"], "thread_id": row["thread_id"], "request": row["request"],
+            "status": row["status"], "plan": json.loads(row["plan_json"]),
+            "checkpoint": json.loads(row["checkpoint_json"]),
+            "result": json.loads(row["result_json"]), "error": row["error"],
+            "created_at": row["created_at"], "updated_at": row["updated_at"],
+        }
+
+    def create_task(self, request: str, thread_id: str = "default") -> dict[str, Any]:
+        clean_request = (request or "").strip()[:8000]
+        if not clean_request:
+            raise ValueError("Task request cannot be empty.")
+        task_id = uuid.uuid4().hex
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO agent_tasks (id, thread_id, request, status, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)",
+                (task_id, (thread_id or "default")[:128], clean_request, now, now),
+            )
+            row = conn.execute("SELECT * FROM agent_tasks WHERE id = ?", (task_id,)).fetchone()
+        return self._task_from_row(row)
+
+    def get_task(self, task_id: str) -> Optional[dict[str, Any]]:
+        with self._session() as conn:
+            row = conn.execute("SELECT * FROM agent_tasks WHERE id = ?", ((task_id or "")[:64],)).fetchone()
+        return self._task_from_row(row) if row else None
+
+    def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._session() as conn:
+            rows = conn.execute("SELECT * FROM agent_tasks ORDER BY updated_at DESC LIMIT ?", (max(1, min(int(limit), 100)),)).fetchall()
+        return [self._task_from_row(row) for row in rows]
+
+    def update_task(self, task_id: str, *, status: Optional[str] = None, plan: Any = None,
+                    checkpoint: Any = None, result: Any = None, error: Optional[str] = None) -> Optional[dict[str, Any]]:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            row = conn.execute("SELECT * FROM agent_tasks WHERE id = ?", ((task_id or "")[:64],)).fetchone()
+            if not row:
+                return None
+            if status is not None and status != row["status"]:
+                if status not in self._TASK_TRANSITIONS.get(row["status"], set()):
+                    raise ValueError(f"Invalid task transition: {row['status']} -> {status}")
+            conn.execute(
+                "UPDATE agent_tasks SET status = ?, plan_json = ?, checkpoint_json = ?, result_json = ?, error = ?, updated_at = ? WHERE id = ?",
+                (status or row["status"], json.dumps(plan, ensure_ascii=False) if plan is not None else row["plan_json"],
+                 json.dumps(checkpoint, ensure_ascii=False) if checkpoint is not None else row["checkpoint_json"],
+                 json.dumps(result, ensure_ascii=False) if result is not None else row["result_json"],
+                 (error[:2000] if error is not None else row["error"]), now, task_id),
+            )
+            updated = conn.execute("SELECT * FROM agent_tasks WHERE id = ?", (task_id,)).fetchone()
+        return self._task_from_row(updated)
 
     def store_memory(self, key: str, content: str, scope: str = "global") -> dict[str, Any]:
         clean_scope = (scope or "global").strip()[:64]

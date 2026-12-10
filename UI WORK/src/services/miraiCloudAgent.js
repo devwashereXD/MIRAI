@@ -352,13 +352,14 @@ export async function runMiraiCloudAgent({
           transport: 'cloud-relay',
         };
       }
-      if (isTeamBuild) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.body || 'MIRAI could not reach its free AI service. Please try again later.');
-      }
-    } catch (error) {
+      // Keep safe browser-native responses available when the hosted relay is
+      // unavailable. This preserves greetings, planning, math, time, and
+      // device diagnostics instead of turning a transient cloud failure into
+      // a dead chat surface.
+    } catch {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      if (isTeamBuild) throw error;
+      // Continue to the bounded local/browser fallbacks below. Never expose
+      // transport details or make a transient relay outage fatal to the UI.
     } finally {
       cleanup();
     }

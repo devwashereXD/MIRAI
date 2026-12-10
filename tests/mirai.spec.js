@@ -47,6 +47,15 @@ test.describe('MIRAI browser harness smoke tests', () => {
     expect(text.trim().length).toBeGreaterThan(0)
   })
 
+  test('typed chat submits and renders a reply', async ({ page }) => {
+    await page.addInitScript(setReturningUser)
+    await page.goto('/')
+    const input = page.getByLabel('Reply to Mirai')
+    await input.pressSequentially('hi')
+    await page.getByRole('button', { name: 'Send message' }).click()
+    await expect(page.getByText('Hey Vasu!', { exact: false })).toBeVisible({ timeout: 12000 })
+  })
+
   test('startup shows measured progress and a one-time quick start', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium', 'Timed startup flow is checked once in Chromium.')
     await page.addInitScript(() => {
