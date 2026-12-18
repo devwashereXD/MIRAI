@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import { Download, Globe, ShieldCheck, ArrowUpRight, Smartphone, Monitor } from 'lucide-react';
 import MiraiOrb from './MiraiOrb';
+import { MIRAI_THEMES } from '../services/miraiThemes';
 
 const IS_MIRAI_TEAM_BUILD = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true';
 const ANDROID_APK_URL = IS_MIRAI_TEAM_BUILD
@@ -15,23 +16,7 @@ import {
   requestAllBrowserPermissions,
 } from '../services/miraiPermissions';
 
-const THEMES = {
-  red: {
-    label: 'Red',
-    aurora: ['#ffffff', '#ff7b47', '#ff2a1f', '#ffb38a'],
-    mesh: ['#030102', '#260303', '#8c0d07', '#e62e14'],
-  },
-  blue: {
-    label: 'Blue',
-    aurora: ['#ffffff', '#63e2ff', '#147eff', '#b3f0ff'],
-    mesh: ['#02050c', '#04142b', '#0a3d8f', '#1e90ff'],
-  },
-  fusion: {
-    label: 'Fusion',
-    aurora: ['#ff6b4a', '#ffffff', '#4fd6ff', '#c68cff'],
-    mesh: ['#05020a', '#2b0618', '#0a3875', '#ff3526'],
-  },
-};
+const THEMES = MIRAI_THEMES;
 
 export default function InstallerPage() {
   const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');

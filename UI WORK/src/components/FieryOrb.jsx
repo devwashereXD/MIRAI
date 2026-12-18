@@ -1,42 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'motion/react';
 import { SmokeRing, Warp } from '@paper-design/shaders-react';
-
-const PALETTES = {
-  red: {
-    warpStill: ['#060102', '#3a0307', '#9e0b12', '#d91c18'],
-    warpActive: ['#1c0304', '#b80d12', '#ff3b1a', '#ffbe55'],
-    ringStill: ['#ff4526', '#a80b12', '#330205'],
-    ringActive: ['#fff6db', '#ff942e', '#ff2419', '#7d060c'],
-    halo: 'rgba(255, 58, 25, 0.48)',
-    haloDeep: 'rgba(180, 14, 16, 0.2)',
-    rippleColor: 'rgba(255, 88, 38, ',
-    sparkCore: '#fff5d6',
-    sparkMid: '#ff8b2e',
-  },
-  blue: {
-    warpStill: ['#02050c', '#051f4d', '#0b5ed7', '#2bc4ff'],
-    warpActive: ['#03091a', '#0b44b8', '#1ea7ff', '#c9f5ff'],
-    ringStill: ['#3be0ff', '#0b5cd6', '#041236'],
-    ringActive: ['#e8fbff', '#5ee3ff', '#1688ff', '#07246b'],
-    halo: 'rgba(42, 185, 255, 0.48)',
-    haloDeep: 'rgba(12, 75, 190, 0.22)',
-    rippleColor: 'rgba(85, 220, 255, ',
-    sparkCore: '#e8fbff',
-    sparkMid: '#3ad4ff',
-  },
-  fusion: {
-    warpStill: ['#05020a', '#4a0728', '#1546b8', '#ff3526'],
-    warpActive: ['#0d0318', '#9c0c34', '#268cff', '#ff9640'],
-    ringStill: ['#52d1ff', '#ff3b26', '#160936'],
-    ringActive: ['#fff2e0', '#4dd8ff', '#ff3824', '#6d128a'],
-    halo: 'rgba(185, 70, 255, 0.45)',
-    haloDeep: 'rgba(25, 110, 235, 0.22)',
-    rippleColor: 'rgba(130, 180, 255, ',
-    sparkCore: '#ffffff',
-    sparkMid: '#ff6e42',
-  },
-};
+import { resolveActiveTheme } from '../services/miraiThemes';
 
 const VARIANT_MOTION = {
   still: {
@@ -259,6 +224,7 @@ const RISING_SPARKS = Array.from({ length: 16 }, (_, i) => ({
 export default function FieryOrb({
   variant = 'still',
   theme = 'red',
+  customColor = '',
   isActive = false,
   onClick,
   size = 256,
@@ -281,7 +247,7 @@ export default function FieryOrb({
 
   const effectiveKey = isActive || bursting ? 'finding' : variant;
   const preset = VARIANT_MOTION[effectiveKey] || VARIANT_MOTION.still;
-  const pal = PALETTES[theme] || PALETTES.red;
+  const pal = resolveActiveTheme(theme, customColor).orb.fiery;
 
   const isEnergized = effectiveKey !== 'still';
   const warpColors = isEnergized ? pal.warpActive : pal.warpStill;

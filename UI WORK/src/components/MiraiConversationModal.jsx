@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { ArrowUp, Volume2, VolumeX, X, Radio } from 'lucide-react';
+import { motion, useReducedMotion, AnimatePresence } from 'motion/react';
+import { ArrowUp, Volume2, VolumeX, X, Radio, RotateCcw, Eye, MessageSquare, Sparkles } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import OrbPersonaController from './OrbPersonaController';
 import MiraiConversationMotionField from './MiraiConversationMotionField';
-import { getPersona } from '../services/miraiPersonas';
+import { getPersona, PERSONA_ORDER, PERSONAS } from '../services/miraiPersonas';
 
 const VOICE_RING_DOTS = Array.from({ length: 48 }, (_, index) => {
   const angle = (index / 48) * Math.PI * 2 - Math.PI / 2;
@@ -15,11 +15,27 @@ const VOICE_RING_DOTS = Array.from({ length: 48 }, (_, index) => {
   };
 });
 
+const RIYA_QUICK_PROMPTS = [
+  'Brief me on my day',
+  "What's trending today?",
+  'Check device vitals',
+  'Help me focus',
+];
+
+const PACE_OPTIONS = [
+  { id: 0.9, label: '0.9×' },
+  { id: 1, label: '1.0×' },
+  { id: 1.15, label: '1.15×' },
+];
+
 export default function MiraiConversationModal({
   userName,
   theme,
+  customColor = '',
   activeTheme,
   persona = 'casual',
+  onPersonaChange,
+  onOpenVision,
   renderOrb,
   onRunAgent,
   onSpeak,
@@ -28,24 +44,33 @@ export default function MiraiConversationModal({
 }) {
   const reduceMotion = useReducedMotion();
   const [convPhase, setConvPhase] = useState('idle'); // 'idle' | 'thinking' | 'speaking'
-  const [statusLabel, setStatusLabel] = useState('Type to talk · MIRAI speaks back');
+  const [statusLabel, setStatusLabel] = useState('Ready · Voice Active');
   const [userLine, setUserLine] = useState('');
   const [miraiLine, setMiraiLine] = useState(
-    () => `I'm here${userName ? `, ${userName}` : ''}. Type a message and I'll speak back.`
+    () => `I'm Riya, your voice inside MIRAI${userName ? `, ${userName}` : ''}. Ask anything and I'll speak back.`
   );
   const [draft, setDraft] = useState('');
   const [muted, setMuted] = useState(false);
+  const [rateScale, setRateScale] = useState(1);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [turns, setTurns] = useState([]);
 
   const mountedRef = useRef(true);
   const abortRef = useRef(null);
   const mutedRef = useRef(muted);
+  const rateRef = useRef(rateScale);
   const onTurnCbRef = useRef(null);
   const onStopSpeechRef = useRef(null);
   const ringBarsRef = useRef(null);
+  const inputRef = useRef(null);
 
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    rateRef.current = rateScale;
+  }, [rateScale]);
 
   useEffect(() => {
     onStopSpeechRef.current = onStopSpeech;
@@ -93,11 +118,14 @@ export default function MiraiConversationModal({
 
   useEffect(() => {
     const handleEsc = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (historyOpen) setHistoryOpen(false);
+        else onClose();
+      }
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [onClose]);
+  }, [historyOpen, onClose]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -107,6 +135,29 @@ export default function MiraiConversationModal({
       onStopSpeechRef.current?.();
     };
   }, []);
+
+  const speakRiyaLine = useCallback(
+    async (lineText) => {
+      if (!lineText || mutedRef.current) return;
+      setConvPhase('speaking');
+      setStatusLabel('Speaking...');
+      await onSpeak(lineText, {
+        rateScale: rateRef.current,
+        onStart: () => {
+          if (mountedRef.current) {
+            setConvPhase('speaking');
+            setStatusLabel('Speaking...');
+          }
+        },
+        onEnd: () => {
+          if (!mountedRef.current) return;
+          setConvPhase('idle');
+          setStatusLabel('Ready');
+        },
+      });
+    },
+    [onSpeak]
+  );
 
   const handleTurn = useCallback(
     async (text) => {
@@ -158,6 +209,7 @@ export default function MiraiConversationModal({
             .slice(0, 420) || 'Done.';
 
         setMiraiLine(reply);
+        setTurns((prev) => [...prev.slice(-7), { id: Date.now(), user: clean, reply }]);
 
         if (mutedRef.current) {
           setConvPhase('idle');
@@ -165,26 +217,10 @@ export default function MiraiConversationModal({
           return;
         }
 
-        setConvPhase('speaking');
-        setStatusLabel('Speaking...');
-        await onSpeak(reply, {
-          onStart: () => {
-            if (mountedRef.current) {
-              setConvPhase('speaking');
-              setStatusLabel('Speaking...');
-            }
-          },
-          onEnd: () => {
-            if (!mountedRef.current) return;
-            setConvPhase('idle');
-            setStatusLabel('Ready');
-          },
-        });
+        await speakRiyaLine(reply);
       } catch (err) {
         if (!mountedRef.current) return;
-        if (err?.name === 'AbortError') {
-          return;
-        }
+        if (err?.name === 'AbortError') return;
         setMiraiLine(`I couldn't complete that right now${userName ? `, ${userName}` : ''}.`);
         setConvPhase('idle');
         setStatusLabel('Ready');
@@ -192,7 +228,7 @@ export default function MiraiConversationModal({
         if (abortRef.current === ctrl) abortRef.current = null;
       }
     },
-    [onRunAgent, onSpeak, onStopSpeech, userName]
+    [onRunAgent, onStopSpeech, speakRiyaLine, userName]
   );
 
   useEffect(() => {
@@ -212,13 +248,14 @@ export default function MiraiConversationModal({
       : 'idle';
 
   const orbSize =
-    typeof window !== 'undefined' && window.innerWidth < 520 ? 190 : 250;
+    typeof window !== 'undefined' && window.innerWidth < 520 ? 184 : 236;
 
   return (
     <motion.div
       className="mirai-conv-overlay"
       data-theme={theme}
       data-phase={convPhase}
+      style={activeTheme?.cssVars}
       initial={{ opacity: 0, scale: 0.985, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.99, y: -6 }}
@@ -242,11 +279,62 @@ export default function MiraiConversationModal({
       <header className="mirai-conv-top">
         <div className="mirai-conv-pill" role="status" aria-live="polite">
           <Radio size={13} className={convPhase !== 'idle' ? 'pulse-icon' : ''} />
-          <span>MIRAI · {statusLabel}</span>
+          <span>RIYA</span>
+          <span className="riya-sub-badge">MIRAI Voice</span>
+          <span className="riya-status-sep" aria-hidden="true">·</span>
+          <span>{statusLabel}</span>
           <span className="mirai-net-tag">{getPersona(persona).label}</span>
         </div>
 
         <div className="mirai-conv-top-actions">
+          <div className="riya-pace-pill" role="group" aria-label="Voice pace">
+            {PACE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`riya-pace-btn ${rateScale === opt.id ? 'active' : ''}`}
+                onClick={() => setRateScale(opt.id)}
+                title={`Voice speed ${opt.label}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => speakRiyaLine(miraiLine)}
+            aria-label="Replay last reply"
+            title="Replay Riya's reply"
+            disabled={convPhase === 'thinking' || muted}
+          >
+            <RotateCcw size={15} />
+          </button>
+          {turns.length > 0 && (
+            <button
+              type="button"
+              className={`icon-btn ${historyOpen ? 'active-tint' : ''}`}
+              onClick={() => setHistoryOpen((v) => !v)}
+              aria-label="Toggle voice session log"
+              title={`Session turns (${turns.length})`}
+            >
+              <MessageSquare size={15} />
+            </button>
+          )}
+          {onOpenVision && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                onClose();
+                onOpenVision();
+              }}
+              aria-label="Open Screen Vision"
+              title="Open Screen Vision in Hub"
+            >
+              <Eye size={15} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
@@ -257,6 +345,8 @@ export default function MiraiConversationModal({
                 onStopSpeech?.();
                 setConvPhase('idle');
                 setStatusLabel('Muted · Ready');
+              } else {
+                setStatusLabel('Ready');
               }
             }}
             aria-label={muted ? 'Unmute voice' : 'Mute voice'}
@@ -268,7 +358,7 @@ export default function MiraiConversationModal({
             type="button"
             className="mirai-exit-btn"
             onClick={onClose}
-            aria-label="Exit MIRAI conversation mode"
+            aria-label="Exit MIRAI conversation mode · RIYA"
           >
             <X size={15} />
             <span>Back to Chat</span>
@@ -277,7 +367,7 @@ export default function MiraiConversationModal({
       </header>
 
       <div className="mirai-conv-center">
-        <div className="mirai-conv-orb-stage" data-phase={convPhase} aria-label={`MIRAI is ${statusLabel.toLowerCase()}`}>
+        <div className="mirai-conv-orb-stage" data-phase={convPhase} aria-label={`RIYA is ${statusLabel.toLowerCase()}`}>
           <svg className="mirai-conv-audio-ring" viewBox="0 0 360 360" aria-hidden="true">
             <circle className="mirai-conv-ring-track" cx="180" cy="180" r="136" />
             <circle className="mirai-conv-ring-orbit" cx="180" cy="180" r="153" />
@@ -301,7 +391,7 @@ export default function MiraiConversationModal({
               ))}
             </g>
           </svg>
-          <div className="mirai-conv-orb-core">
+          <div className="mirai-conv-orb-core" data-custom-color={customColor ? '1' : '0'}>
             <OrbPersonaController isGenerating={convPhase !== 'idle'}>
               {renderOrb(orbSize, orbVariant)}
             </OrbPersonaController>
@@ -316,23 +406,89 @@ export default function MiraiConversationModal({
             </p>
           )}
           <div className="mirai-conv-reply-wrap">
-            <span className="mirai-conv-speaker mirai-conv-speaker-ai">MIRAI</span>
+            <span className="mirai-conv-speaker mirai-conv-speaker-ai">RIYA</span>
             <p className="mirai-conv-reply">{miraiLine}</p>
           </div>
         </div>
+
+        <AnimatePresence>
+          {historyOpen && turns.length > 0 && (
+            <motion.div
+              className="riya-history-drawer"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="riya-history-head">
+                <span>Recent Riya Turns</span>
+                <button type="button" className="mini-icon-btn" onClick={() => setHistoryOpen(false)} aria-label="Close turn history">
+                  <X size={12} />
+                </button>
+              </div>
+              <div className="riya-history-list">
+                {turns.slice().reverse().map((t) => (
+                  <div key={t.id} className="riya-history-item">
+                    <strong>You: {t.user}</strong>
+                    <span>Riya: {t.reply}</span>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <footer className="mirai-conv-bottom">
         <div className="mirai-conv-controls">
+          {onPersonaChange && (
+            <div className="riya-dock-strip" aria-label="Riya persona mode">
+              {PERSONA_ORDER.map((id) => {
+                const cfg = PERSONAS[id];
+                const isAct = persona === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`riya-persona-chip ${isAct ? 'active' : ''}`}
+                    onClick={() => onPersonaChange(id)}
+                  >
+                    {cfg.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!userLine && convPhase === 'idle' && (
+            <div className="riya-quick-starters">
+              {RIYA_QUICK_PROMPTS.map((qp) => (
+                <button
+                  key={qp}
+                  type="button"
+                  className="riya-starter-chip"
+                  onClick={() => {
+                    handleTurn(qp);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <Sparkles size={11} />
+                  <span>{qp}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <form className="mirai-conv-input" onSubmit={handleFormSubmit}>
             <input
+              ref={inputRef}
               id="mirai-conv-input"
               name="miraiConvInput"
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={`Type a message for Mirai${userName ? `, ${userName}` : ''}...`}
-              aria-label="Message Mirai"
+              placeholder={`Talk to Riya${userName ? `, ${userName}` : ''}...`}
+              aria-label="Message Mirai · Riya"
             />
             <button
               type="submit"
@@ -342,9 +498,9 @@ export default function MiraiConversationModal({
               <ArrowUp size={16} />
             </button>
           </form>
-
         </div>
       </footer>
     </motion.div>
   );
 }
+

@@ -1,43 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-
-const PALETTES = {
-  red: {
-    rimBright: [255, 195, 130],
-    rimMid: [255, 52, 22],
-    rimDeep: [130, 8, 12],
-    cloudGlow: 'rgba(255, 48, 20, ',
-    ribbonTail: 'rgba(180, 14, 16, 0)',
-    ribbonMid: 'rgba(255, 54, 24, ',
-    ribbonHot: 'rgba(255, 225, 165, ',
-    flareCore: 'rgba(255, 248, 228, ',
-    emberColor: [255, 145, 55],
-    halo: 'rgba(255, 38, 18, ',
-  },
-  blue: {
-    rimBright: [210, 250, 255],
-    rimMid: [38, 198, 255],
-    rimDeep: [8, 52, 155],
-    cloudGlow: 'rgba(38, 192, 255, ',
-    ribbonTail: 'rgba(12, 70, 180, 0)',
-    ribbonMid: 'rgba(36, 188, 255, ',
-    ribbonHot: 'rgba(220, 252, 255, ',
-    flareCore: 'rgba(240, 253, 255, ',
-    emberColor: [105, 225, 255],
-    halo: 'rgba(32, 178, 255, ',
-  },
-  fusion: {
-    rimBright: [255, 232, 250],
-    rimMid: [185, 65, 255],
-    rimDeep: [18, 72, 195],
-    cloudGlow: 'rgba(165, 72, 255, ',
-    ribbonTail: 'rgba(32, 80, 210, 0)',
-    ribbonMid: 'rgba(255, 65, 42, ',
-    ribbonHot: 'rgba(140, 232, 255, ',
-    flareCore: 'rgba(255, 250, 255, ',
-    emberColor: [255, 130, 95],
-    halo: 'rgba(165, 65, 255, ',
-  },
-};
+import { resolveActiveTheme } from '../services/miraiThemes';
 
 const VARIANT_CONFIG = {
   still: {
@@ -147,6 +109,7 @@ function traceSmoothOpen(ctx, pts) {
 export default function SingularityOrb({
   variant = 'still',
   theme = 'red',
+  customColor = '',
   isActive = false,
   onClick,
   size = 264,
@@ -156,10 +119,10 @@ export default function SingularityOrb({
   const timerRef = useRef(null);
   const pointerRef = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
 
-  const propsRef = useRef({ variant, theme, isActive, bursting });
+  const propsRef = useRef({ variant, theme, customColor, isActive, bursting });
   useEffect(() => {
-    propsRef.current = { variant, theme, isActive, bursting };
-  }, [variant, theme, isActive, bursting]);
+    propsRef.current = { variant, theme, customColor, isActive, bursting };
+  }, [variant, theme, customColor, isActive, bursting]);
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
@@ -226,10 +189,10 @@ export default function SingularityOrb({
       const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
       lastTime = now;
 
-      const { variant: v, theme: th, isActive: active, bursting: burst } = propsRef.current;
+      const { variant: v, theme: th, customColor: cCol, isActive: active, bursting: burst } = propsRef.current;
       const effectiveKey = active || burst ? 'finding' : v;
       const target = VARIANT_CONFIG[effectiveKey] || VARIANT_CONFIG.still;
-      const pal = PALETTES[th] || PALETTES.red;
+      const pal = resolveActiveTheme(th, cCol).orb.singularity;
 
       const k = Math.min(1, dt * 4.2);
       state.speed += (target.speed - state.speed) * k;

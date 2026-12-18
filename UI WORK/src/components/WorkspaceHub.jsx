@@ -5,7 +5,6 @@ import {
   Bot,
   Check,
   Compass,
-  Cpu,
   Eye,
   FolderGit2,
   Globe,

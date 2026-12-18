@@ -1,32 +1,17 @@
-import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Activity, RotateCcw } from 'lucide-react';
+import { Activity } from 'lucide-react';
 import { resolveBackendBase } from '../services/miraiApiBase';
 
-const STORAGE_KEY = 'mirai-system-pulse-pos-v2';
-
-function clampOffsets(x, y, el) {
-  if (typeof window === 'undefined' || !el) return { x, y };
-  const rect = el.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const minX = -(rect.left - x) + 8;
-  const maxX = vw - (rect.right - x) - 8;
-  const minY = -(rect.top - y) + 8;
-  const maxY = vh - (rect.bottom - y) - 8;
-  return {
-    x: Math.round(Math.min(Math.max(x, Math.min(minX, maxX)), Math.max(minX, maxX))),
-    y: Math.round(Math.min(Math.max(y, Math.min(minY, maxY)), Math.max(minY, maxY))),
-  };
-}
-
-function buildEcgPoints(mode) {
+function buildEcgPoints(mode, loadScore = 20, phaseOffset = 0) {
   if (mode === 'offline') return '0,12 200,12';
-  const amp = mode === 'heavy' ? 10.5 : mode === 'warning' ? 8.5 : 7;
-  const cycles = mode === 'heavy' ? 3 : 2;
+  const normalized = Math.max(0, Math.min(100, Number(loadScore ?? 20))) / 100;
+  const baseAmp = mode === 'heavy' ? 9.6 : mode === 'warning' ? 8.0 : 6.4;
+  const amp = Math.min(11.0, baseAmp + normalized * 2.2);
+  const cycles = mode === 'heavy' ? 3 : normalized > 0.5 ? 2.5 : 2;
   const pts = [];
   for (let x = 0; x <= 200; x += 2.5) {
-    const phase = ((x / 200) * cycles) % 1;
+    const phase = ((x / 200) * cycles + phaseOffset) % 1;
     const pWave = Math.exp(-Math.pow((phase - 0.28) / 0.06, 2)) * amp * 0.22;
     const qDip = -Math.exp(-Math.pow((phase - 0.39) / 0.025, 2)) * amp * 0.22;
     const rPeak = Math.exp(-Math.pow((phase - 0.44) / 0.03, 2)) * amp;
@@ -43,53 +28,6 @@ export default function SystemPulse({ floating = false, apiBase }) {
   const [activity, setActivity] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [latencyMs, setLatencyMs] = useState(null);
-  const [pos, setPos] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          return parsed;
-        }
-      }
-    } catch {}
-    return { x: 0, y: 0 };
-  });
-  const [dragging, setDragging] = useState(false);
-  const dragStartRef = useRef({ x: 0, y: 0 });
-  const latestPosRef = useRef(pos);
-  const cardRef = useRef(null);
-
-  useEffect(() => {
-    latestPosRef.current = pos;
-  }, [pos]);
-
-  const savePos = useCallback((nextPos) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPos));
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    if (!floating) return undefined;
-    const reclamp = () => {
-      const el = cardRef.current;
-      if (!el) return;
-      const cur = latestPosRef.current;
-      if (cur.x === 0 && cur.y === 0) return;
-      const next = clampOffsets(cur.x, cur.y, el);
-      if (next.x !== cur.x || next.y !== cur.y) {
-        setPos(next);
-        savePos(next);
-      }
-    };
-    const raf = requestAnimationFrame(reclamp);
-    window.addEventListener('resize', reclamp, { passive: true });
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', reclamp);
-    };
-  }, [floating, expanded, savePos]);
 
   useEffect(() => {
     const onOpenPulse = () => setExpanded(true);
@@ -101,29 +39,53 @@ export default function SystemPulse({ floating = false, apiBase }) {
     let alive = true;
     const base = resolveBackendBase(apiBase);
     const load = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const started = performance.now();
+      let nextHealth = null;
       try {
-        const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(2500) });
-        if (alive) setLatencyMs(performance.now() - started);
-        setHealth(alive && res.ok ? await res.json() : null);
+        const res = await fetch(`${base}/health`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(2500),
+        });
+        if (alive) setLatencyMs(Math.round(performance.now() - started));
+        if (alive && res.ok) {
+          nextHealth = await res.json();
+          setHealth(nextHealth);
+        } else if (alive) {
+          setHealth(null);
+        }
       } catch {
         if (alive) {
           setHealth(null);
-          setLatencyMs(performance.now() - started);
+          setLatencyMs(Math.round(performance.now() - started));
         }
       }
+      if (!nextHealth) return;
       try {
-        const res = await fetch(`${base}/api/activity`, { signal: AbortSignal.timeout(2500) });
+        const res = await fetch(`${base}/api/activity`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(2500),
+        });
         if (alive && res.ok) setActivity(await res.json());
       } catch {
         /* activity optional */
       }
     };
     load();
-    const timer = setInterval(load, 6000);
+    const timer = setInterval(load, 2500);
+    const onRefresh = () => load();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    window.addEventListener('mirai:health-refresh', onRefresh);
+    window.addEventListener('focus', onRefresh);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;
       clearInterval(timer);
+      window.removeEventListener('mirai:health-refresh', onRefresh);
+      window.removeEventListener('focus', onRefresh);
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, [apiBase]);
 
@@ -147,83 +109,58 @@ export default function SystemPulse({ floating = false, apiBase }) {
   }, [activity]);
 
   const cpuLoad = health?.telemetry?.cpu_percent;
-  const loadScore =
-    typeof cpuLoad === 'number'
-      ? cpuLoad
-      : latencyMs == null
-      ? null
-      : latencyMs > 800
-      ? 85
-      : latencyMs > 300
-      ? 55
-      : 20;
+  const ramLoad = health?.telemetry?.ram_percent;
+  const diskLoad = health?.telemetry?.disk_percent;
+  const hasHardwareTelemetry = typeof cpuLoad === 'number' || typeof ramLoad === 'number';
+  const loadScore = hasHardwareTelemetry
+    ? Math.max(Number(cpuLoad || 0), Number(ramLoad || 0) * 0.85)
+    : latencyMs == null
+    ? 20
+    : latencyMs > 800
+    ? 85
+    : latencyMs > 280
+    ? 55
+    : Math.min(40, Math.max(12, Math.round(latencyMs / 6)));
+  const killSwitchOn = Boolean(health?.kill_switch);
+  const nimReady = health ? health.nim_ready !== false : false;
   const pulseMode = !health
     ? 'offline'
-    : loadScore != null && loadScore >= 75
+    : killSwitchOn || loadScore >= 75
     ? 'heavy'
-    : loadScore != null && loadScore >= 45
+    : !nimReady || loadScore >= 45
     ? 'warning'
     : 'normal';
 
-  const ecgPoints = useMemo(() => buildEcgPoints(pulseMode), [pulseMode]);
-
-  const onPointerDown = useCallback(
-    (e) => {
-      if (!floating) return;
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (e.target.closest('button')) return;
-      setDragging(true);
-      dragStartRef.current = {
-        x: e.clientX - latestPosRef.current.x,
-        y: e.clientY - latestPosRef.current.y,
-      };
-      e.preventDefault();
-    },
-    [floating]
+  const sweepDuration =
+    pulseMode === 'offline'
+      ? 0
+      : Math.max(0.85, Math.min(1.75, 1.7 - (Math.min(100, loadScore) / 100) * 0.85));
+  const phaseOffset = health ? ((health.memory_entries || 0) % 5) * 0.04 : 0;
+  const ecgPoints = useMemo(
+    () => buildEcgPoints(pulseMode, loadScore, phaseOffset),
+    [pulseMode, loadScore, phaseOffset]
   );
 
-  useEffect(() => {
-    if (!dragging) return undefined;
-    const onPointerMove = (e) => {
-      const rawX = e.clientX - dragStartRef.current.x;
-      const rawY = e.clientY - dragStartRef.current.y;
-      setPos(clampOffsets(rawX, rawY, cardRef.current));
-    };
-    const onPointerUp = () => {
-      setDragging(false);
-      savePos(latestPosRef.current);
-    };
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
-    };
-  }, [dragging, savePos]);
+  const backendStatusLabel = !health
+    ? 'Offline'
+    : killSwitchOn
+    ? 'Kill Switch'
+    : !nimReady
+    ? 'NIM Standby'
+    : latencyMs != null
+    ? `Online · ${latencyMs} ms`
+    : 'Online';
 
-  const resetPosition = () => {
-    const zero = { x: 0, y: 0 };
-    setPos(zero);
-    savePos(zero);
-  };
-
-  const cardStyle =
-    floating && (pos.x !== 0 || pos.y !== 0)
-      ? { transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }
-      : undefined;
+  const cardStyle = sweepDuration ? { '--ecg-duration': `${sweepDuration.toFixed(2)}s` } : undefined;
 
   return (
     <div
-      ref={cardRef}
       className={`system-pulse-card pulse-${pulseMode} ${floating ? 'system-pulse-floating' : ''} ${
         floating && !expanded ? 'collapsed' : ''
-      } ${dragging ? 'dragging' : ''}`}
+      }`}
       id="system-pulse"
       aria-label="System pulse"
       style={cardStyle}
-      onPointerDown={onPointerDown}
     >
       <div className="system-pulse-head-row">
         <button
@@ -232,60 +169,120 @@ export default function SystemPulse({ floating = false, apiBase }) {
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
           aria-label="Toggle system pulse details"
-          title="System Pulse — click to expand/collapse (drag card to move)"
+          title="System Pulse — click to expand/collapse"
         >
-          <Activity size={13} />
-          <span>System Pulse</span>
+          <Activity size={13} className={health ? 'pulse-activity-icon' : ''} />
+          <span>Pulse</span>
+          {floating && !expanded && (
+            <svg className="ecg-line ecg-inline" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true">
+              <polyline className="ecg-base" points={ecgPoints} />
+              <polyline className="ecg-runner" points={ecgPoints} />
+            </svg>
+          )}
+          {health && (
+            <span className="pulse-latency-badge">
+              {typeof cpuLoad === 'number' ? `${Math.round(cpuLoad)}%` : latencyMs != null ? `${latencyMs}ms` : ''}
+            </span>
+          )}
           <span className={`system-pulse-dot ${health ? 'on' : 'off'}`} aria-hidden="true" />
         </button>
-        {floating && expanded && (pos.x !== 0 || pos.y !== 0) && (
-          <button
-            type="button"
-            className="system-pulse-reset"
-            onClick={resetPosition}
-            aria-label="Reset pulse position"
-            title="Snap back to top-left corner"
-          >
-            <RotateCcw size={11} />
-          </button>
-        )}
       </div>
 
-      <svg className="ecg-line" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true">
-        <polyline className="ecg-base" points={ecgPoints} />
-        <polyline className="ecg-runner" points={ecgPoints} />
-      </svg>
+      {(!floating || expanded) && (
+        <svg className="ecg-line" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true">
+          <polyline className="ecg-base" points={ecgPoints} />
+          <polyline className="ecg-glow" points={ecgPoints} />
+          <polyline className="ecg-runner" points={ecgPoints} />
+        </svg>
+      )}
 
       <AnimatePresence initial={false}>
         {(!floating || expanded) && (
           <motion.div
             key="pulse-body"
             className="system-pulse-body"
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, height: 0, y: -4 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            style={{ overflow: 'hidden' }}
           >
             <div className="system-pulse-rows">
               <div>
                 <span>Backend</span>
-                <strong>{health ? 'Online' : 'Offline'}</strong>
+                <strong>{backendStatusLabel}</strong>
               </div>
               <div>
-                <span>Skills</span>
-                <strong>{health?.skills_count ?? '—'}</strong>
+                <span>Skills · Brain</span>
+                <strong>
+                  {health ? `${health.skills_count ?? 0} · ${health.active_brain ?? 'normal'}` : '—'}
+                </strong>
               </div>
               <div>
                 <span>Engine</span>
                 <strong>{health?.engine ?? '—'}</strong>
               </div>
               <div>
-                <span>Telegram</span>
-                <strong>{health ? (health.telegram_enabled ? 'On' : 'Off') : '—'}</strong>
+                <span>Memory · TG</span>
+                <strong>
+                  {health
+                    ? `${health.memory_entries ?? 0} · ${health.telegram_enabled ? 'On' : 'Off'}`
+                    : '—'}
+                </strong>
               </div>
             </div>
+            {health?.telemetry && (
+              <div className="system-pulse-meters">
+                {typeof cpuLoad === 'number' && (
+                  <div className="system-pulse-meter">
+                    <div className="system-pulse-meter-head">
+                      <span>CPU</span>
+                      <strong>{Math.round(cpuLoad)}%</strong>
+                    </div>
+                    <div className="system-pulse-meter-track">
+                      <div
+                        className="system-pulse-meter-fill"
+                        style={{ transform: `scaleX(${Math.max(0.03, Math.min(1, cpuLoad / 100))})` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {typeof ramLoad === 'number' && (
+                  <div className="system-pulse-meter">
+                    <div className="system-pulse-meter-head">
+                      <span>RAM</span>
+                      <strong>
+                        {health.telemetry.ram_used_gb != null
+                          ? `${health.telemetry.ram_used_gb}/${health.telemetry.ram_total_gb} GB`
+                          : `${Math.round(ramLoad)}%`}
+                      </strong>
+                    </div>
+                    <div className="system-pulse-meter-track">
+                      <div
+                        className="system-pulse-meter-fill"
+                        style={{ transform: `scaleX(${Math.max(0.03, Math.min(1, ramLoad / 100))})` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {typeof diskLoad === 'number' && (
+                  <div className="system-pulse-meter">
+                    <div className="system-pulse-meter-head">
+                      <span>Disk</span>
+                      <strong>{Math.round(diskLoad)}%</strong>
+                    </div>
+                    <div className="system-pulse-meter-track">
+                      <div
+                        className="system-pulse-meter-fill"
+                        style={{ transform: `scaleX(${Math.max(0.03, Math.min(1, diskLoad / 100))})` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {activity && !activity.ok ? (
-              <div className="system-pulse-note">Recent apps hidden — telemetry is off.</div>
+              <div className="system-pulse-note">Recent apps &amp; hardware vitals hidden — telemetry is off.</div>
             ) : apps.length ? (
               <div className="system-pulse-apps">
                 {apps.map((item, idx) => (
@@ -296,7 +293,9 @@ export default function SystemPulse({ floating = false, apiBase }) {
                 ))}
               </div>
             ) : (
-              <div className="system-pulse-note">No recent app activity yet.</div>
+              <div className="system-pulse-note">
+                {health ? 'No recent app activity yet.' : 'Local backend offline — waiting for connection.'}
+              </div>
             )}
           </motion.div>
         )}

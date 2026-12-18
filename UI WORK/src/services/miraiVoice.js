@@ -143,6 +143,7 @@ export async function speakMiraiText({
   text,
   apiBase = '',
   persona = 'casual',
+  rateScale = 1,
   preferCloudOnly = false,
   onStart,
   onEnd,
@@ -150,6 +151,7 @@ export async function speakMiraiText({
   const cleanText = cleanSpeechText(text);
   if (!cleanText) return;
   const p = getPersona(persona);
+  const clampedScale = Math.max(0.8, Math.min(1.35, Number(rateScale) || 1));
 
   stopMiraiSpeech();
   const token = speechCancelToken;
@@ -169,6 +171,7 @@ export async function speakMiraiText({
         if (token !== speechCancelToken) return;
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
+        audio.playbackRate = clampedScale;
         currentAudio = audio;
         attachAudioAnalyser(audio);
         onStart?.();
@@ -224,7 +227,7 @@ export async function speakMiraiText({
         const utter = new SpeechSynthesisUtterance(chunks[i]);
         if (voice) utter.voice = voice;
         const isQuestion = chunks[i].endsWith('?');
-        utter.rate = p.voice.rate + (i === 0 ? -0.01 : 0.02);
+        utter.rate = Math.max(0.7, Math.min(1.6, (p.voice.rate + (i === 0 ? -0.01 : 0.02)) * clampedScale));
         utter.pitch = p.voice.pitch + (isQuestion ? 0.03 : 0);
         utter.onend = () => resolve();
         utter.onerror = () => resolve();

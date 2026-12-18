@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import { Download, Globe, ShieldCheck, ArrowUpRight, Smartphone, Monitor } from 'lucide-react';
-import TransformingHexOrb from './TransformingHexOrb';
+import MiraiOrb from './MiraiOrb';
+import { MIRAI_THEMES } from '../services/miraiThemes';
+
+const IS_MIRAI_TEAM_BUILD = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true';
+const ANDROID_APK_URL = IS_MIRAI_TEAM_BUILD
+  ? 'https://github.com/devwashereXD/MIRAI/releases/download/v2.1/MIRAI-Team-android5.apk'
+  : 'https://github.com/devwashereXD/MIRAI/releases/download/v2.0/MIRAI-android5-debug.apk';
 import OrbPersonaController from './OrbPersonaController';
 import { AuroraText } from './MotionPrimitives';
 import {
@@ -10,23 +16,7 @@ import {
   requestAllBrowserPermissions,
 } from '../services/miraiPermissions';
 
-const THEMES = {
-  red: {
-    label: 'Red',
-    aurora: ['#ffffff', '#ff7b47', '#ff2a1f', '#ffb38a'],
-    mesh: ['#030102', '#260303', '#8c0d07', '#e62e14'],
-  },
-  blue: {
-    label: 'Blue',
-    aurora: ['#ffffff', '#63e2ff', '#147eff', '#b3f0ff'],
-    mesh: ['#02050c', '#04142b', '#0a3d8f', '#1e90ff'],
-  },
-  fusion: {
-    label: 'Fusion',
-    aurora: ['#ff6b4a', '#ffffff', '#4fd6ff', '#c68cff'],
-    mesh: ['#05020a', '#2b0618', '#0a3875', '#ff3526'],
-  },
-};
+const THEMES = MIRAI_THEMES;
 
 export default function InstallerPage() {
   const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');
@@ -176,7 +166,7 @@ export default function InstallerPage() {
             <OrbPersonaController
               isGenerating={false}
             >
-              <TransformingHexOrb
+              <MiraiOrb
                 size={orbSize}
                 variant={orbVariant}
                 theme={theme}
@@ -270,18 +260,20 @@ export default function InstallerPage() {
             <article className="installer-live-card">
               <div className="installer-card-head">
                 <Smartphone size={16} className="quick-chip-icon" />
-                <h2>4. Android 5+ APK</h2>
+                <h2>4. {IS_MIRAI_TEAM_BUILD ? 'Team Android 5+ APK' : 'Android 5+ APK'}</h2>
               </div>
-              <p>Install on Android phones and tablets running Android 5.0 or newer.</p>
-              <code>MIRAI-android5-debug.apk</code>
+              <p>{IS_MIRAI_TEAM_BUILD
+                ? 'The team build opens the hosted app and asks for your shared team key.'
+                : 'Install on Android phones and tablets running Android 5.0 or newer.'}</p>
+              <code>{IS_MIRAI_TEAM_BUILD ? 'MIRAI-Team-android5.apk' : 'MIRAI-android5-debug.apk'}</code>
               <a
                 className="chat-reset-btn installer-card-btn"
-                href="https://github.com/devwashereXD/MIRAI/releases/download/v2.0/MIRAI-android5-debug.apk"
+                href={ANDROID_APK_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <Download size={13} />
-                <span>Download APK 5+</span>
+                <span>{IS_MIRAI_TEAM_BUILD ? 'Download Team APK 5+' : 'Download APK 5+'}</span>
               </a>
             </article>
           </section>

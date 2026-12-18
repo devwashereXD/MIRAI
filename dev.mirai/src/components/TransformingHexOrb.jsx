@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { resolveActiveTheme } from '../services/miraiThemes';
 
 /**
  * Generates a frequency-4 Goldberg polyhedron (12 pentagons + 150 hexagons = 162 3D tiles)
@@ -108,42 +109,6 @@ function buildGoldbergTiles(freq = 4) {
 
 const GOLDBERG_TILES = buildGoldbergTiles(4);
 
-const THEME_PALETTES = {
-  red: {
-    coreBright: 'rgba(255, 165, 95, 0.72)',
-    coreMid: 'rgba(255, 22, 14, 0.52)',
-    coreDeep: 'rgba(110, 4, 8, 0.25)',
-    halo: 'rgba(255, 28, 16, ',
-    backHex: [210, 14, 14],
-    frontDark: [18, 6, 7],
-    edgeGlow: [255, 42, 22],
-    specColor: [255, 240, 232],
-    rimWave: 'rgba(255, 65, 32, ',
-  },
-  blue: {
-    coreBright: 'rgba(180, 245, 255, 0.75)',
-    coreMid: 'rgba(20, 175, 255, 0.52)',
-    coreDeep: 'rgba(6, 48, 140, 0.25)',
-    halo: 'rgba(28, 175, 255, ',
-    backHex: [22, 168, 255],
-    frontDark: [6, 12, 22],
-    edgeGlow: [46, 204, 255],
-    specColor: [232, 250, 255],
-    rimWave: 'rgba(72, 215, 255, ',
-  },
-  fusion: {
-    coreBright: 'rgba(255, 230, 245, 0.74)',
-    coreMid: 'rgba(215, 42, 165, 0.48)',
-    coreDeep: 'rgba(24, 65, 195, 0.28)',
-    halo: 'rgba(165, 58, 255, ',
-    backHex: [255, 38, 32],
-    frontDark: [12, 8, 18],
-    edgeGlow: [75, 188, 255],
-    specColor: [242, 246, 255],
-    rimWave: 'rgba(130, 185, 255, ',
-  },
-};
-
 const VARIANT_PARAMS = {
   still: {
     rotSpeed: 0.22,
@@ -220,6 +185,7 @@ const VARIANT_PARAMS = {
 export default function TransformingHexOrb({
   variant = 'still',
   theme = 'red',
+  customColor = '',
   isActive = false,
   onClick,
   size = 264,
@@ -228,10 +194,10 @@ export default function TransformingHexOrb({
   const [bursting, setBursting] = useState(false);
   const timerRef = useRef(null);
 
-  const propsRef = useRef({ variant, theme, isActive, bursting });
+  const propsRef = useRef({ variant, theme, customColor, isActive, bursting });
   useEffect(() => {
-    propsRef.current = { variant, theme, isActive, bursting };
-  }, [variant, theme, isActive, bursting]);
+    propsRef.current = { variant, theme, customColor, isActive, bursting };
+  }, [variant, theme, customColor, isActive, bursting]);
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
@@ -272,10 +238,10 @@ export default function TransformingHexOrb({
       const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
       lastTime = now;
 
-      const { variant: v, theme: th, isActive: active, bursting: burst } = propsRef.current;
+      const { variant: v, theme: th, customColor: cCol, isActive: active, bursting: burst } = propsRef.current;
       const effectiveKey = active || burst ? 'shatter' : v;
       const target = VARIANT_PARAMS[effectiveKey] || VARIANT_PARAMS.still;
-      const pal = THEME_PALETTES[th] || THEME_PALETTES.red;
+      const pal = resolveActiveTheme(th, cCol).orb;
 
       const lerp = Math.min(1, dt * 4.5);
       const liveLevel =
@@ -364,7 +330,7 @@ export default function TransformingHexOrb({
         const coreLight = Math.max(0.15, 1 - centerDist * 0.85) * state.glow;
 
         let bCol = pal.backHex;
-        if (th === 'fusion' && tile.rn[0] > 0) bCol = [28, 172, 255];
+        if (pal.backHexAlt && tile.rn[0] > 0) bCol = pal.backHexAlt;
 
         ctx.beginPath();
         tile.pts2d.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -405,7 +371,7 @@ export default function TransformingHexOrb({
         const rimGlow = Math.max(0, 1 - nz) * 0.5 + tile.open * 0.7;
 
         let edgeRGB = pal.edgeGlow;
-        if (th === 'fusion' && nx > 0) edgeRGB = [46, 204, 255];
+        if (pal.edgeGlowAlt && nx > 0) edgeRGB = pal.edgeGlowAlt;
 
         const rCol = Math.min(
           255,

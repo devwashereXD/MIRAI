@@ -34,6 +34,9 @@ import {
   Bell,
   Command,
   LayoutGrid,
+  Eye,
+  Sparkles,
+  Calendar,
 } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import MiraiOrb from './components/MiraiOrb';
@@ -50,7 +53,8 @@ import { BrainNotesPanel, MemoryPanel, RoutinesPanel, ShortcutsPanel } from './c
 import { AuroraText, BorderTrail, Magnetic, DecryptScramble } from './components/MotionPrimitives';
 import { runMiraiCloudAgent } from './services/miraiCloudAgent';
 import { speakMiraiText, stopMiraiSpeech } from './services/miraiVoice';
-import { PERSONAS, PERSONA_ORDER } from './services/miraiPersonas';
+import { PERSONAS, PERSONA_ORDER, getPersona } from './services/miraiPersonas';
+import { MIRAI_THEMES, resolveActiveTheme } from './services/miraiThemes';
 import { getSavedOrbDesign, ORB_DESIGNS } from './services/miraiOrbDesigns';
 import {
   detectDevicePlatform,
@@ -169,23 +173,7 @@ const VARIANTS = [
   { id: 'vortex', label: 'Vortex' },
 ];
 
-const THEMES = {
-  red: {
-    label: 'Red',
-    mesh: ['#050102', '#3a0408', '#a81014', '#ff3b1f'],
-    aurora: ['#ffffff', '#ff8847', '#ff2a1f', '#ffc099'],
-  },
-  blue: {
-    label: 'Blue',
-    mesh: ['#02050c', '#051f4d', '#0b5ed7', '#2bc4ff'],
-    aurora: ['#ffffff', '#72e6ff', '#1688ff', '#b8f4ff'],
-  },
-  fusion: {
-    label: 'Fusion',
-    mesh: ['#04020a', '#4d0826', '#1246b8', '#ff3b26'],
-    aurora: ['#ffffff', '#52d8ff', '#ff4026', '#c99eff'],
-  },
-};
+const THEMES = MIRAI_THEMES;
 
 const QUICK_PROMPTS = [
   { icon: Globe, label: "What's happening in the news today?" },
@@ -265,6 +253,9 @@ export default function App() {
   const [phase, setPhase] = useState('idle'); // 'idle' | 'thinking' | 'finding' | 'saying' | 'results'
   const [statusText, setStatusText] = useState('Thinking...');
   const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');
+  const [customColor, setCustomColor] = useState(() => {
+    try { return localStorage.getItem('mirai_custom_accent') || ''; } catch { return ''; }
+  });
   const [orbDesign, setOrbDesign] = useState(() => getSavedOrbDesign());
   // Roamies-style pre-setup wizard (MIRAI version): look + size preview before first run completes.
   const [previewDesign, setPreviewDesign] = useState(() => getSavedOrbDesign());
@@ -324,9 +315,18 @@ export default function App() {
   const messagesScrollRef = useRef(null);
   const abortRef = useRef(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
+  const [toast, setToast] = useState('');
+  const toastTimerRef = useRef(null);
   const audioRef = useRef(null);
   const cancelledRef = useRef(false);
   const fileInputRef = useRef(null);
+  const chatInputRef = useRef(null);
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(''), 1800);
+  }, []);
 
   useEffect(() => {
     try { localStorage.setItem('mirai_projects', JSON.stringify(projects)); } catch {}
@@ -339,6 +339,13 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('mirai_theme', theme); } catch {}
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      if (customColor) localStorage.setItem('mirai_custom_accent', customColor);
+      else localStorage.removeItem('mirai_custom_accent');
+    } catch {}
+  }, [customColor]);
 
   useEffect(() => {
     try { localStorage.setItem('mirai_orb_design', orbDesign); } catch {}
@@ -484,7 +491,10 @@ export default function App() {
       }
     } catch {}
   }, [openHub]);
-  const activeTheme = THEMES[theme] || THEMES.red;
+  const activeTheme = useMemo(
+    () => resolveActiveTheme(theme, customColor),
+    [theme, customColor]
+  );
   const isGenerating = phase === 'thinking' || phase === 'finding';
 
   const allThreadsForGraph = [
@@ -544,6 +554,7 @@ export default function App() {
         text,
         apiBase: SEARCH_API_BASE,
         persona,
+        rateScale: callbacks.rateScale,
         preferCloudOnly: cloudConfig.mode === 'cloud',
         onStart: () => {
           setIsVoiceActive(true);
@@ -566,19 +577,44 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      const target = e.target;
+      const isTyping =
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((o) => !o);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarOpen((o) => !o);
+      } else if (
+        e.key === '/' &&
+        !isTyping &&
+        !paletteOpen &&
+        !hubOpen &&
+        !settingsOpen &&
+        !graphOpen &&
+        !miraiConvOpen &&
+        !tourOpen &&
+        !permPromptOpen
+      ) {
+        e.preventDefault();
+        chatInputRef.current?.focus();
       } else if (e.key === 'Escape') {
         setPaletteOpen(false);
         setHubOpen(false);
         setGraphOpen(false);
         setSettingsOpen(false);
+        setEditingName(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [graphOpen, hubOpen, miraiConvOpen, paletteOpen, permPromptOpen, settingsOpen, tourOpen]);
 
   // Zero-lag GPU-only subtle click ripple inside isolated fixed overlay layer
   useEffect(() => {
@@ -627,6 +663,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (data.permissions) setBackendPerms(data.permissions);
+        window.dispatchEvent(new CustomEvent('mirai:health-refresh'));
       }
     } catch {}
   }, [backendUrl]);
@@ -665,6 +702,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ permissions: { [key]: nextVal } }),
       });
+      window.dispatchEvent(new CustomEvent('mirai:health-refresh'));
     } catch {}
   };
 
@@ -680,6 +718,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (data.permissions) setBackendPerms(data.permissions);
+        window.dispatchEvent(new CustomEvent('mirai:health-refresh'));
       }
     } catch {}
   };
@@ -1005,6 +1044,7 @@ export default function App() {
     setChats((prev) => [{ id: newId, title: 'New Chat', messages: [] }, ...prev]);
     setActiveRef({ type: 'chat', chatId: newId });
     setPhase('idle');
+    setTimeout(() => chatInputRef.current?.focus(), 40);
   };
 
   const createNewProject = () => {
@@ -1070,6 +1110,7 @@ export default function App() {
   const copyText = (id, text) => {
     navigator.clipboard?.writeText(text);
     setCopiedId(id);
+    showToast('Copied to clipboard');
     setTimeout(() => setCopiedId(null), 1600);
   };
 
@@ -1077,7 +1118,16 @@ export default function App() {
 
   const renderOrb = (size, customVariant) => {
     const activeVar = customVariant || orbVariant;
-    return <MiraiOrb design={orbDesign} size={size} variant={activeVar} theme={theme} isActive={isGenerating} />;
+    return (
+      <MiraiOrb
+        design={orbDesign}
+        size={size}
+        variant={activeVar}
+        theme={theme}
+        customColor={customColor}
+        isActive={isGenerating}
+      />
+    );
   };
 
   const runAgentInConversation = useCallback(
@@ -1106,6 +1156,7 @@ export default function App() {
       className="ultron-workspace"
       data-theme={theme}
       data-orb-design={orbDesign}
+      style={activeTheme.cssVars}
       onPointerMove={handlePointerMove}
     >
       <div ref={rippleLayerRef} className="click-ripple-layer" aria-hidden="true" />
@@ -1113,13 +1164,15 @@ export default function App() {
       <div className="cursor-spotlight" aria-hidden="true" />
       <div className="hex-lattice-bg" aria-hidden="true" />
       <div className="horizon-shader-wrap" aria-hidden="true">
-        <MeshGradient
-          colors={activeTheme.mesh}
-          distortion={0.75}
-          swirl={0.35}
-          speed={phase === 'finding' ? 0.9 : 0.25}
-          style={{ width: '100%', height: '100%', opacity: 0.65 }}
-        />
+        {!booting && (
+          <MeshGradient
+            colors={activeTheme.mesh}
+            distortion={0.75}
+            swirl={0.35}
+            speed={phase === 'finding' ? 0.9 : 0.25}
+            style={{ width: '100%', height: '100%', opacity: 0.65 }}
+          />
+        )}
         <div className="horizon-fade-mask" />
       </div>
 
@@ -1305,6 +1358,22 @@ export default function App() {
               <PanelLeft size={17} />
             </button>
             <span className="hud-session-title">{activeThread.title}</span>
+            {userName && !editingName && (
+              <button
+                type="button"
+                className="hud-mode-badge"
+                onClick={() => {
+                  setSettingsOpen(true);
+                  setSettingsSection('look');
+                }}
+                title="Active persona & brain mode"
+              >
+                <span className="greeting-dot" aria-hidden="true" />
+                <span>{getPersona(persona).label}</span>
+                <span className="hud-mode-sep">·</span>
+                <span>{BRAINS.find((b) => b.id === activeBrain)?.label || 'Normal'}</span>
+              </button>
+            )}
           </div>
 
           <div className="hud-right-actions">
@@ -1315,11 +1384,12 @@ export default function App() {
                 stopAudio();
                 setMiraiConvOpen(true);
               }}
-              aria-label="Open MIRAI Conversation Mode"
-              title="Open MIRAI Conversation Mode"
+              aria-label="Open MIRAI Conversation Mode · RIYA"
+              title="Open RIYA (MIRAI Voice Conversation)"
             >
               <Radio size={14} />
-              <span>MIRAI</span>
+              <span>RIYA</span>
+              <span className="mirai-mode-sub">Voice</span>
             </button>
             <button
               type="button"
@@ -1378,7 +1448,7 @@ export default function App() {
           actions={[
             { id: 'new-chat', group: 'Actions', label: 'New Chat', hint: 'Fresh thread', onSelect: () => createNewChat() },
             { id: 'new-project', group: 'Actions', label: 'New Project', hint: 'Shared memory', onSelect: () => createNewProject() },
-            { id: 'conversation', group: 'Actions', label: 'Open MIRAI Conversation Mode', hint: 'Voice orb', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
+            { id: 'conversation', group: 'Actions', label: 'Open RIYA · Voice Conversation', hint: 'MIRAI Voice', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
             { id: 'brief', group: 'Actions', label: 'Morning Brief', hint: 'Instant', onSelect: () => { void sendPrompt('morning brief'); } },
             { id: 'time', group: 'Actions', label: 'What time is it?', hint: 'Instant', onSelect: () => { void sendPrompt('what time is it'); } },
             { id: 'lock', group: 'Actions', label: 'Lock this PC', hint: 'Instant · gated', onSelect: () => { void sendPrompt('lock my pc'); } },
@@ -1407,9 +1477,13 @@ export default function App() {
                 setOrbDesign(ids[(ids.indexOf(orbDesign) + 1) % ids.length]);
               },
             },
-            { id: 'theme-red', group: 'Appearance', label: 'Theme: Crimson Red', onSelect: () => setTheme('red') },
-            { id: 'theme-blue', group: 'Appearance', label: 'Theme: Electric Blue', onSelect: () => setTheme('blue') },
-            { id: 'theme-fusion', group: 'Appearance', label: 'Theme: Fusion', onSelect: () => setTheme('fusion') },
+            { id: 'theme-red', group: 'Appearance', label: 'Theme: Red', onSelect: () => { setTheme('red'); setCustomColor(''); } },
+            { id: 'theme-blue', group: 'Appearance', label: 'Theme: Blue', onSelect: () => { setTheme('blue'); setCustomColor(''); } },
+            { id: 'theme-fusion', group: 'Appearance', label: 'Theme: Fusion', onSelect: () => { setTheme('fusion'); setCustomColor(''); } },
+            { id: 'theme-emerald', group: 'Appearance', label: 'Theme: Mint', onSelect: () => { setTheme('emerald'); setCustomColor(''); } },
+            { id: 'theme-violet', group: 'Appearance', label: 'Theme: Amethyst', onSelect: () => { setTheme('violet'); setCustomColor(''); } },
+            { id: 'theme-gold', group: 'Appearance', label: 'Theme: Solar', onSelect: () => { setTheme('gold'); setCustomColor(''); } },
+            { id: 'theme-titanium', group: 'Appearance', label: 'Theme: Titanium', onSelect: () => { setTheme('titanium'); setCustomColor(''); } },
             { id: 'memory', group: 'Settings', label: 'Memory & Brain Notes', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('memory'); } },
             { id: 'routines', group: 'Settings', label: 'Routines, Calendar & Focus', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('routines'); } },
             { id: 'shortcuts', group: 'Settings', label: 'Deep-Link Shortcuts', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('shortcuts'); } },
@@ -1430,16 +1504,39 @@ export default function App() {
         )}
 
         <div className="main-stage-viewport">
-          <SystemPulse floating apiBase={backendUrl} />
+          <AnimatePresence>
+            {!booting &&
+              Boolean(userName) &&
+              !editingName &&
+              !hasMessages &&
+              !settingsOpen &&
+              !hubOpen &&
+              !paletteOpen &&
+              !graphOpen &&
+              !miraiConvOpen &&
+              !tourOpen &&
+              !permPromptOpen && (
+                <motion.div
+                  key="system-pulse-stage"
+                  className="system-pulse-stage-wrap"
+                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <SystemPulse floating apiBase={backendUrl} />
+                </motion.div>
+              )}
+          </AnimatePresence>
           <AnimatePresence mode="wait" initial={false}>
         {!userName || editingName ? (
           <motion.section
             key="page-onboarding"
             className="hero-stage page-stage"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, y: 6, scale: 0.992 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.992 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="hero-orb-wrap presetup-stage">
               <div className="orb-hud-reticle" aria-hidden="true" />
@@ -1534,10 +1631,10 @@ export default function App() {
           <motion.section
             key="page-hero"
             className="hero-stage page-stage"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, y: 6, scale: 0.992 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.992 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <>
             <OrbPersonaController
@@ -1560,21 +1657,73 @@ export default function App() {
             </div>
 
             <div className="quick-prompts">
-              {QUICK_PROMPTS.map((qp) => {
+              {QUICK_PROMPTS.map((qp, qpIdx) => {
                 const Icon = qp.icon;
                 return (
-                  <button
+                  <motion.button
                     key={qp.label}
                     type="button"
                     className="quick-chip"
                     onClick={() => sendPrompt(qp.label)}
+                    initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{
+                      duration: 0.24,
+                      delay: 0.04 + qpIdx * 0.05,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    whileHover={{ y: -2, scale: 1.02 }}
+                    whileTap={{ scale: 0.96 }}
                   >
                     <Icon size={14} className="quick-chip-icon" />
                     <span>{qp.label}</span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
+
+            <motion.div
+              className="hero-tech-dock"
+              aria-label="Quick workspace capabilities"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <button
+                type="button"
+                className="tech-dock-item highlight"
+                onClick={() => {
+                  stopAudio();
+                  setMiraiConvOpen(true);
+                }}
+              >
+                <Radio size={13} />
+                <span>Talk to Riya</span>
+              </button>
+              <button type="button" className="tech-dock-item" onClick={() => openHub('vision')}>
+                <Eye size={13} />
+                <span>Screen Vision</span>
+              </button>
+              <button type="button" className="tech-dock-item" onClick={() => openHub('agents')}>
+                <Sparkles size={13} />
+                <span>Agents</span>
+              </button>
+              <button
+                type="button"
+                className="tech-dock-item"
+                onClick={() => {
+                  setSettingsOpen(true);
+                  setSettingsSection('routines');
+                }}
+              >
+                <Calendar size={13} />
+                <span>Routines</span>
+              </button>
+              <button type="button" className="tech-dock-item" onClick={() => openHub('overview')}>
+                <LayoutGrid size={13} />
+                <span>Workspace Hub</span>
+              </button>
+            </motion.div>
             </>
           </motion.section>
         ) : (
@@ -1582,10 +1731,10 @@ export default function App() {
             key={`page-chat-${activeThread.id}`}
             className="chat-stage page-stage"
             aria-label="MIRAI Chat Window"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, y: 6, scale: 0.992 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.992 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="docked-orb-header">
               <div className="docked-orb-left">
@@ -1603,16 +1752,30 @@ export default function App() {
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                className="chat-reset-btn"
-                onClick={createNewChat}
-                aria-label="Start new chat"
-                title="New Chat"
-              >
-                <Plus size={13} />
-                <span>New Chat</span>
-              </button>
+              <div className="docked-orb-header-actions">
+                <button
+                  type="button"
+                  className="chat-reset-btn"
+                  onClick={() => {
+                    stopAudio();
+                    setMiraiConvOpen(true);
+                  }}
+                  title="Continue with Riya Voice"
+                >
+                  <Radio size={13} />
+                  <span>Riya</span>
+                </button>
+                <button
+                  type="button"
+                  className="chat-reset-btn"
+                  onClick={createNewChat}
+                  aria-label="Start new chat"
+                  title="New Chat"
+                >
+                  <Plus size={13} />
+                  <span>New Chat</span>
+                </button>
+              </div>
             </div>
 
             <div
@@ -1626,9 +1789,24 @@ export default function App() {
             >
               {activeThread.messages.map((m, idx) =>
                 m.role === 'user' ? (
-                  <div key={m.id} className="msg-row user">
+                  <motion.div
+                    key={m.id}
+                    className="msg-row user"
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <button
+                      type="button"
+                      className="msg-user-copy"
+                      onClick={() => copyText(m.id, m.text)}
+                      aria-label="Copy prompt"
+                      title="Copy prompt"
+                    >
+                      {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
+                    </button>
                     <div className="msg-user-pill">{m.text}</div>
-                  </div>
+                  </motion.div>
                 ) : (
                   <motion.div
                     key={m.id}
@@ -1774,16 +1952,23 @@ export default function App() {
               <div ref={chatEndRef} />
             </div>
 
-            {showScrollDown && (
-              <button
-                type="button"
-                className="scroll-bottom-btn"
-                onClick={() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                aria-label="Scroll to latest message"
-              >
-                <ArrowDown size={15} />
-              </button>
-            )}
+            <AnimatePresence>
+              {showScrollDown && (
+                <motion.button
+                  type="button"
+                  className="scroll-bottom-btn"
+                  initial={{ opacity: 0, y: 8, x: '-50%', scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, x: '-50%', scale: 1 }}
+                  exit={{ opacity: 0, y: 8, x: '-50%', scale: 0.9 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                  aria-label="Scroll to latest message"
+                  title="Jump to latest"
+                >
+                  <ArrowDown size={15} />
+                </motion.button>
+              )}
+            </AnimatePresence>
           </motion.section>
         )}
           </AnimatePresence>
@@ -1835,11 +2020,23 @@ export default function App() {
             </button>
             <MicButton enabled={Boolean(backendPerms.voice_audio)} onTranscript={(text) => setInput(text)} />
             <input
+              ref={chatInputRef}
               id="mirai-chat-input"
               name="miraiChatInput"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp' && !input.trim()) {
+                  const lastUser = [...(activeThread.messages || [])]
+                    .reverse()
+                    .find((m) => m.role === 'user' && m.text);
+                  if (lastUser) {
+                    e.preventDefault();
+                    setInput(lastUser.text);
+                  }
+                }
+              }}
               placeholder={isGenerating ? statusText : `Reply to Mirai, ${userName}...`}
               disabled={isGenerating}
               aria-label="Reply to Mirai"
@@ -1880,7 +2077,10 @@ export default function App() {
         onTabChange={setHubTab}
         onClose={() => setHubOpen(false)}
         apiBase={backendUrl}
-        onUsePrompt={(txt) => setInput(txt)}
+        onUsePrompt={(txt) => {
+          setInput(txt);
+          setTimeout(() => chatInputRef.current?.focus(), 60);
+        }}
         onOpenSettingsTab={(sec) => {
           setSettingsOpen(true);
           setSettingsSection(sec);
@@ -1934,37 +2134,63 @@ export default function App() {
                   { id: 'routines', label: 'Routines' },
                   { id: 'shortcuts', label: 'Shortcuts' },
                   { id: 'install', label: 'Install' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`settings-nav-item ${settingsSection === item.id ? 'active' : ''}`}
-                    aria-current={settingsSection === item.id ? 'location' : undefined}
-                    onClick={() => {
-                      setSettingsSection(item.id);
-                      document.getElementById(`settings-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                ].map((item) => {
+                  const isActive = settingsSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`settings-nav-item ${isActive ? 'active' : ''}`}
+                      aria-current={isActive ? 'location' : undefined}
+                      onClick={() => {
+                        setSettingsSection(item.id);
+                        document.getElementById(`settings-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }}
+                    >
+                      {isActive && <motion.span layoutId="settingsTabBg" className="seg-btn-bg" />}
+                      <span style={{ position: 'relative', zIndex: 1 }}>{item.label}</span>
+                    </button>
+                  );
+                })}
               </nav>
 
               <div className="settings-stack">
                 <section className="settings-section-card" id="settings-look" aria-label="Appearance and personality">
                 <div className="sidebar-section-label">Appearance Theme</div>
-                <div className="segmented-pill full">
-                  {Object.entries(THEMES).map(([id, cfg]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`seg-btn ${theme === id ? 'active' : ''}`}
-                      onClick={() => setTheme(id)}
-                    >
-                      {theme === id && <motion.span layoutId="setThemeBg" className="seg-btn-bg" />}
-                      <span className="seg-btn-label">{cfg.label}</span>
-                    </button>
-                  ))}
+                <div className="theme-swatch-grid" role="group" aria-label="Color theme presets">
+                  {Object.entries(THEMES).map(([id, cfg]) => {
+                    const isAct = !customColor && theme === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`theme-swatch-btn ${isAct ? 'active' : ''}`}
+                        onClick={() => {
+                          setCustomColor('');
+                          setTheme(id);
+                        }}
+                      >
+                        <span className="theme-swatch-dot" style={{ background: cfg.swatch }} aria-hidden="true" />
+                        <span>{cfg.label}</span>
+                      </button>
+                    );
+                  })}
+                  <label className={`theme-swatch-btn theme-custom-picker ${customColor ? 'active' : ''}`} title="Pick any custom accent color">
+                    <span
+                      className="theme-swatch-dot"
+                      style={{
+                        background: customColor || 'conic-gradient(#ff3b1f, #fbbf24, #22e59b, #1ea7ff, #b86bff, #ff3b1f)',
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span>Custom</span>
+                    <input
+                      type="color"
+                      aria-label="Custom accent color"
+                      value={customColor || activeTheme.swatch || '#ff3b1f'}
+                      onChange={(e) => setCustomColor(e.target.value)}
+                    />
+                  </label>
                 </div>
 
                 <div className="sidebar-section-label">Orb Design</div>
@@ -2405,12 +2631,33 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {toast && (
+          <motion.div
+            key="mirai-toast"
+            className="mirai-toast"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -10, x: '-50%', scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, x: '-50%', scale: 1 }}
+            exit={{ opacity: 0, y: -8, x: '-50%', scale: 0.96 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <span className="greeting-dot" aria-hidden="true" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {miraiConvOpen && (
           <MiraiConversationModal
             userName={userName}
             theme={theme}
+            customColor={customColor}
             activeTheme={activeTheme}
             persona={persona}
+            onPersonaChange={setPersona}
+            onOpenVision={() => openHub('vision')}
             renderOrb={renderOrb}
             onRunAgent={runAgentInConversation}
             onSpeak={speakText}

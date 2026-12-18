@@ -30,7 +30,7 @@ const TOUR_STEPS = [
   {
     icon: Volume2,
     title: 'Try conversation mode',
-    body: 'Open MIRAI Conversation to hear spoken replies and see the orb react.',
+    body: 'Open RIYA (MIRAI Voice) to hear spoken replies, tune pace, and watch the orb react.',
   },
   {
     icon: ShieldCheck,
