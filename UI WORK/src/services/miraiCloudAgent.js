@@ -287,6 +287,7 @@ export async function runMiraiCloudAgent({
   localSearchBase = 'http://127.0.0.1:8765',
   needsWeb = false,
   onStep,
+  onToken,
   signal,
 }) {
   const isTeamBuild = import.meta?.env?.VITE_MIRAI_TEAM_MODE === 'true';
@@ -368,6 +369,81 @@ export async function runMiraiCloudAgent({
   // 2. Local v4 MIRAI NIM MoA Core (port 8765) first, then quick optional 8000 fallback
   if (mode !== 'cloud') {
     onStep?.('Thinking...');
+
+    // 2a. Token streaming over the local WebSocket when the caller renders
+    // deltas. Any failure (origin gate, offline backend, timeout) falls
+    // through to the POST flow below unchanged.
+    if (onToken && typeof WebSocket !== 'undefined' && localSearchBase) {
+      const wsBase = String(localSearchBase)
+        .replace(/^http:/i, 'ws:')
+        .replace(/^https:/i, 'wss:')
+        .replace(/\/+$/, '');
+      const wsResult = await new Promise((resolve) => {
+        const { signal: wsSig, cleanup: wsCleanup } = withTimeout(signal, 22000);
+        let settled = false;
+        let ws;
+        const finish = (value) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          wsCleanup();
+          resolve(value);
+        };
+        try {
+          ws = new WebSocket(`${wsBase}/ws/ultron`);
+        } catch {
+          finish(null);
+          return;
+        }
+        const timer = setTimeout(() => {
+          try { ws.close(); } catch { /* noop */ }
+          finish(null);
+        }, 22000);
+        ws.onopen = () => {
+          ws.send(
+            JSON.stringify({
+              prompt: prompt + attachText,
+              userName,
+              projectMemory: activeProject?.sharedMemory || [],
+              history: (activeThread?.messages || []).slice(-6),
+              modeOverride: '',
+            })
+          );
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            if (data.phase === 'token' && typeof data.delta === 'string') {
+              onToken(data.delta);
+            } else if (data.phase === 'results' && data.result) {
+              finish({
+                title: data.result.title || '',
+                subtitle: data.result.subtitle || '',
+                body: data.result.body || data.result.reply || 'Done.',
+                items: data.result.items || [],
+                highlights: [getPersona(persona).label],
+                mode: data.result.mode || route.mode,
+                effort: data.result.effort || route.effort,
+                pendingConfirmation: data.result.pending_confirmation || null,
+                transport: 'local-nim-ws-stream',
+              });
+              try { ws.close(); } catch { /* noop */ }
+            }
+          } catch {
+            /* ignore malformed frames */
+          }
+        };
+        ws.onerror = () => finish(null);
+        ws.onclose = () => finish(null);
+        wsSig.addEventListener?.('abort', () => {
+          try { ws.close(); } catch { /* noop */ }
+          finish(null);
+        });
+      });
+      if (wsResult) return wsResult;
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    }
+
     const { signal: v4Sig, cleanup: v4Clean } = withTimeout(signal, 22000);
     try {
       const res = await fetch(`${localSearchBase}/api/agent`, {

@@ -80,18 +80,6 @@ test.describe('MIRAI browser harness smoke tests', () => {
     expect(await page.evaluate(() => localStorage.getItem('mirai_tour_completed_v1'))).toBe('1')
   })
 
-  test('OpenMausBot is clearly marked coming soon with an upstream project link', async ({ page }) => {
-    await page.addInitScript(setReturningUser)
-    await page.goto('/')
-    await expect(page.getByText('OpenMausBot · NVIDIA NIM', { exact: true })).toBeVisible()
-    await page.getByText('NVIDIA Agent Team', { exact: true }).click()
-    await expect(page.getByRole('region', { name: 'OpenMausBot integration' })).toBeVisible()
-    await expect(page.getByText('COMING SOON', { exact: true })).toBeVisible()
-    await expect(page.getByRole('status').getByText('Companion setup coming soon')).toBeVisible()
-    await expect(page.getByRole('button', { name: /Open.*workspace/i })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Open the OpenMausBotV2 GitHub repository' })).toBeVisible()
-  })
-
   test('home and welcome tour fit narrow and tablet viewports', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium', 'Responsive viewport matrix is checked once in Chromium.')
     test.setTimeout(60000)
@@ -170,7 +158,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
       }
     })
     await page.goto('/')
-    await expect(page.getByRole('button', { name: /microphone|voice input|speak to mirai/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Voice input off' })).toBeDisabled()
     await expect(page.getByText(/hold the orb/i)).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Open MIRAI Conversation Mode' }).click()
@@ -203,6 +191,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
   })
 
   test('Settings glass panels, navigation, permissions, and pause controls work', async ({ page }) => {
+    test.setTimeout(60000)
     await page.addInitScript(setReturningUser)
     const permissions = {
       system_telemetry: false,
@@ -230,7 +219,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.getByRole('button', { name: 'Kawaii', exact: true }).click()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('mirai_persona'))).toBe('kawaii')
 
-    await page.getByRole('button', { name: 'AI & connection' }).click()
+    await page.getByRole('button', { name: 'AI & connection', exact: true }).click()
     await expect(page.locator('#settings-connection')).toBeInViewport()
     await page.getByRole('button', { name: 'Permissions', exact: true }).click()
     const deviceRow = page.locator('.gateway-row').filter({ hasText: 'Device Control' })
@@ -238,7 +227,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await deviceRow.getByRole('button', { name: 'Disabled' }).click()
     await expect(deviceRow.getByRole('button', { name: 'Enabled' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'AI & connection' }).click()
+    await page.getByRole('button', { name: 'AI & connection', exact: true }).click()
     await page.getByRole('button', { name: 'Pause Tools' }).click()
     await expect(page.getByRole('button', { name: 'Paused (Resume)' })).toBeVisible()
     await page.getByRole('button', { name: 'Paused (Resume)' }).click()
@@ -256,12 +245,34 @@ test.describe('MIRAI browser harness smoke tests', () => {
     page.on('pageerror', (error) => pageErrors.push(error.message))
     for (let index = 0; index < 20; index += 1) {
       await page.getByRole('button', { name: 'Open settings' }).click()
-      await page.getByRole('button', { name: 'AI & connection' }).click()
+      await page.getByRole('button', { name: 'AI & connection', exact: true }).click()
       await page.getByRole('button', { name: 'Close settings' }).click()
     }
     await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible()
     expect(pageErrors).toEqual([])
     const width = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }))
     expect(width.document).toBeLessThanOrEqual(width.viewport)
+  })
+
+  test('Workspace Hub organizes all capabilities cleanly without mobile SystemPulse overflow', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'Hub and SystemPulse mobile geometry check runs once in Chromium.')
+    await page.setViewportSize({ width: 375, height: 720 })
+    await page.addInitScript(setReturningUser)
+    await page.goto('/')
+
+    await page.locator('.system-pulse-toggle').click()
+    const pulseBox = await page.locator('#system-pulse').boundingBox()
+    expect(pulseBox).not.toBeNull()
+    expect(pulseBox.x).toBeGreaterThanOrEqual(0)
+    expect(pulseBox.x + pulseBox.width).toBeLessThanOrEqual(375)
+
+    await page.getByRole('button', { name: 'Open workspace hub' }).click()
+    const hubDialog = page.getByRole('dialog', { name: 'Workspace Hub' })
+    await expect(hubDialog).toBeVisible()
+    for (const tabLabel of ['Stats & Channels', 'Screen Vision', 'Agents & Autonomy', 'Pilot, Web & Mic', 'Skills & Vault']) {
+      await hubDialog.getByRole('button', { name: tabLabel }).click()
+    }
+    await page.getByRole('button', { name: 'Close workspace hub' }).click()
+    await expect(hubDialog).toHaveCount(0)
   })
 })

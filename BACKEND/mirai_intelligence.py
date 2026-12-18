@@ -35,7 +35,8 @@ import httpx
 import psutil
 
 from mirai_memory import MiraiMemoryStore
-from mirai_nim import NvidiaNimGateway, get_nim_api_key
+from mirai_nim import NvidiaNimGateway, clean_model_output, get_nim_api_key
+from ultron_features import lock_workstation, match_instant, now_text, redact as _ultron_redact
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIRMATION_TTL_SECONDS = 300
@@ -474,6 +475,38 @@ MIRAI_TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "properties": {
                     "subdir": {"type": "string", "description": "Optional relative directory such as 'BACKEND' or 'UI WORK/src'."},
                 },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "departments_search",
+            "description": "Search MIRAI's own department vault of 114 tool repos across business, youtube and coding. Use this before claiming a capability is missing. Read-only.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "What you need to do, e.g. 'shopify storefront', 'video captions', 'code search'."},
+                    "dept": {"type": "string", "enum": ["business", "youtube", "coding"], "description": "Optional department filter."},
+                    "limit": {"type": "integer", "description": "Max repos to return (1-10)."},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "departments_dispatch",
+            "description": "Run one department repo's probe command. SAFE_READ repos run directly and only confirm the repo resolves. CONFIRM_WRITE repos are blocked unless a human approval id is supplied, so report that they need approval instead of retrying.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "repo_id": {"type": "string", "description": "Exact id returned by departments_search."},
+                    "dry_run": {"type": "boolean", "description": "Show the command without running it. Defaults to true."},
+                    "approval_id": {"type": "string", "description": "Only for CONFIRM_WRITE repos, after a human approves."},
+                },
+                "required": ["repo_id"],
             },
         },
     },
@@ -1212,6 +1245,7 @@ DEFAULT_PERMISSIONS: dict[str, bool] = {
     "device_control": False,
     "voice_audio": False,
     "notifications": False,
+    "screen_vision": False,
 }
 
 
@@ -1286,6 +1320,8 @@ async def _dispatch_nim_tool(
         "run_sandboxed_check": "workspace_read",
         "system_telemetry": "system_telemetry",
         "security_audit": "workspace_read",
+        "departments_search": "workspace_read",
+        "departments_dispatch": "workspace_read",
         "get_weather": "web_search",
         "fetch_url": "web_search",
         "knowledge_lookup": "web_search",
@@ -1364,6 +1400,53 @@ async def _dispatch_nim_tool(
         for idx, it in enumerate(combined, start=len(collected_items) + 1):
             collected_items.append({**it, "index": idx})
         return {"ok": bool(combined), "results": combined[:6]}
+    if name == "departments_search":
+        try:
+            import vault_db
+
+            hits = vault_db.search_nodes(
+                vault_db.DEFAULT_DB,
+                str(args.get("query", "")),
+                args.get("dept") or None,
+                max(1, min(10, int(args.get("limit", 5)))),
+            )
+        except Exception as exc:  # noqa: BLE001 - report, never crash the loop
+            return {"ok": False, "error": f"Department vault unavailable: {exc}"}
+        return {
+            "ok": True,
+            "count": len(hits),
+            "repos": [
+                {
+                    "id": h.get("id"),
+                    "repo": h.get("title"),
+                    "dept": h.get("dept"),
+                    "lane": h.get("lane"),
+                    "tier": (json.loads(h.get("meta_json") or "{}")).get("tier", "SAFE_READ"),
+                }
+                for h in hits
+            ],
+        }
+    if name == "departments_dispatch":
+        try:
+            import department_router
+
+            return department_router.dispatch_repo(
+                str(args.get("repo_id", "")),
+                [],
+                args.get("approval_id") or None,
+                department_router.DEFAULT_DB,
+                bool(args.get("dry_run", True)),
+            )
+        except PermissionError:
+            return {
+                "ok": False,
+                "blocked": True,
+                "error": "This repo is CONFIRM_WRITE. A human must approve it before it can run.",
+            }
+        except KeyError as exc:
+            return {"ok": False, "error": f"Unknown repo_id: {exc}"}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": str(exc)[:400]}
     return {"ok": False, "error": f"Unknown tool '{name}'"}
 
 
@@ -1393,6 +1476,7 @@ async def _run_nim_agent_loop(
     state: MiraiStateStore,
     max_turns: int,
     steps: list[dict[str, str]],
+    on_token: Optional[Callable[[str], Awaitable[None]]] = None,
 ) -> dict[str, Any]:
     """True multi-turn ReAct tool-calling loop over NVIDIA NIM."""
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
@@ -1411,6 +1495,33 @@ async def _run_nim_agent_loop(
     tool_call_count = 0
     used_model = ""
     final_text = ""
+
+    async def _synthesize_streaming(final_messages: list[dict[str, Any]]) -> tuple[str, str]:
+        """Final answer synthesis: true token streaming when a sink is attached."""
+        if on_token is not None:
+            parts: list[str] = []
+            try:
+                async for delta in state.nim.chat_completion_stream(
+                    api_key=api_key, role=role, messages=final_messages,
+                    temperature=0.35, max_tokens=2048,
+                ):
+                    parts.append(delta)
+                    await on_token(delta)
+            except Exception:
+                pass
+            text = clean_model_output("".join(parts)) if parts else ""
+            if text:
+                model = ""
+                try:
+                    model = state.nim._preferred_role_model.get(role, "")
+                except Exception:
+                    model = ""
+                return text, model
+        res = await state.nim.chat_completion(
+            api_key=api_key, role=role, messages=final_messages, tools=None,
+            temperature=0.35, max_tokens=2048,
+        )
+        return ((res or {}).get("content") or ""), ((res or {}).get("model") or "")
 
     for _turn in range(max_turns):
         messages = _compact_tool_history(messages)
@@ -1433,6 +1544,8 @@ async def _run_nim_agent_loop(
 
         if not tool_calls:
             final_text = content
+            if on_token is not None and content:
+                await on_token(content)
             break
 
         remaining_calls = MAX_AGENT_TOOL_CALLS - tool_call_count
@@ -1488,7 +1601,7 @@ async def _run_nim_agent_loop(
                 if fn_name == "skill_lookup" and isinstance(out, dict) and "instructions" in out
                 else 3000
             )
-            serialized = json.dumps(out, ensure_ascii=False)[:result_limit]
+            serialized = _ultron_redact(json.dumps(out, ensure_ascii=False)[:result_limit])
             evidence_notes.append(f"[{fn_name}] {serialized[:600]}")
             messages.append({
                 "role": "tool",
@@ -1500,16 +1613,9 @@ async def _run_nim_agent_loop(
                 "role": "user",
                 "content": "The safe tool-call limit blocked additional calls. Synthesize only from observed results and state what could not be verified.",
             })
-            final_res = await state.nim.chat_completion(
-                api_key=api_key,
-                role=role,
-                messages=messages,
-                tools=None,
-                temperature=0.35,
-                max_tokens=2048,
-            )
-            final_text = (final_res or {}).get("content") or "I reached the safe tool-call limit before finishing. Please narrow the task and try again."
-            used_model = (final_res or {}).get("model") or used_model
+            synth_text, synth_model = await _synthesize_streaming(messages)
+            final_text = synth_text or "I reached the safe tool-call limit before finishing. Please narrow the task and try again."
+            used_model = synth_model or used_model
             break
     else:
         # Exhausted max_turns after tool calls: synthesize final answer cleanly
@@ -1517,17 +1623,10 @@ async def _run_nim_agent_loop(
             "role": "user",
             "content": "Synthesize the final grounded answer clearly from the observed tool results above.",
         })
-        final_res = await state.nim.chat_completion(
-            api_key=api_key,
-            role=role,
-            messages=messages,
-            tools=None,
-            temperature=0.35,
-            max_tokens=2048,
-        )
-        if final_res and final_res.get("content"):
-            final_text = final_res["content"]
-            used_model = final_res.get("model") or used_model
+        synth_text, synth_model = await _synthesize_streaming(messages)
+        if synth_text:
+            final_text = synth_text
+            used_model = synth_model or used_model
 
     return {
         "text": final_text,
@@ -1686,6 +1785,7 @@ async def run_mirai_intelligence(
     persona: str = "casual",
     thread_id: str = "default",
     on_progress: Optional[Callable[[str, str], Awaitable[None]]] = None,
+    on_token: Optional[Callable[[str], Awaitable[None]]] = None,
 ) -> dict[str, Any]:
     """Execute MIRAI's dual-mode Astra + Fable NVIDIA NIM MoA harness."""
     parsed = parse_structured_message(
@@ -1850,6 +1950,60 @@ async def run_mirai_intelligence(
 
     steps: list[dict[str, str]] = []
     recalled = state.memory.recall_memory(clean_prompt, limit=6)
+
+    # 4b. Ultron instant commands (no model call): time, lock, morning brief.
+    instant_kind = match_instant(clean_prompt)
+    if instant_kind == "time":
+        body = f"{name_prefix}{now_text()}"
+        state.memory.append_turn(thread_id, "assistant", body, mode=mode)
+        return {
+            "kind": "chat", "title": "", "body": body, "items": [],
+            "steps": [{"tool": "instant_time", "status": "done", "detail": "Local time"}],
+            "plan": [], "mode": "astra", "effort": "low",
+            "verification": {"status": "verified", "evidence_sources": 1, "retries": 0},
+            "highlights": [], "pending_confirmation": None,
+        }
+    if instant_kind == "lock":
+        if not state.permissions.get("device_control", False):
+            body = f"{name_prefix}device control is disabled. Enable its permission before requesting an action."
+            return {
+                "kind": "chat", "title": "", "body": body, "items": [],
+                "steps": [{"tool": "consent_gate", "status": "blocked", "detail": "Device control permission is disabled"}],
+                "plan": route["plan"], "mode": "fable", "effort": "low",
+                "verification": {"status": "blocked", "evidence_sources": 0, "retries": 0},
+                "highlights": [], "pending_confirmation": None,
+            }
+        locked = lock_workstation()
+        body = "This PC is locking now." if locked else f"{name_prefix}I could not lock this PC from here."
+        return {
+            "kind": "chat", "title": "", "body": body, "items": [],
+            "steps": [{"tool": "instant_lock", "status": "done" if locked else "blocked", "detail": "LockWorkStation"}],
+            "plan": [], "mode": "astra", "effort": "low",
+            "verification": {"status": "verified" if locked else "blocked", "evidence_sources": 1 if locked else 0, "retries": 0},
+            "highlights": [], "pending_confirmation": None,
+        }
+    if instant_kind == "morning_brief":
+        lines = [now_text()]
+        if state.permissions.get("system_telemetry", False):
+            tel = get_system_telemetry()
+            lines.append(
+                f"System: CPU {tel['cpu_percent']}%, RAM {tel['ram_used_gb']} of {tel['ram_total_gb']} GB "
+                f"({tel['ram_percent']}%), disk {tel['disk_percent']}%, OS {tel['os']}."
+            )
+        else:
+            lines.append("System telemetry is disabled, so no device status is included.")
+        if recalled:
+            lines.append("Recent context: " + "; ".join(str(r)[:160] for r in list(recalled)[:3]))
+        body = f"{name_prefix}" + "\n".join(lines)
+        state.memory.append_turn(thread_id, "assistant", body, mode=mode)
+        return {
+            "kind": "chat", "title": "Morning Brief", "body": body, "items": [],
+            "steps": [{"tool": "instant_brief", "status": "done", "detail": "Local brief"}],
+            "plan": [], "mode": "astra", "effort": "low",
+            "verification": {"status": "verified", "evidence_sources": 1, "retries": 0},
+            "highlights": [], "pending_confirmation": None,
+        }
+
     api_key = (default_api_key or get_nim_api_key()).strip()
 
     # 5. Unified NVIDIA NIM Multi-Turn MoA Loop when NIM key is configured
@@ -1876,6 +2030,10 @@ async def run_mirai_intelligence(
             state=state,
             max_turns=MAX_FABLE_TURNS if mode == "fable" else MAX_ASTRA_TURNS,
             steps=steps,
+            # Fable's critic pass rewrites the draft afterwards, so streamed
+            # synthesis tokens would disagree with the final text; stream
+            # only in Astra mode where the synthesis is the final answer.
+            on_token=on_token if mode != "fable" else None,
         )
 
         final_text = nim_run.get("text") or ""

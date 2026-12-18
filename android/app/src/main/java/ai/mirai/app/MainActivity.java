@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import androidx.core.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,7 +15,12 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.view.View;
 import android.webkit.WebView;
+
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
@@ -114,6 +120,15 @@ public class MainActivity extends Activity {
         : "https://" + APP_ASSET_HOST + "/assets/public/index.html";
     web.loadUrl(startUrl);
     setContentView(web);
+
+    // Android 15+ (targetSdk 35+) enforces edge-to-edge. Keep the WebView out from
+    // under the status bar and the gesture navigation bar.
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+    ViewCompat.setOnApplyWindowInsetsListener(web, (v, insets) -> {
+      Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+      v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+      return insets;
+    });
   }
 
   @Override
@@ -134,3 +149,5 @@ public class MainActivity extends Activity {
     super.onDestroy();
   }
 }
+
+

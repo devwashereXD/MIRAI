@@ -1,0 +1,1651 @@
+{
+  "departments": {
+    "business": {
+      "lanes": [
+        "scraping",
+        "shopify",
+        "analytics",
+        "browser",
+        "crm",
+        "marketing"
+      ],
+      "count": 38,
+      "write_gate": [
+        "PostHog/mcp",
+        "Shopify/dev-mcp",
+        "kkoppenhaver/cc-skills"
+      ]
+    },
+    "youtube": {
+      "lanes": [
+        "ingest",
+        "edit",
+        "captions",
+        "motion",
+        "audio",
+        "upload",
+        "instagram"
+      ],
+      "count": 38,
+      "write_gate": [
+        "Jakeschincariol/instagram-agent-skill",
+        "gitroomhq/postiz-app",
+        "kimtaeyoon83/mcp-server-youtube-transcript",
+        "resend/mcp-send-email",
+        "subzeroid/instagrapi"
+      ]
+    },
+    "coding": {
+      "lanes": [
+        "search",
+        "ast",
+        "reverse",
+        "lint",
+        "test",
+        "git",
+        "ops",
+        "agents"
+      ],
+      "count": 38,
+      "write_gate": []
+    }
+  },
+  "repos": [
+    {
+      "id": "co_agents_anthropics-claude-agent-sdk-python",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "anthropics/claude-agent-sdk-python",
+      "run_cmd": "git ls-remote https://github.com/anthropics/claude-agent-sdk-python.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "io\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/activepieces/activepieces\nhttps://github.com/browser-use/browser-use\nhttps://githu"
+    },
+    {
+      "id": "co_agents_composiohq-composio",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "ComposioHQ/composio",
+      "run_cmd": "git ls-remote https://github.com/ComposioHQ/composio.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/czlonkowski/n8n-mcp\nhttps://github.com/czlonkowski/n8n-skills\nhttps://github.com/n8n-io/skill"
+    },
+    {
+      "id": "co_agents_czlonkowski-n8n-mcp",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "czlonkowski/n8n-mcp",
+      "run_cmd": "git ls-remote https://github.com/czlonkowski/n8n-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profil"
+    },
+    {
+      "id": "co_agents_googleads-google-ads-mcp",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "googleads/google-ads-mcp",
+      "run_cmd": "git ls-remote https://github.com/googleads/google-ads-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/AgriciDaniel/claude-ads\nhttps://github.com/Hainrixz/claude-ads\nhttps://github.com/pipeboard-co/meta-ads-mcp\nhtt"
+    },
+    {
+      "id": "co_agents_hainrixz-claude-ads",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "Hainrixz/claude-ads",
+      "run_cmd": "git ls-remote https://github.com/Hainrixz/claude-ads.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "akrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/AgriciDaniel/claude-ad"
+    },
+    {
+      "id": "co_agents_kkoppenhaver-cc-skills",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "kkoppenhaver/cc-skills",
+      "run_cmd": "git ls-remote https://github.com/kkoppenhaver/cc-skills.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "agents",
+        "coding",
+        "confirm-write"
+      ],
+      "summary": "m/resend/mcp-send-email\nhttps://github.com/PostHog/mcp\nhttps://github.com/alirezarezvani/claude-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nh"
+    },
+    {
+      "id": "co_agents_tapanshah-ads-audit-claude",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "tapanshah/ads-audit-claude",
+      "run_cmd": "git ls-remote https://github.com/tapanshah/ads-audit-claude.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "https://github.com/googleads/google-ads-mcp\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/gomarble-ai/facebook-ads-mcp-server\nhttps"
+    },
+    {
+      "id": "co_agents_vyralcontent-content-skills",
+      "dept": "business",
+      "lane": "agents",
+      "repo": "vyralcontent/content-skills",
+      "run_cmd": "git ls-remote https://github.com/vyralcontent/content-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "t=profile\nhttps://github.com/guyaga/claude-code-social-media-skill\nhttps://github.com/kimtaeyoon83/mcp-server-youtube-transcript\nhttps://github.com/elevenlabs/elevenlabs-mcp\nhttps:"
+    },
+    {
+      "id": "bu_analytics_googleanalytics-google-analytics-mcp",
+      "dept": "business",
+      "lane": "analytics",
+      "repo": "googleanalytics/google-analytics-mcp",
+      "run_cmd": "git ls-remote https://github.com/googleanalytics/google-analytics-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "analytics",
+        "business",
+        "safe-read"
+      ],
+      "summary": "aakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/gomarble-ai/facebook-ads-mcp-server\nhttps://github.com/tapanshah/ads-audit-claude\nhttps://github."
+    },
+    {
+      "id": "bu_analytics_posthog-mcp",
+      "dept": "business",
+      "lane": "analytics",
+      "repo": "PostHog/mcp",
+      "run_cmd": "git ls-remote https://github.com/PostHog/mcp.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "analytics",
+        "business",
+        "confirm-write"
+      ],
+      "summary": "u/ai-marketing-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/thatrebeccarae/claude-marketing\nhttps://github.com/resend/mcp-s"
+    },
+    {
+      "id": "bu_browser_browser-use-browser-use",
+      "dept": "business",
+      "lane": "browser",
+      "repo": "browser-use/browser-use",
+      "run_cmd": "git ls-remote https://github.com/browser-use/browser-use.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "browser",
+        "business",
+        "safe-read"
+      ],
+      "summary": "com/n8n-io/skills\nhttps://github.com/ComposioHQ/composio\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/activepieces/activepieces\nht"
+    },
+    {
+      "id": "bu_crm_rediumvex-hormozi-sales-cold-outreach-claude",
+      "dept": "business",
+      "lane": "crm",
+      "repo": "rediumvex/hormozi-sales-cold-outreach-claude",
+      "run_cmd": "git ls-remote https://github.com/rediumvex/hormozi-sales-cold-outreach-claude.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "crm",
+        "safe-read"
+      ],
+      "summary": "https://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/evisoft/council\nhttps://github.com/alexsmedile/hormozi-skills\nhttps://github.com/redi"
+    },
+    {
+      "id": "bu_crm_shinzo-labs-hubspot-mcp",
+      "dept": "business",
+      "lane": "crm",
+      "repo": "shinzo-labs/hubspot-mcp",
+      "run_cmd": "git ls-remote https://github.com/shinzo-labs/hubspot-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "crm",
+        "safe-read"
+      ],
+      "summary": "iclaranja/hormozi-ai-skill\nhttps://github.com/wondelai/skills\nhttps://github.com/stripe/agent-toolkit\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nht"
+    },
+    {
+      "id": "bu_marketing_aaron-he-zhu-aaron-marketing-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "aaron-he-zhu/aaron-marketing-skills",
+      "run_cmd": "git ls-remote https://github.com/aaron-he-zhu/aaron-marketing-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "e-builder-skills\nhttps://github.com/openclaudia/openclaudia-skills\nhttps://github.com/czlonkowski/n8n-skills\nhttps://github.com/victor-shulga/marketing-engine-skills\nhttps://github"
+    },
+    {
+      "id": "bu_marketing_agricidaniel-claude-seo",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "AgriciDaniel/claude-seo",
+      "run_cmd": "git ls-remote https://github.com/AgriciDaniel/claude-seo.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "ithub.com/github/spec-kit\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nht"
+    },
+    {
+      "id": "bu_marketing_aminforou-mcp-gsc",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "AminForou/mcp-gsc",
+      "run_cmd": "git ls-remote https://github.com/AminForou/mcp-gsc.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "yze-AI-Adgent/open-seo-mcp-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/iannuttall/seo\nhttps://github.com/seranking/seo-ski"
+    },
+    {
+      "id": "bu_marketing_ccforseo-seo-claude-code-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "ccforseo/seo-claude-code-skills",
+      "run_cmd": "git ls-remote https://github.com/ccforseo/seo-claude-code-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "ills\nhttps://github.com/AminForou/mcp-gsc\nhttps://github.com/dataforseo/mcp-server-typescript\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://gi"
+    },
+    {
+      "id": "bu_marketing_cofoundy-brand-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "cofoundy/brand-skills",
+      "run_cmd": "git ls-remote https://github.com/cofoundy/brand-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "s://code.claude.com/docs/en/quickstart\nhttps://code.claude.com/docs/en/quickstart\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/coreyhaines31/marketingskills\n"
+    },
+    {
+      "id": "bu_marketing_coreyhaines31-marketingskills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "coreyhaines31/marketingskills",
+      "run_cmd": "git ls-remote https://github.com/coreyhaines31/marketingskills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "https://code.claude.com/docs/en/quickstart\nhttps://code.claude.com/docs/en/quickstart\nhttps://github.com/coreyhaines31/marketingskills"
+    },
+    {
+      "id": "bu_marketing_dataforseo-mcp-server-typescript",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "dataforseo/mcp-server-typescript",
+      "run_cmd": "git ls-remote https://github.com/dataforseo/mcp-server-typescript.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/iannuttall/seo\nhttps://github.com/seranking/seo-skills\nhttps://github.com/AminForou/mcp-gsc\nhttps://git"
+    },
+    {
+      "id": "bu_marketing_ericosiu-ai-marketing-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "ericosiu/ai-marketing-skills",
+      "run_cmd": "git ls-remote https://github.com/ericosiu/ai-marketing-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "claude-collection?layout=profile\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/blader/humanizer\nhttps://github.com/zubair-trabzada/ai-marketing-claude\nhttps:/"
+    },
+    {
+      "id": "bu_marketing_iannuttall-seo",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "iannuttall/seo",
+      "run_cmd": "git ls-remote https://github.com/iannuttall/seo.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "//github.com/quegenx/agent-skills\nhttps://github.com/Jakeschincariol/instagram-agent-skill\nhttps://github.com/blacktwist/social-media-skills\nhttps://github.com/social-media-skills/"
+    },
+    {
+      "id": "bu_marketing_mbfinotti-sales-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "mbfinotti/sales-skills",
+      "run_cmd": "git ls-remote https://github.com/mbfinotti/sales-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "foundy/brand-skills\nhttps://github.com/alirezarezvani/claude-skills\nhttps://github.com/wondelai/skills\nhttps://github.com/exa-labs/agent-skills\nhttps://github.com/roerohan/skills\nh"
+    },
+    {
+      "id": "bu_marketing_openclaudia-openclaudia-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "openclaudia/openclaudia-skills",
+      "run_cmd": "git ls-remote https://github.com/openclaudia/openclaudia-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "thub.com/iannuttall/seo\nhttps://github.com/anthropics/skills\nhttps://github.com/nextlevelbuilder/ui-ux-pro-max-skill\nhttps://github.com/paldom/landing-page-builder-skills\nhttps://g"
+    },
+    {
+      "id": "bu_marketing_paldom-landing-page-builder-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "paldom/landing-page-builder-skills",
+      "run_cmd": "git ls-remote https://github.com/paldom/landing-page-builder-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "//github.com/social-media-skills/skills\nhttps://github.com/iannuttall/seo\nhttps://github.com/anthropics/skills\nhttps://github.com/nextlevelbuilder/ui-ux-pro-max-skill\nhttps://githu"
+    },
+    {
+      "id": "bu_marketing_roerohan-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "roerohan/skills",
+      "run_cmd": "git ls-remote https://github.com/roerohan/skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "es31/marketingskills\nhttps://github.com/cofoundy/brand-skills\nhttps://github.com/alirezarezvani/claude-skills\nhttps://github.com/wondelai/skills\nhttps://github.com/exa-labs/agent-s"
+    },
+    {
+      "id": "bu_marketing_ryze-ai-adgent-open-seo-mcp-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "Ryze-AI-Adgent/open-seo-mcp-skills",
+      "run_cmd": "git ls-remote https://github.com/Ryze-AI-Adgent/open-seo-mcp-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "ude-collection?layout=profile\nhttps://github.com/AgriciDaniel/claude-seo\nhttps://github.com/AgriciDaniel/claude-blog\nhttps://github.com/zubair-trabzada/geo-seo-claude\nhttps://githu"
+    },
+    {
+      "id": "bu_marketing_seranking-seo-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "seranking/seo-skills",
+      "run_cmd": "git ls-remote https://github.com/seranking/seo-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "a/geo-seo-claude\nhttps://github.com/Ryze-AI-Adgent/open-seo-mcp-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/iannuttall/seo"
+    },
+    {
+      "id": "bu_marketing_thatrebeccarae-claude-marketing",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "thatrebeccarae/claude-marketing",
+      "run_cmd": "git ls-remote https://github.com/thatrebeccarae/claude-marketing.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "ithub.com/zubair-trabzada/ai-marketing-claude\nhttps://github.com/ericosiu/ai-marketing-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://gi"
+    },
+    {
+      "id": "bu_marketing_twominutereports-marketing-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "twominutereports/marketing-skills",
+      "run_cmd": "git ls-remote https://github.com/twominutereports/marketing-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "ut=profile\nhttps://github.com/gomarble-ai/facebook-ads-mcp-server\nhttps://github.com/tapanshah/ads-audit-claude\nhttps://github.com/googleanalytics/google-analytics-mcp\nhttps://gith"
+    },
+    {
+      "id": "bu_marketing_victor-shulga-marketing-engine-skills",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "victor-shulga/marketing-engine-skills",
+      "run_cmd": "git ls-remote https://github.com/victor-shulga/marketing-engine-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "-ux-pro-max-skill\nhttps://github.com/paldom/landing-page-builder-skills\nhttps://github.com/openclaudia/openclaudia-skills\nhttps://github.com/czlonkowski/n8n-skills\nhttps://github.c"
+    },
+    {
+      "id": "bu_marketing_zubair-trabzada-ai-marketing-claude",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "zubair-trabzada/ai-marketing-claude",
+      "run_cmd": "git ls-remote https://github.com/zubair-trabzada/ai-marketing-claude.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "file\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/blader/humanizer\nhttps://github"
+    },
+    {
+      "id": "bu_marketing_zubair-trabzada-geo-seo-claude",
+      "dept": "business",
+      "lane": "marketing",
+      "repo": "zubair-trabzada/geo-seo-claude",
+      "run_cmd": "git ls-remote https://github.com/zubair-trabzada/geo-seo-claude.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "marketing",
+        "safe-read"
+      ],
+      "summary": "profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/AgriciDaniel/claude-seo\nhttps://github.com/AgriciDaniel/claude-blog\nhttps://g"
+    },
+    {
+      "id": "bu_scraping_assafelovic-gpt-researcher",
+      "dept": "business",
+      "lane": "scraping",
+      "repo": "assafelovic/gpt-researcher",
+      "run_cmd": "git ls-remote https://github.com/assafelovic/gpt-researcher.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "safe-read",
+        "scraping"
+      ],
+      "summary": "irecrawl-mcp-server\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/exa-labs/exa-mcp-server\nhttps://github.com/upstash/context7\nhttps"
+    },
+    {
+      "id": "bu_scraping_firecrawl-firecrawl-mcp-server",
+      "dept": "business",
+      "lane": "scraping",
+      "repo": "firecrawl/firecrawl-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/firecrawl/firecrawl-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "safe-read",
+        "scraping"
+      ],
+      "summary": "premium-my-claude-collection?layout=profile\nhttps://github.com/Panniantong/Agent-Reach\nhttps://github.com/mvanhorn/last30days-skill\nhttps://github.com/safishamsi/graphify\nhttps://g"
+    },
+    {
+      "id": "bu_scraping_microsoft-playwright-mcp",
+      "dept": "business",
+      "lane": "scraping",
+      "repo": "microsoft/playwright-mcp",
+      "run_cmd": "git ls-remote https://github.com/microsoft/playwright-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "safe-read",
+        "scraping"
+      ],
+      "summary": "nt-sdk-python\nhttps://github.com/PipedreamHQ/pipedream\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/integromat/make-mcp-server\nhtt"
+    },
+    {
+      "id": "bu_scraping_unclecode-crawl4ai",
+      "dept": "business",
+      "lane": "scraping",
+      "repo": "unclecode/crawl4ai",
+      "run_cmd": "git ls-remote https://github.com/unclecode/crawl4ai.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "business",
+        "safe-read",
+        "scraping"
+      ],
+      "summary": "gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/exa-labs/exa-mcp-server\nhttps://github.com/upstash/context7\nhttps://github.com/assafelovic/gpt-research"
+    },
+    {
+      "id": "bu_shopify_shopify-dev-mcp",
+      "dept": "business",
+      "lane": "shopify",
+      "repo": "Shopify/dev-mcp",
+      "run_cmd": "git ls-remote https://github.com/Shopify/dev-mcp.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "business",
+        "confirm-write",
+        "shopify"
+      ],
+      "summary": "umroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/shinzo-labs/hubspot-mcp\nhttps://github.com/twentyhq/twenty\nhttps://github.com/supabase-community/supabas"
+    },
+    {
+      "id": "co_agents_21st-dev-magic-mcp",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "21st-dev/magic-mcp",
+      "run_cmd": "git ls-remote https://github.com/21st-dev/magic-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "/premium-my-claude-collection?layout=profile\nhttps://github.com/Lum1104/Understand-Anything\nhttps://github.com/cathrynlavery/diagram-design\nhttps://github.com/GLips/Figma-Context-M"
+    },
+    {
+      "id": "co_agents_affaan-m-everything-claude-code",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "affaan-m/everything-claude-code",
+      "run_cmd": "git ls-remote https://github.com/affaan-m/everything-claude-code.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "tps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/thedotmack/claude-mem\nhttps://github.com/forrestchang/andrej-karpathy-skills\nhttps://gi"
+    },
+    {
+      "id": "co_agents_agricidaniel-claude-blog",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "AgriciDaniel/claude-blog",
+      "run_cmd": "git ls-remote https://github.com/AgriciDaniel/claude-blog.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/AgriciDaniel/claude-seo\nhtt"
+    },
+    {
+      "id": "co_agents_ahrefs-ahrefs-mcp-server",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "ahrefs/ahrefs-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/ahrefs/ahrefs-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "tps://github.com/dataforseo/mcp-server-typescript\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/ccforseo/seo-claude-code-skills\nhtt"
+    },
+    {
+      "id": "co_agents_alirezarezvani-claude-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "alirezarezvani/claude-skills",
+      "run_cmd": "git ls-remote https://github.com/alirezarezvani/claude-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ode.claude.com/docs/en/quickstart\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/cofoundy/brand-skills\nhttps:/"
+    },
+    {
+      "id": "co_agents_anthropics-claude-plugins-official",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "anthropics/claude-plugins-official",
+      "run_cmd": "git ls-remote https://github.com/anthropics/claude-plugins-official.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "tion?layout=profile\nhttps://github.com/thedotmack/claude-mem\nhttps://github.com/forrestchang/andrej-karpathy-skills\nhttps://github.com/affaan-m/everything-claude-code\nhttps://githu"
+    },
+    {
+      "id": "co_agents_anthropics-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "anthropics/skills",
+      "run_cmd": "git ls-remote https://github.com/anthropics/skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ps://github.com/Jakeschincariol/instagram-agent-skill\nhttps://github.com/blacktwist/social-media-skills\nhttps://github.com/social-media-skills/skills\nhttps://github.com/iannuttall/"
+    },
+    {
+      "id": "co_agents_apify-apify-mcp-server",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "apify/apify-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/apify/apify-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "m/upstash/context7\nhttps://github.com/assafelovic/gpt-researcher\nhttps://github.com/unclecode/crawl4ai\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nh"
+    },
+    {
+      "id": "co_agents_blader-humanizer",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "blader/humanizer",
+      "run_cmd": "git ls-remote https://github.com/blader/humanizer.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "m.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/coreyhaines31/marketingsk"
+    },
+    {
+      "id": "co_agents_cathrynlavery-diagram-design",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "cathrynlavery/diagram-design",
+      "run_cmd": "git ls-remote https://github.com/cathrynlavery/diagram-design.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "kaus/impeccable\nhttps://github.com/tt-a1i/archify\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/Lum1104/Understand-Anything\nhttps:/"
+    },
+    {
+      "id": "co_agents_czlonkowski-n8n-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "czlonkowski/n8n-skills",
+      "run_cmd": "git ls-remote https://github.com/czlonkowski/n8n-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "/anthropics/skills\nhttps://github.com/nextlevelbuilder/ui-ux-pro-max-skill\nhttps://github.com/paldom/landing-page-builder-skills\nhttps://github.com/openclaudia/openclaudia-skills\nh"
+    },
+    {
+      "id": "co_agents_dietrichgebert-ponytail",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "DietrichGebert/ponytail",
+      "run_cmd": "git ls-remote https://github.com/DietrichGebert/ponytail.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "amaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/obra/superpowers\nht"
+    },
+    {
+      "id": "co_agents_exa-labs-agent-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "exa-labs/agent-skills",
+      "run_cmd": "git ls-remote https://github.com/exa-labs/agent-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "skills\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/cofoundy/brand-skills\nhttps://github.com/alirezarezvani/claude-skills\nhttps://github.com/wondelai/skills\n"
+    },
+    {
+      "id": "co_agents_exa-labs-exa-mcp-server",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "exa-labs/exa-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/exa-labs/exa-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "30days-skill\nhttps://github.com/safishamsi/graphify\nhttps://github.com/firecrawl/firecrawl-mcp-server\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nht"
+    },
+    {
+      "id": "co_agents_forrestchang-andrej-karpathy-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "forrestchang/andrej-karpathy-skills",
+      "run_cmd": "git ls-remote https://github.com/forrestchang/andrej-karpathy-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "/skills\nhttps://github.com/JuliusBrussee/caveman\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/thedotmack/claude-mem\nhttps://github"
+    },
+    {
+      "id": "co_agents_github-spec-kit",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "github/spec-kit",
+      "run_cmd": "git ls-remote https://github.com/github/spec-kit.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "mium-my-claude-collection?layout=profile\nhttps://github.com/taylorwilsdon/google_workspace_mcp\nhttps://github.com/makenotion/notion-mcp-server\nhttps://github.com/gsd-build/get-shit"
+    },
+    {
+      "id": "co_agents_glips-figma-context-mcp",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "GLips/Figma-Context-MCP",
+      "run_cmd": "git ls-remote https://github.com/GLips/Figma-Context-MCP.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "rchify\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/Lum1104/Understand-Anything\nhttps://github.com/cathrynlavery/diagram-design\nht"
+    },
+    {
+      "id": "co_agents_gsd-build-get-shit-done",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "gsd-build/get-shit-done",
+      "run_cmd": "git ls-remote https://github.com/gsd-build/get-shit-done.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "https://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/taylorwilsdon/google_workspace_mcp\nhttps://github.com/makenotion/notion-mcp-server\nht"
+    },
+    {
+      "id": "co_agents_juliusbrussee-caveman",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "JuliusBrussee/caveman",
+      "run_cmd": "git ls-remote https://github.com/JuliusBrussee/caveman.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "aakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/obra/superpowers\nhttps://github.com/DietrichGebert/ponytail\nhttps://github.com/anthropics/skills\n"
+    },
+    {
+      "id": "co_agents_makenotion-notion-mcp-server",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "makenotion/notion-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/makenotion/notion-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "hub.com/anthropics/claude-plugins-official\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/taylorwilsdon/google_workspace_mcp\nhttps:/"
+    },
+    {
+      "id": "co_agents_mermaid-js-mermaid",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "mermaid-js/mermaid",
+      "run_cmd": "git ls-remote https://github.com/mermaid-js/mermaid.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "//github.com/GLips/Figma-Context-MCP\nhttps://github.com/21st-dev/magic-mcp\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/shadcn-ui/"
+    },
+    {
+      "id": "co_agents_nextlevelbuilder-ui-ux-pro-max-skill",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "run_cmd": "git ls-remote https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "tps://github.com/blacktwist/social-media-skills\nhttps://github.com/social-media-skills/skills\nhttps://github.com/iannuttall/seo\nhttps://github.com/anthropics/skills\nhttps://github."
+    },
+    {
+      "id": "co_agents_obra-superpowers",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "obra/superpowers",
+      "run_cmd": "git ls-remote https://github.com/obra/superpowers.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=pro"
+    },
+    {
+      "id": "co_agents_pamelafox-presentation-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "pamelafox/presentation-skills",
+      "run_cmd": "git ls-remote https://github.com/pamelafox/presentation-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "penclaudia-skills\nhttps://github.com/czlonkowski/n8n-skills\nhttps://github.com/victor-shulga/marketing-engine-skills\nhttps://github.com/aaron-he-zhu/aaron-marketing-skills\nhttps://"
+    },
+    {
+      "id": "co_agents_panniantong-agent-reach",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "Panniantong/Agent-Reach",
+      "run_cmd": "git ls-remote https://github.com/Panniantong/Agent-Reach.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nht"
+    },
+    {
+      "id": "co_agents_pbakaus-impeccable",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "pbakaus/impeccable",
+      "run_cmd": "git ls-remote https://github.com/pbakaus/impeccable.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ut=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/nextlevelbuilder/ui-ux-pro-max-skill\nhttps://github.com/Leonxlnx/taste-ski"
+    },
+    {
+      "id": "co_agents_quegenx-agent-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "quegenx/agent-skills",
+      "run_cmd": "git ls-remote https://github.com/quegenx/agent-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "lirezarezvani/claude-skills\nhttps://github.com/wondelai/skills\nhttps://github.com/exa-labs/agent-skills\nhttps://github.com/roerohan/skills\nhttps://github.com/mbfinotti/sales-skills"
+    },
+    {
+      "id": "co_agents_safishamsi-graphify",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "safishamsi/graphify",
+      "run_cmd": "git ls-remote https://github.com/safishamsi/graphify.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "on?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/Panniantong/Agent-Reach\nhttps://github.com/mvanhorn/last30days-skil"
+    },
+    {
+      "id": "co_agents_santifer-career-ops",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "santifer/career-ops",
+      "run_cmd": "git ls-remote https://github.com/santifer/career-ops.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ssafelovic/gpt-researcher\nhttps://github.com/unclecode/crawl4ai\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/apify/apify-mcp-serve"
+    },
+    {
+      "id": "co_agents_shadcn-ui-ui",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "shadcn-ui/ui",
+      "run_cmd": "git ls-remote https://github.com/shadcn-ui/ui.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "om/cathrynlavery/diagram-design\nhttps://github.com/GLips/Figma-Context-MCP\nhttps://github.com/21st-dev/magic-mcp\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout"
+    },
+    {
+      "id": "co_agents_taylorwilsdon-google-workspace-mcp",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "taylorwilsdon/google_workspace_mcp",
+      "run_cmd": "git ls-remote https://github.com/taylorwilsdon/google_workspace_mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": ".com/affaan-m/everything-claude-code\nhttps://github.com/anthropics/claude-plugins-official\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://githu"
+    },
+    {
+      "id": "co_agents_thedotmack-claude-mem",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "thedotmack/claude-mem",
+      "run_cmd": "git ls-remote https://github.com/thedotmack/claude-mem.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "m/DietrichGebert/ponytail\nhttps://github.com/anthropics/skills\nhttps://github.com/JuliusBrussee/caveman\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\n"
+    },
+    {
+      "id": "co_agents_tt-a1i-archify",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "tt-a1i/archify",
+      "run_cmd": "git ls-remote https://github.com/tt-a1i/archify.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/nextlevelbuilder/ui-ux-pro-max-skill\nhttps://github.com/Leonxlnx/taste-skill\nhttps://github.com/pbakaus/impe"
+    },
+    {
+      "id": "co_agents_upstash-context7",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "upstash/context7",
+      "run_cmd": "git ls-remote https://github.com/upstash/context7.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "shamsi/graphify\nhttps://github.com/firecrawl/firecrawl-mcp-server\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/exa-labs/exa-mcp-se"
+    },
+    {
+      "id": "co_agents_wondelai-skills",
+      "dept": "coding",
+      "lane": "agents",
+      "repo": "wondelai/skills",
+      "run_cmd": "git ls-remote https://github.com/wondelai/skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/coreyhaines31/marketingskills\nhttps://github.com/cofoundy/brand-skills\nhttps://github.com/alirezarezvani/claude-s"
+    },
+    {
+      "id": "co_ast_leonxlnx-taste-skill",
+      "dept": "coding",
+      "lane": "ast",
+      "repo": "Leonxlnx/taste-skill",
+      "run_cmd": "git ls-remote https://github.com/Leonxlnx/taste-skill.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "ast",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "om/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
+    },
+    {
+      "id": "co_ast_lum1104-understand-anything",
+      "dept": "coding",
+      "lane": "ast",
+      "repo": "Lum1104/Understand-Anything",
+      "run_cmd": "git ls-remote https://github.com/Lum1104/Understand-Anything.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "ast",
+        "coding",
+        "safe-read"
+      ],
+      "summary": ".com/Leonxlnx/taste-skill\nhttps://github.com/pbakaus/impeccable\nhttps://github.com/tt-a1i/archify\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps:"
+    },
+    {
+      "id": "co_ast_mvanhorn-last30days-skill",
+      "dept": "coding",
+      "lane": "ast",
+      "repo": "mvanhorn/last30days-skill",
+      "run_cmd": "git ls-remote https://github.com/mvanhorn/last30days-skill.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "ast",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "umroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/Panniantong/Agent-Reach\nhttp"
+    },
+    {
+      "id": "co_agents_activepieces-activepieces",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "activepieces/activepieces",
+      "run_cmd": "git ls-remote https://github.com/activepieces/activepieces.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": ".com/czlonkowski/n8n-skills\nhttps://github.com/n8n-io/skills\nhttps://github.com/ComposioHQ/composio\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttp"
+    },
+    {
+      "id": "co_agents_agricidaniel-claude-ads",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "AgriciDaniel/claude-ads",
+      "run_cmd": "git ls-remote https://github.com/AgriciDaniel/claude-ads.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nht"
+    },
+    {
+      "id": "co_agents_aiwithremy-claude-skills-llm-council",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "aiwithremy/claude-skills-llm-council",
+      "run_cmd": "git ls-remote https://github.com/aiwithremy/claude-skills-llm-council.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "om/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/karpathy/llm-council\nhttps://github."
+    },
+    {
+      "id": "co_agents_alexsmedile-hormozi-skills",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "alexsmedile/hormozi-skills",
+      "run_cmd": "git ls-remote https://github.com/alexsmedile/hormozi-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "claude-council\nhttps://github.com/tenfoldmarc/llm-council-skill\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/evisoft/council\nhttps"
+    },
+    {
+      "id": "co_agents_amgadelgamal-claude-council",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "amgadelgamal/claude-council",
+      "run_cmd": "git ls-remote https://github.com/amgadelgamal/claude-council.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "e\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/karpathy/llm-council\nhttps://github.com/aiwithremy/claude-skills-llm-council\nhttps:"
+    },
+    {
+      "id": "co_agents_anthropics-claude-code-action",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "anthropics/claude-code-action",
+      "run_cmd": "git ls-remote https://github.com/anthropics/claude-code-action.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "dream\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/integromat/make-mcp-server\nhttps://github.com/microsoft/playwright-mcp\nhttps://"
+    },
+    {
+      "id": "co_agents_anthropics-knowledge-work-plugins",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "anthropics/knowledge-work-plugins",
+      "run_cmd": "git ls-remote https://github.com/anthropics/knowledge-work-plugins.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://gith"
+    },
+    {
+      "id": "co_agents_blotato-contentskills",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "blotato/contentskills",
+      "run_cmd": "git ls-remote https://github.com/blotato/contentskills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "-transcript\nhttps://github.com/elevenlabs/elevenlabs-mcp\nhttps://github.com/vyralcontent/content-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\n"
+    },
+    {
+      "id": "co_agents_bmad-code-org-bmad-method",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "bmad-code-org/BMAD-METHOD",
+      "run_cmd": "git ls-remote https://github.com/bmad-code-org/BMAD-METHOD.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "gents\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/VoltAgent/awesome-claude-code-subagents\nhttps://github.com/wshobson/agents\nhttp"
+    },
+    {
+      "id": "co_agents_elevenlabs-elevenlabs-mcp",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "elevenlabs/elevenlabs-mcp",
+      "run_cmd": "git ls-remote https://github.com/elevenlabs/elevenlabs-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "umroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/guyaga/claude-code-social-media-skill\nhttps://github.com/kimtaeyoon83/mcp-server-youtube-transcript\nhttp"
+    },
+    {
+      "id": "co_agents_evisoft-council",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "evisoft/council",
+      "run_cmd": "git ls-remote https://github.com/evisoft/council.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "s-llm-council\nhttps://github.com/amgadelgamal/claude-council\nhttps://github.com/tenfoldmarc/llm-council-skill\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=pr"
+    },
+    {
+      "id": "co_agents_garrytan-gstack",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "garrytan/gstack",
+      "run_cmd": "git ls-remote https://github.com/garrytan/gstack.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "hub.com/twentyhq/twenty\nhttps://github.com/supabase-community/supabase-mcp\nhttps://github.com/Shopify/dev-mcp\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=pr"
+    },
+    {
+      "id": "co_agents_gomarble-ai-facebook-ads-mcp-server",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "gomarble-ai/facebook-ads-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/gomarble-ai/facebook-ads-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "\nhttps://github.com/pipeboard-co/meta-ads-mcp\nhttps://github.com/googleads/google-ads-mcp\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github"
+    },
+    {
+      "id": "co_agents_integromat-make-mcp-server",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "integromat/make-mcp-server",
+      "run_cmd": "git ls-remote https://github.com/integromat/make-mcp-server.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "use\nhttps://github.com/anthropics/claude-agent-sdk-python\nhttps://github.com/PipedreamHQ/pipedream\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps"
+    },
+    {
+      "id": "co_agents_karpathy-llm-council",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "karpathy/llm-council",
+      "run_cmd": "git ls-remote https://github.com/karpathy/llm-council.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "de-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile"
+    },
+    {
+      "id": "co_agents_mattpocock-skills",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "mattpocock/skills",
+      "run_cmd": "git ls-remote https://github.com/mattpocock/skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "/premium-my-claude-collection?layout=profile\nhttps://github.com/VoltAgent/awesome-claude-code-subagents\nhttps://github.com/wshobson/agents\nhttps://github.com/bmad-code-org/BMAD-MET"
+    },
+    {
+      "id": "co_agents_msitarzewski-agency-agents",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "msitarzewski/agency-agents",
+      "run_cmd": "git ls-remote https://github.com/msitarzewski/agency-agents.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "ude-collection?layout=profile\nhttps://github.com/evisoft/council\nhttps://github.com/alexsmedile/hormozi-skills\nhttps://github.com/rediumvex/hormozi-sales-cold-outreach-claude\nhttps"
+    },
+    {
+      "id": "co_agents_n8n-io-skills",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "n8n-io/skills",
+      "run_cmd": "git ls-remote https://github.com/n8n-io/skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "aude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/czlonkowski/n8n-mcp\nhttps://github.com/czlonkowski/n8n"
+    },
+    {
+      "id": "co_agents_pipeboard-co-meta-ads-mcp",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "pipeboard-co/meta-ads-mcp",
+      "run_cmd": "git ls-remote https://github.com/pipeboard-co/meta-ads-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "on?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/AgriciDaniel/claude-ads\nhttps://github.com/Hainrixz/claude-ads\nhttp"
+    },
+    {
+      "id": "co_agents_pipedreamhq-pipedream",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "PipedreamHQ/pipedream",
+      "run_cmd": "git ls-remote https://github.com/PipedreamHQ/pipedream.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "m-my-claude-collection?layout=profile\nhttps://github.com/activepieces/activepieces\nhttps://github.com/browser-use/browser-use\nhttps://github.com/anthropics/claude-agent-sdk-python\n"
+    },
+    {
+      "id": "co_agents_resend-mcp-send-email",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "resend/mcp-send-email",
+      "run_cmd": "git ls-remote https://github.com/resend/mcp-send-email.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "agents",
+        "coding",
+        "confirm-write"
+      ],
+      "summary": "aude\nhttps://github.com/ericosiu/ai-marketing-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/thatrebeccarae/claude-marketing\n"
+    },
+    {
+      "id": "co_agents_stripe-agent-toolkit",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "stripe/agent-toolkit",
+      "run_cmd": "git ls-remote https://github.com/stripe/agent-toolkit.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "l/premium-my-claude-collection?layout=profile\nhttps://github.com/anthropics/knowledge-work-plugins\nhttps://github.com/viclaranja/hormozi-ai-skill\nhttps://github.com/wondelai/skills"
+    },
+    {
+      "id": "co_agents_supabase-community-supabase-mcp",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "supabase-community/supabase-mcp",
+      "run_cmd": "git ls-remote https://github.com/supabase-community/supabase-mcp.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "e/agent-toolkit\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/shinzo-labs/hubspot-mcp\nhttps://github.com/twentyhq/twenty\nhttps://gi"
+    },
+    {
+      "id": "co_agents_tenfoldmarc-llm-council-skill",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "tenfoldmarc/llm-council-skill",
+      "run_cmd": "git ls-remote https://github.com/tenfoldmarc/llm-council-skill.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "de-collection?layout=profile\nhttps://github.com/karpathy/llm-council\nhttps://github.com/aiwithremy/claude-skills-llm-council\nhttps://github.com/amgadelgamal/claude-council\nhttps://"
+    },
+    {
+      "id": "co_agents_twentyhq-twenty",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "twentyhq/twenty",
+      "run_cmd": "git ls-remote https://github.com/twentyhq/twenty.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "github.com/wondelai/skills\nhttps://github.com/stripe/agent-toolkit\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/shinzo-labs/hubspo"
+    },
+    {
+      "id": "co_agents_viclaranja-hormozi-ai-skill",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "viclaranja/hormozi-ai-skill",
+      "run_cmd": "git ls-remote https://github.com/viclaranja/hormozi-ai-skill.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/anthropics/knowledge-work-plugins\nhttps:"
+    },
+    {
+      "id": "co_agents_voltagent-awesome-claude-code-subagents",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "VoltAgent/awesome-claude-code-subagents",
+      "run_cmd": "git ls-remote https://github.com/VoltAgent/awesome-claude-code-subagents.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "mvex/hormozi-sales-cold-outreach-claude\nhttps://github.com/msitarzewski/agency-agents\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com"
+    },
+    {
+      "id": "co_agents_wshobson-agents",
+      "dept": "youtube",
+      "lane": "agents",
+      "repo": "wshobson/agents",
+      "run_cmd": "git ls-remote https://github.com/wshobson/agents.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "agents",
+        "coding",
+        "safe-read"
+      ],
+      "summary": "aude\nhttps://github.com/msitarzewski/agency-agents\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/VoltAgent/awesome-claude-code-suba"
+    },
+    {
+      "id": "yo_edit_remotion-dev-remotion",
+      "dept": "youtube",
+      "lane": "edit",
+      "repo": "remotion-dev/remotion",
+      "run_cmd": "git ls-remote https://github.com/remotion-dev/remotion.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "edit",
+        "safe-read",
+        "youtube"
+      ],
+      "summary": "out=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/charlie947/social-media-skills\nhttps://github.com/heygen-com/hyperframes\n"
+    },
+    {
+      "id": "yo_ingest_kimtaeyoon83-mcp-server-youtube-transcript",
+      "dept": "youtube",
+      "lane": "ingest",
+      "repo": "kimtaeyoon83/mcp-server-youtube-transcript",
+      "run_cmd": "git ls-remote https://github.com/kimtaeyoon83/mcp-server-youtube-transcript.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "confirm-write",
+        "ingest",
+        "youtube"
+      ],
+      "summary": ".com/gitroomhq/postiz-app\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/guyaga/claude-code-social-media-skill\nhttps://github.com/ki"
+    },
+    {
+      "id": "yt_ig_instagrapi",
+      "dept": "youtube",
+      "lane": "instagram",
+      "repo": "subzeroid/instagrapi",
+      "run_cmd": "python -m instagrapi",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "instagram",
+        "social",
+        "reels"
+      ],
+      "summary": "Instagram Reels/media automation (owner handles thumbnails)."
+    },
+    {
+      "id": "yo_motion_heygen-com-hyperframes",
+      "dept": "youtube",
+      "lane": "motion",
+      "repo": "heygen-com/hyperframes",
+      "run_cmd": "git ls-remote https://github.com/heygen-com/hyperframes.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "motion",
+        "safe-read",
+        "youtube"
+      ],
+      "summary": "ad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.com/charlie947/social-media-skills\nh"
+    },
+    {
+      "id": "yo_upload_blacktwist-social-media-skills",
+      "dept": "youtube",
+      "lane": "upload",
+      "repo": "blacktwist/social-media-skills",
+      "run_cmd": "git ls-remote https://github.com/blacktwist/social-media-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "safe-read",
+        "upload",
+        "youtube"
+      ],
+      "summary": "ps://github.com/roerohan/skills\nhttps://github.com/mbfinotti/sales-skills\nhttps://github.com/quegenx/agent-skills\nhttps://github.com/Jakeschincariol/instagram-agent-skill\nhttps://g"
+    },
+    {
+      "id": "yo_upload_charlie947-social-media-skills",
+      "dept": "youtube",
+      "lane": "upload",
+      "repo": "charlie947/social-media-skills",
+      "run_cmd": "git ls-remote https://github.com/charlie947/social-media-skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "safe-read",
+        "upload",
+        "youtube"
+      ],
+      "summary": "s/marketing-skills\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://g"
+    },
+    {
+      "id": "yo_upload_gitroomhq-postiz-app",
+      "dept": "youtube",
+      "lane": "upload",
+      "repo": "gitroomhq/postiz-app",
+      "run_cmd": "git ls-remote https://github.com/gitroomhq/postiz-app.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "confirm-write",
+        "upload",
+        "youtube"
+      ],
+      "summary": "m/l/premium-my-claude-collection?layout=profile\nhttps://github.com/charlie947/social-media-skills\nhttps://github.com/heygen-com/hyperframes\nhttps://github.com/remotion-dev/remotion"
+    },
+    {
+      "id": "yo_upload_guyaga-claude-code-social-media-skill",
+      "dept": "youtube",
+      "lane": "upload",
+      "repo": "guyaga/claude-code-social-media-skill",
+      "run_cmd": "git ls-remote https://github.com/guyaga/claude-code-social-media-skill.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "safe-read",
+        "upload",
+        "youtube"
+      ],
+      "summary": "frames\nhttps://github.com/remotion-dev/remotion\nhttps://github.com/gitroomhq/postiz-app\nhttps://usamaakrm.gumroad.com/l/premium-my-claude-collection?layout=profile\nhttps://github.c"
+    },
+    {
+      "id": "yo_upload_jakeschincariol-instagram-agent-skill",
+      "dept": "youtube",
+      "lane": "upload",
+      "repo": "Jakeschincariol/instagram-agent-skill",
+      "run_cmd": "git ls-remote https://github.com/Jakeschincariol/instagram-agent-skill.git HEAD",
+      "tier": "CONFIRM_WRITE",
+      "tags": [
+        "confirm-write",
+        "upload",
+        "youtube"
+      ],
+      "summary": "kills\nhttps://github.com/exa-labs/agent-skills\nhttps://github.com/roerohan/skills\nhttps://github.com/mbfinotti/sales-skills\nhttps://github.com/quegenx/agent-skills\nhttps://github.c"
+    },
+    {
+      "id": "yo_upload_social-media-skills-skills",
+      "dept": "youtube",
+      "lane": "upload",
+      "repo": "social-media-skills/skills",
+      "run_cmd": "git ls-remote https://github.com/social-media-skills/skills.git HEAD",
+      "tier": "SAFE_READ",
+      "tags": [
+        "safe-read",
+        "upload",
+        "youtube"
+      ],
+      "summary": ".com/mbfinotti/sales-skills\nhttps://github.com/quegenx/agent-skills\nhttps://github.com/Jakeschincariol/instagram-agent-skill\nhttps://github.com/blacktwist/social-media-skills\nhttps"
+    }
+  ]
+}

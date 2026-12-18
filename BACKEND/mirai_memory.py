@@ -76,6 +76,32 @@ class MiraiMemoryStore:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS reminders (
+                    id TEXT PRIMARY KEY,
+                    text TEXT NOT NULL,
+                    due_at TEXT NOT NULL,
+                    done INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scheduled_jobs (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    prompt TEXT NOT NULL DEFAULT '',
+                    schedule TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    last_run_at TEXT NOT NULL DEFAULT '',
+                    last_result TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
 
     _TASK_TRANSITIONS = {
         "queued": {"running", "paused", "cancelled", "failed"},
@@ -118,6 +144,117 @@ class MiraiMemoryStore:
         with self._session() as conn:
             rows = conn.execute("SELECT * FROM agent_tasks ORDER BY updated_at DESC LIMIT ?", (max(1, min(int(limit), 100)),)).fetchall()
         return [self._task_from_row(row) for row in rows]
+
+    def list_memories(self, scope: str = "global", limit: int = 50) -> list[dict[str, Any]]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT scope, key, content, updated_at FROM memories WHERE scope = ? ORDER BY updated_at DESC LIMIT ?",
+                ((scope or "global")[:64], max(1, min(int(limit), 100))),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_memory(self, scope: str, key: str) -> bool:
+        with self._session() as conn:
+            cur = conn.execute(
+                "DELETE FROM memories WHERE scope = ? AND key = ?",
+                ((scope or "global")[:64], (key or "")[:128]),
+            )
+            return cur.rowcount > 0
+
+    @staticmethod
+    def _reminder_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"], "text": row["text"], "due_at": row["due_at"],
+            "done": bool(row["done"]), "created_at": row["created_at"],
+        }
+
+    def create_reminder(self, text: str, due_at: str) -> dict[str, Any]:
+        clean = (text or "").strip()[:2000]
+        if not clean:
+            raise ValueError("Reminder text cannot be empty.")
+        due = datetime.fromisoformat((due_at or "").strip().replace("Z", "+00:00"))
+        rid = uuid.uuid4().hex
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO reminders (id, text, due_at, done, created_at) VALUES (?, ?, ?, 0, ?)",
+                (rid, clean, due.isoformat(timespec="seconds"), now),
+            )
+            row = conn.execute("SELECT * FROM reminders WHERE id = ?", (rid,)).fetchone()
+        return self._reminder_from_row(row)
+
+    def list_reminders(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM reminders ORDER BY due_at ASC LIMIT ?",
+                (max(1, min(int(limit), 100)),),
+            ).fetchall()
+        return [self._reminder_from_row(row) for row in rows]
+
+    def set_reminder_done(self, reminder_id: str, done: bool) -> Optional[dict[str, Any]]:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE reminders SET done = ? WHERE id = ?",
+                (1 if done else 0, (reminder_id or "")[:64]),
+            )
+            row = conn.execute("SELECT * FROM reminders WHERE id = ?", ((reminder_id or "")[:64],)).fetchone()
+        return self._reminder_from_row(row) if row else None
+
+    def delete_reminder(self, reminder_id: str) -> bool:
+        with self._session() as conn:
+            cur = conn.execute("DELETE FROM reminders WHERE id = ?", ((reminder_id or "")[:64],))
+            return cur.rowcount > 0
+
+    @staticmethod
+    def _job_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"], "name": row["name"], "kind": row["kind"], "prompt": row["prompt"],
+            "schedule": row["schedule"], "enabled": bool(row["enabled"]),
+            "last_run_at": row["last_run_at"], "last_result": row["last_result"],
+            "created_at": row["created_at"],
+        }
+
+    def create_job(self, name: str, kind: str, prompt: str, schedule: str) -> dict[str, Any]:
+        clean_name = (name or "").strip()[:200]
+        clean_schedule = (schedule or "").strip()[:120]
+        if not clean_name or not clean_schedule:
+            raise ValueError("Job name and schedule cannot be empty.")
+        clean_kind = kind if kind in {"prompt", "morning_brief"} else "prompt"
+        job_id = uuid.uuid4().hex
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO scheduled_jobs (id, name, kind, prompt, schedule, enabled, last_run_at, last_result, created_at) VALUES (?, ?, ?, ?, ?, 1, '', '', ?)",
+                (job_id, clean_name, clean_kind, (prompt or "")[:4000], clean_schedule, now),
+            )
+            row = conn.execute("SELECT * FROM scheduled_jobs WHERE id = ?", (job_id,)).fetchone()
+        return self._job_from_row(row)
+
+    def list_jobs(self) -> list[dict[str, Any]]:
+        with self._session() as conn:
+            rows = conn.execute("SELECT * FROM scheduled_jobs ORDER BY created_at DESC").fetchall()
+        return [self._job_from_row(row) for row in rows]
+
+    def delete_job(self, job_id: str) -> bool:
+        with self._session() as conn:
+            cur = conn.execute("DELETE FROM scheduled_jobs WHERE id = ?", ((job_id or "")[:64],))
+            return cur.rowcount > 0
+
+    def record_job_run(self, job_id: str, result_text: str, disable_once: bool = False) -> Optional[dict[str, Any]]:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._session() as conn:
+            if disable_once:
+                conn.execute(
+                    "UPDATE scheduled_jobs SET last_run_at = ?, last_result = ?, enabled = 0 WHERE id = ?",
+                    (now, (result_text or "")[:500], (job_id or "")[:64]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE scheduled_jobs SET last_run_at = ?, last_result = ? WHERE id = ?",
+                    (now, (result_text or "")[:500], (job_id or "")[:64]),
+                )
+            row = conn.execute("SELECT * FROM scheduled_jobs WHERE id = ?", ((job_id or "")[:64],)).fetchone()
+        return self._job_from_row(row) if row else None
 
     def update_task(self, task_id: str, *, status: Optional[str] = None, plan: Any = None,
                     checkpoint: Any = None, result: Any = None, error: Optional[str] = None) -> Optional[dict[str, Any]]:

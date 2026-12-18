@@ -31,6 +31,9 @@ import {
   Hexagon,
   Orbit,
   Flame,
+  Bell,
+  Command,
+  LayoutGrid,
 } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import MiraiOrb from './components/MiraiOrb';
@@ -39,6 +42,11 @@ import MiraiConversationModal from './components/MiraiConversationModal';
 import MiraiBootSplash from './components/MiraiBootSplash';
 import WelcomeTour from './components/WelcomeTour';
 import OrbPersonaController from './components/OrbPersonaController';
+import SystemPulse from './components/SystemPulse';
+import CommandPalette from './components/CommandPalette';
+import WorkspaceHub from './components/WorkspaceHub';
+import MicButton from './components/MicButton';
+import { BrainNotesPanel, MemoryPanel, RoutinesPanel, ShortcutsPanel } from './components/MemoryRoutines';
 import { AuroraText, BorderTrail, Magnetic, DecryptScramble } from './components/MotionPrimitives';
 import { runMiraiCloudAgent } from './services/miraiCloudAgent';
 import { speakMiraiText, stopMiraiSpeech } from './services/miraiVoice';
@@ -62,7 +70,6 @@ const LOCAL_API_BASE =
   typeof window !== 'undefined' && window.location.port === '8765'
     ? ''
     : 'http://127.0.0.1:8765';
-const API_BASE = LOCAL_API_BASE;
 const SEARCH_API_BASE = LOCAL_API_BASE;
 
 function needsLiveWebSearch(text) {
@@ -196,17 +203,6 @@ const INITIAL_PROJECTS = [
       { id: 'pc-2', title: 'Shader Optimization', messages: [] },
     ],
   },
-  {
-    id: 'p-openmausbot',
-    name: 'OpenMausBot · NVIDIA NIM',
-    sharedMemory: [
-      'OpenMausBotV2 companion repository: https://github.com/harmanhanjra/OpenMausBotV2',
-      'Coming soon: OpenMausBot desktop companion integration. See the upstream project for platform support.',
-      'Use NVIDIA NIM as the model provider. Add the user’s NVIDIA key only in OpenMausBot → App Settings, then choose an NVIDIA model for the bot.',
-      'MIRAI does not read, copy, or share the NVIDIA key. Do not enable Box or Composio services without explicit user approval.',
-    ],
-    chats: [{ id: 'pc-openmausbot', title: 'NVIDIA Agent Team', messages: [] }],
-  },
 ];
 
 const INITIAL_CHATS = [
@@ -226,13 +222,8 @@ function loadSaved(key, fallback) {
 function loadProjects() {
   const projects = loadSaved('mirai_projects', INITIAL_PROJECTS);
   if (!Array.isArray(projects)) return INITIAL_PROJECTS;
-  if (
-    projects.some((project) => project?.id === 'p-openmausbot') ||
-    localStorage.getItem('mirai_openmausbot_project_dismissed') === '1'
-  ) {
-    return projects;
-  }
-  return [...projects, INITIAL_PROJECTS.find((project) => project.id === 'p-openmausbot')];
+  // Drop the removed OpenMausBot companion project from saved state.
+  return projects.filter((project) => project?.id !== 'p-openmausbot');
 }
 
 function buildOfflineFallback(prompt, _projectContext, userName) {
@@ -275,13 +266,20 @@ export default function App() {
   const [statusText, setStatusText] = useState('Thinking...');
   const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');
   const [orbDesign, setOrbDesign] = useState(() => getSavedOrbDesign());
+  // Roamies-style pre-setup wizard (MIRAI version): look + size preview before first run completes.
+  const [previewDesign, setPreviewDesign] = useState(() => getSavedOrbDesign());
+  const [previewSize, setPreviewSize] = useState('default');
+  const [companionOn, setCompanionOn] = useState(() => {
+    try { return localStorage.getItem('mirai_companion_orb') === '1'; } catch { return false; }
+  });
+  const PRESETUP_LINES = { hex: 'AT YOUR SERVICE.', singularity: 'READY WHEN YOU ARE.', fiery: "LET'S GO HOT." };
   const [persona, setPersona] = useState(() => localStorage.getItem('mirai_persona') || 'casual');
   const [manualVariant, setManualVariant] = useState('still');
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
-  const [cmdOpen, setCmdOpen] = useState(false);
-  const [cmdQuery, setCmdQuery] = useState('');
   const [graphOpen, setGraphOpen] = useState(false);
+  const [hubOpen, setHubOpen] = useState(false);
+  const [hubTab, setHubTab] = useState('overview');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState('look');
   const [miraiConvOpen, setMiraiConvOpen] = useState(false);
@@ -304,6 +302,8 @@ export default function App() {
     web_search: false,
     browser_automation: false,
     device_control: false,
+    voice_audio: false,
+    screen_vision: false,
   });
   const devicePlatform = useMemo(() => detectDevicePlatform(), []);
   const [cloudConfig, setCloudConfig] = useState(() => {
@@ -352,6 +352,27 @@ export default function App() {
     try { localStorage.setItem('mirai_cloud_config', JSON.stringify(cloudConfig)); } catch {}
   }, [cloudConfig]);
 
+  const [backendUrl, setBackendUrl] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mirai_backend_url');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    // Default: same-origin when hosted on https, otherwise http://127.0.0.1:8765
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      return window.location.origin;
+    }
+    return 'http://127.0.0.1:8765';
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('mirai_backend_url', JSON.stringify(backendUrl)); } catch {}
+  }, [backendUrl]);
+
+  const openHub = useCallback((tab = 'overview') => {
+    setHubTab(tab);
+    setHubOpen(true);
+  }, []);
+
   const saveUserName = (e) => {
     e.preventDefault();
     const clean = nameDraft.trim();
@@ -359,6 +380,9 @@ export default function App() {
     localStorage.setItem('mirai_user_name', clean);
     setUserName(clean);
     setNameDraft('');
+    setOrbDesign(previewDesign);
+    setCompanionOn(previewSize === 'companion');
+    try { localStorage.setItem('mirai_companion_orb', previewSize === 'companion' ? '1' : '0'); } catch {}
     setEditingName(false);
     speakText(`Hello ${clean}. Mirai core is online.`);
   };
@@ -385,7 +409,81 @@ export default function App() {
   );
 
   const hasMessages = activeThread.messages.length > 0;
-  const isOpenMausBotProject = activeRef.type === 'project' && activeRef.projectId === 'p-openmausbot';
+
+  // Ultron ApprovalBell (MIRAI style): pending device confirmations across chats.
+  const firstPending = useMemo(() => {
+    const findIn = (msgs) => (msgs || []).find((m) => m.pendingConfirmation);
+    for (const c of chats) {
+      const hit = findIn(c.messages);
+      if (hit) return { type: 'chat', chatId: c.id, msgId: hit.id };
+    }
+    for (const p of projects) {
+      for (const c of p.chats || []) {
+        const hit = findIn(c.messages);
+        if (hit) return { type: 'project', projectId: p.id, chatId: c.id, msgId: hit.id };
+      }
+    }
+    return null;
+  }, [chats, projects]);
+  const pendingCount = useMemo(() => {
+    let n = 0;
+    const scan = (msgs) => (msgs || []).forEach((m) => { if (m.pendingConfirmation) n += 1; });
+    chats.forEach((c) => scan(c.messages));
+    projects.forEach((p) => (p.chats || []).forEach((c) => scan(c.messages)));
+    return n;
+  }, [chats, projects]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Deep links: ?go=hub|vision|agents|pilot|vault|memory|routines|permissions|stats|palette|…
+  useEffect(() => {
+    try {
+      const go = new URLSearchParams(window.location.search).get('go');
+      if (!go) return;
+      const hubMap = {
+        hub: 'overview',
+        overview: 'overview',
+        vision: 'vision',
+        agents: 'agents',
+        pilot: 'device',
+        browser: 'device',
+        device: 'device',
+        vault: 'vault',
+        departments: 'vault',
+        skills: 'vault',
+      };
+      const sectionMap = {
+        appearance: 'look',
+        companion: 'look',
+        memory: 'memory',
+        routines: 'routines',
+        shortcuts: 'shortcuts',
+        permissions: 'permissions',
+        voice: 'permissions',
+        mic: 'permissions',
+        connection: 'connection',
+        channels: 'connection',
+        install: 'install',
+      };
+      if (go === 'palette') {
+        setPaletteOpen(true);
+        return;
+      }
+      if (go === 'stats' || go === 'pulse') {
+        window.dispatchEvent(new CustomEvent('mirai:expand-pulse'));
+        return;
+      }
+      if (hubMap[go]) {
+        openHub(hubMap[go]);
+        return;
+      }
+      const section = sectionMap[go];
+      if (section) {
+        setSettingsOpen(true);
+        setSettingsSection(section);
+        setTimeout(() => document.getElementById(`settings-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 350);
+      }
+    } catch {}
+  }, [openHub]);
   const activeTheme = THEMES[theme] || THEMES.red;
   const isGenerating = phase === 'thinking' || phase === 'finding';
 
@@ -400,7 +498,7 @@ export default function App() {
       return;
     }
     try {
-      const h2 = await fetch(`${SEARCH_API_BASE}/health`, {
+      const h2 = await fetch(`${backendUrl}/health`, {
         signal: AbortSignal.timeout(1200),
       });
       if (h2.ok) {
@@ -423,7 +521,7 @@ export default function App() {
     } catch {
       // Offline local backend; browser/cloud modes remain available
     }
-  }, [cloudConfig.mode]);
+  }, [backendUrl, cloudConfig.mode]);
 
   useEffect(() => {
     fetchHealth();
@@ -470,9 +568,10 @@ export default function App() {
     const onKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setCmdOpen((o) => !o);
+        setPaletteOpen((o) => !o);
       } else if (e.key === 'Escape') {
-        setCmdOpen(false);
+        setPaletteOpen(false);
+        setHubOpen(false);
         setGraphOpen(false);
         setSettingsOpen(false);
       }
@@ -522,7 +621,7 @@ export default function App() {
     const bp = await queryBrowserPermissions();
     setBrowserPerms(bp);
     try {
-      const res = await fetch(`${SEARCH_API_BASE}/api/permissions`, {
+      const res = await fetch(`${backendUrl}/api/permissions`, {
         signal: AbortSignal.timeout(1200),
       });
       if (res.ok) {
@@ -530,7 +629,7 @@ export default function App() {
         if (data.permissions) setBackendPerms(data.permissions);
       }
     } catch {}
-  }, []);
+  }, [backendUrl]);
 
   useEffect(() => {
     if (settingsOpen) {
@@ -561,7 +660,7 @@ export default function App() {
     const nextVal = !backendPerms[key];
     setBackendPerms((prev) => ({ ...prev, [key]: nextVal }));
     try {
-      await fetch(`${SEARCH_API_BASE}/api/permissions`, {
+      await fetch(`${backendUrl}/api/permissions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ permissions: { [key]: nextVal } }),
@@ -573,7 +672,7 @@ export default function App() {
     const nextBrowser = await requestAllBrowserPermissions();
     setBrowserPerms(nextBrowser);
     try {
-      const res = await fetch(`${SEARCH_API_BASE}/api/permissions`, {
+      const res = await fetch(`${backendUrl}/api/permissions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ grant_all: true }),
@@ -628,6 +727,30 @@ export default function App() {
       setChats((prev) =>
         prev.map((c) =>
           c.id === target.chatId ? { ...c, messages: [...c.messages, msg] } : c
+        )
+      );
+    }
+  };
+
+  const updateMessage = (target, msgId, patch) => {
+    const applyPatch = (m) => (m.id === msgId ? { ...m, ...patch } : m);
+    if (target.type === 'project') {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === target.projectId
+            ? {
+                ...p,
+                chats: p.chats.map((c) =>
+                  c.id === target.chatId ? { ...c, messages: c.messages.map(applyPatch) } : c
+                ),
+              }
+            : p
+        )
+      );
+    } else {
+      setChats((prev) =>
+        prev.map((c) =>
+          c.id === target.chatId ? { ...c, messages: c.messages.map(applyPatch) } : c
         )
       );
     }
@@ -716,6 +839,8 @@ export default function App() {
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    let streamMsgId = null;
+    let streamText = '';
 
     try {
       const result = await runMiraiCloudAgent({
@@ -727,7 +852,7 @@ export default function App() {
         activeThread,
         cloudConfig,
         brain: activeBrain,
-        localApiBase: API_BASE,
+        localApiBase: backendUrl,
         localSearchBase: SEARCH_API_BASE,
         needsWeb: needsLiveWebSearch(displayPrompt),
         onStep: (stepText) => {
@@ -736,13 +861,32 @@ export default function App() {
           setPhase('thinking');
         },
         signal: ctrl.signal,
+        onToken: (delta) => {
+          if (cancelledRef.current || !delta) return;
+          if (!streamMsgId) {
+            streamMsgId = `msg-${Date.now()}`;
+            appendMessage(target, {
+              id: streamMsgId,
+              role: 'ultron',
+              title: '',
+              subtitle: '',
+              body: '',
+              items: [],
+              highlights: [],
+              pendingConfirmation: null,
+            });
+          }
+          streamText += delta;
+          updateMessage(target, streamMsgId, { body: streamText });
+          setPhase('saying');
+        },
       });
 
       if (cancelledRef.current) return;
 
       if (result) {
         const reply = {
-          id: `msg-${Date.now()}`,
+          id: streamMsgId || `msg-${Date.now()}`,
           role: 'ultron',
           title: result.title || '',
           subtitle: result.subtitle || '',
@@ -750,8 +894,13 @@ export default function App() {
           items: result.items || [],
           highlights: [],
           pendingConfirmation: result.pendingConfirmation || null,
+          effort: result.effort || '',
         };
-        appendMessage(target, reply);
+        if (streamMsgId) {
+          updateMessage(target, streamMsgId, reply);
+        } else {
+          appendMessage(target, reply);
+        }
         setPhase('results');
         // Do not speak infrastructure/configuration errors as if they were an answer.
         if (!['unavailable', 'configuration-required'].includes(result.transport)) {
@@ -794,7 +943,7 @@ export default function App() {
   const switchBrain = async (brainId) => {
     setActiveBrain(brainId);
     try {
-      await fetch(`${API_BASE}/brain/switch`, {
+      await fetch(`${backendUrl}/brain/switch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brain: brainId }),
@@ -808,7 +957,7 @@ export default function App() {
     const next = !killSwitch;
     setKillSwitch(next);
     try {
-      await fetch(`${API_BASE}/kill-switch`, {
+      await fetch(`${backendUrl}/kill-switch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ engaged: next }),
@@ -820,7 +969,7 @@ export default function App() {
 
   const handleConfirmToken = async (msgId, token, approve) => {
     try {
-      const res = await fetch(`${API_BASE}/confirm`, {
+      const res = await fetch(`${backendUrl}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, approve }),
@@ -889,9 +1038,6 @@ export default function App() {
 
   const deleteProject = (e, projectId) => {
     e.stopPropagation();
-    if (projectId === 'p-openmausbot') {
-      localStorage.setItem('mirai_openmausbot_project_dismissed', '1');
-    }
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
     if (activeRef.type === 'project' && activeRef.projectId === projectId && chats[0]) {
       setActiveRef({ type: 'chat', chatId: chats[0].id });
@@ -944,13 +1090,13 @@ export default function App() {
         activeThread,
         cloudConfig,
         brain: activeBrain,
-        localApiBase: API_BASE,
+        localApiBase: backendUrl,
         localSearchBase: SEARCH_API_BASE,
         needsWeb: needsLiveWebSearch(prompt),
         onStep,
         signal,
       }),
-    [activeBrain, activeProject, activeThread, cloudConfig, persona, userName]
+    [activeBrain, activeProject, activeThread, backendUrl, cloudConfig, persona, userName]
   );
 
   return (
@@ -1031,20 +1177,6 @@ export default function App() {
                       {p.name}
                     </span>
                     <div className="row-actions">
-                      {p.id === 'p-openmausbot' && (
-                        <button
-                          type="button"
-                          className="mini-icon-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            window.open('https://github.com/harmanhanjra/OpenMausBotV2', '_blank', 'noopener,noreferrer');
-                          }}
-                          title="Open the OpenMausBotV2 GitHub repository"
-                          aria-label="Open the OpenMausBotV2 GitHub repository"
-                        >
-                          <ExternalLink size={12} />
-                        </button>
-                      )}
                       <button
                         type="button"
                         className="mini-icon-btn"
@@ -1132,6 +1264,14 @@ export default function App() {
               <button
                 type="button"
                 className="user-profile-btn"
+                onClick={() => openHub('overview')}
+              >
+                <LayoutGrid size={13} />
+                <span>Workspace Hub</span>
+              </button>
+              <button
+                type="button"
+                className="user-profile-btn"
                 onClick={() => {
                   setNameDraft(userName);
                   setEditingName(true);
@@ -1183,6 +1323,45 @@ export default function App() {
             </button>
             <button
               type="button"
+              className="icon-btn approval-btn"
+              aria-label="Pending approvals"
+              title={pendingCount ? `${pendingCount} pending approval(s)` : 'No pending approvals'}
+              onClick={() => {
+                if (!firstPending) return;
+                setActiveRef(
+                  firstPending.type === 'project'
+                    ? { type: 'project', projectId: firstPending.projectId, chatId: firstPending.chatId }
+                    : { type: 'chat', chatId: firstPending.chatId }
+                );
+                setSidebarOpen(true);
+                setTimeout(() => {
+                  document.getElementById(`msg-${firstPending.msgId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 350);
+              }}
+            >
+              <Bell size={15} />
+              {pendingCount > 0 && <span className="approval-badge">{pendingCount}</span>}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => openHub('overview')}
+              aria-label="Open workspace hub"
+              title="Workspace Hub (Stats, Vision, Agents, Pilot, Skills)"
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+              title="Command palette (Ctrl+K)"
+            >
+              <Command size={15} />
+            </button>
+            <button
+              type="button"
               className="icon-btn"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open settings"
@@ -1193,7 +1372,65 @@ export default function App() {
           </div>
         </header>
 
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          actions={[
+            { id: 'new-chat', group: 'Actions', label: 'New Chat', hint: 'Fresh thread', onSelect: () => createNewChat() },
+            { id: 'new-project', group: 'Actions', label: 'New Project', hint: 'Shared memory', onSelect: () => createNewProject() },
+            { id: 'conversation', group: 'Actions', label: 'Open MIRAI Conversation Mode', hint: 'Voice orb', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
+            { id: 'brief', group: 'Actions', label: 'Morning Brief', hint: 'Instant', onSelect: () => { void sendPrompt('morning brief'); } },
+            { id: 'time', group: 'Actions', label: 'What time is it?', hint: 'Instant', onSelect: () => { void sendPrompt('what time is it'); } },
+            { id: 'lock', group: 'Actions', label: 'Lock this PC', hint: 'Instant · gated', onSelect: () => { void sendPrompt('lock my pc'); } },
+            { id: 'hub-overview', group: 'Workspace Hub', label: 'Workspace Hub · Stats & Channels', hint: 'Overview', onSelect: () => openHub('overview') },
+            { id: 'hub-vision', group: 'Workspace Hub', label: 'Screen Vision Capture', hint: 'Camera', onSelect: () => openHub('vision') },
+            { id: 'hub-agents', group: 'Workspace Hub', label: 'Agents, Queue & Approvals', hint: 'Autonomy', onSelect: () => openHub('agents') },
+            { id: 'hub-device', group: 'Workspace Hub', label: 'Pilot UIA, Browser & Wake Word', hint: 'Device', onSelect: () => openHub('device') },
+            { id: 'hub-vault', group: 'Workspace Hub', label: 'Skills & Department Vault', hint: 'Catalog', onSelect: () => openHub('vault') },
+            { id: 'pulse', group: 'Workspace Hub', label: 'Expand System Pulse', hint: 'Live HUD', onSelect: () => window.dispatchEvent(new CustomEvent('mirai:expand-pulse')) },
+            { id: 'neural-graph', group: 'Workspace Hub', label: 'Toggle Neural Graph', hint: 'Canvas', onSelect: () => setGraphOpen((g) => !g) },
+            ...BRAINS.map((b) => ({
+              id: `brain-${b.id}`,
+              group: 'AI & Brain',
+              label: `Brain: ${b.label}`,
+              hint: activeBrain === b.id ? 'Active' : b.id,
+              onSelect: () => switchBrain(b.id),
+            })),
+            { id: 'kill-switch', group: 'AI & Brain', label: killSwitch ? 'Resume Tools (Clear Kill Switch)' : 'Pause Tools (Kill Switch)', hint: 'Safety', onSelect: toggleKillSwitch },
+            {
+              id: 'orb-cycle',
+              group: 'Appearance',
+              label: 'Cycle Orb Design',
+              hint: orbDesign,
+              onSelect: () => {
+                const ids = ORB_DESIGNS.map((o) => o.id);
+                setOrbDesign(ids[(ids.indexOf(orbDesign) + 1) % ids.length]);
+              },
+            },
+            { id: 'theme-red', group: 'Appearance', label: 'Theme: Crimson Red', onSelect: () => setTheme('red') },
+            { id: 'theme-blue', group: 'Appearance', label: 'Theme: Electric Blue', onSelect: () => setTheme('blue') },
+            { id: 'theme-fusion', group: 'Appearance', label: 'Theme: Fusion', onSelect: () => setTheme('fusion') },
+            { id: 'memory', group: 'Settings', label: 'Memory & Brain Notes', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('memory'); } },
+            { id: 'routines', group: 'Settings', label: 'Routines, Calendar & Focus', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('routines'); } },
+            { id: 'shortcuts', group: 'Settings', label: 'Deep-Link Shortcuts', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('shortcuts'); } },
+            { id: 'settings', group: 'Settings', label: 'Customize & Security', hint: 'All tabs', onSelect: () => setSettingsOpen(true) },
+          ]}
+        />
+
+        {companionOn && userName && (
+          <button
+            type="button"
+            className="mini-companion"
+            onClick={() => setMiraiConvOpen(true)}
+            aria-label="Open MIRAI Conversation Mode"
+            title="MIRAI companion"
+          >
+            {renderOrb(52)}
+          </button>
+        )}
+
         <div className="main-stage-viewport">
+          <SystemPulse floating apiBase={backendUrl} />
           <AnimatePresence mode="wait" initial={false}>
         {!userName || editingName ? (
           <motion.section
@@ -1204,9 +1441,16 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="hero-orb-wrap">
+            <div className="hero-orb-wrap presetup-stage">
               <div className="orb-hud-reticle" aria-hidden="true" />
-              {renderOrb(orbSize)}
+              <MiraiOrb
+                design={previewDesign}
+                size={previewSize === 'small' ? 88 : previewSize === 'companion' ? 132 : orbSize}
+                variant={orbVariant}
+                theme={theme}
+                isActive={false}
+              />
+              <div className="presetup-bubble" role="status">{PRESETUP_LINES[previewDesign] || 'READY.'}</div>
             </div>
 
             <div className="greeting-block">
@@ -1217,10 +1461,48 @@ export default function App() {
                 </AuroraText>
               </div>
               <h1 className="greeting-main">
-                Hello, I&apos;m <AuroraText colors={activeTheme.aurora}>Mirai</AuroraText>.
-                <br />
-                What should I call you?
+                Hi, I&apos;m <AuroraText colors={activeTheme.aurora}>Mirai</AuroraText>.
               </h1>
+              <p className="presetup-tagline">
+                I live in your workspace, help with your work and keep you on track. Setup takes about a minute — then, what should I call you?
+              </p>
+            </div>
+
+            <div className="presetup-choices">
+              <div className="presetup-group">
+                <span className="presetup-label">My look</span>
+                <span className="presetup-hint">Each has its own feel. Change it in Settings.</span>
+                <div className="presetup-chips" role="group" aria-label="Choose orb look">
+                  {ORB_DESIGNS.map((orb) => (
+                    <button
+                      key={orb.id}
+                      type="button"
+                      className={`presetup-chip ${previewDesign === orb.id ? 'active' : ''}`}
+                      onClick={() => setPreviewDesign(orb.id)}
+                      aria-pressed={previewDesign === orb.id}
+                    >
+                      {orb.label.replace(' Orb', '')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="presetup-group">
+                <span className="presetup-label">My size</span>
+                <span className="presetup-hint">Companion lives in the corner of your screen.</span>
+                <div className="presetup-chips" role="group" aria-label="Choose orb size">
+                  {[['default', 'Default'], ['small', 'Small'], ['companion', 'Companion']].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`presetup-chip ${previewSize === id ? 'active' : ''}`}
+                      onClick={() => setPreviewSize(id)}
+                      aria-pressed={previewSize === id}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <form className="onboarding-name-form" onSubmit={saveUserName}>
@@ -1235,7 +1517,7 @@ export default function App() {
                 aria-label="Your name"
               />
               <button type="submit" className="onboarding-submit-btn">
-                Continue
+                LET&apos;S GO
               </button>
               {editingName && userName && (
                 <button
@@ -1257,7 +1539,7 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
-            {!isOpenMausBotProject && <>
+            <>
             <OrbPersonaController
               isGenerating={isGenerating}
             >
@@ -1293,39 +1575,7 @@ export default function App() {
                 );
               })}
             </div>
-            </>}
-
-            {isOpenMausBotProject && (
-              <section className="openmaus-workspace-card" aria-label="OpenMausBot integration">
-                <div className="openmaus-card-head">
-                  <span className="openmaus-card-icon"><Network size={16} /></span>
-                  <div>
-                    <span className="openmaus-eyebrow">COMING SOON</span>
-                    <h2>OpenMausBot</h2>
-                  </div>
-                  <span className="openmaus-provider-pill">NVIDIA NIM</span>
-                </div>
-                <p className="openmaus-card-copy">
-                  OpenMausBot is a separate app. MIRAI’s companion launch and computer-control integration are not ready yet. Its local mouse control is macOS-only; Windows computer control needs OpenMausBot’s separate cloud setup. Your NVIDIA key stays in its own app settings.
-                </p>
-                <ol className="openmaus-setup-steps">
-                  <li><span>1</span>Review the upstream project’s install and device requirements.</li>
-                  <li><span>2</span>Configure your NVIDIA key in OpenMausBot’s own settings.</li>
-                  <li><span>3</span>Use only the computer controls supported on your device.</li>
-                </ol>
-                <div className="openmaus-card-actions">
-                  <span className="openmaus-coming-soon" role="status">Companion setup coming soon</span>
-                  <a
-                    className="openmaus-repo-link"
-                    href="https://github.com/harmanhanjra/OpenMausBotV2"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View project <ArrowUp size={12} />
-                  </a>
-                </div>
-              </section>
-            )}
+            </>
           </motion.section>
         ) : (
           <motion.section
@@ -1382,6 +1632,7 @@ export default function App() {
                 ) : (
                   <motion.div
                     key={m.id}
+                    id={`msg-${m.id}`}
                     className="msg-row ultron"
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -1396,6 +1647,7 @@ export default function App() {
                         {m.highlights && m.highlights[0] && (
                           <span className="msg-mode-tag">{m.highlights[0]}</span>
                         )}
+                        {m.effort && <span className="msg-mode-tag">{String(m.effort).toUpperCase()}</span>}
                       </div>
 
                       {m.title && (
@@ -1562,6 +1814,7 @@ export default function App() {
               ))}
             </div>
           )}
+          <div className="chat-input-wrap">
           <form className="glass-input-bar" onSubmit={handleSubmit}>
             {input.trim().length > 0 && <BorderTrail size={64} duration={3.6} />}
             <input
@@ -1580,6 +1833,7 @@ export default function App() {
             >
               <Paperclip size={16} />
             </button>
+            <MicButton enabled={Boolean(backendPerms.voice_audio)} onTranscript={(text) => setInput(text)} />
             <input
               id="mirai-chat-input"
               name="miraiChatInput"
@@ -1605,77 +1859,10 @@ export default function App() {
               </button>
             </Magnetic>
           </form>
+          </div>
         </footer>
         )}
       </main>
-
-      <AnimatePresence>
-        {cmdOpen && (
-          <motion.div
-            className="cmd-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setCmdOpen(false)}
-          >
-            <motion.div
-              className="cmd-modal"
-              initial={{ opacity: 0, scale: 0.96, y: -10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: -10 }}
-              transition={{ duration: 0.2 }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <input
-                type="text"
-                className="cmd-search"
-                autoFocus
-                value={cmdQuery}
-                onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Jump to engine, palette, or variation..."
-              />
-              <div className="cmd-list">
-                {[
-                  { label: 'New Chat', action: createNewChat },
-                  { label: 'New Project', action: createNewProject },
-                  { label: 'Change User Name', action: () => { setNameDraft(userName); setEditingName(true); } },
-                  { label: 'Toggle Neural Graph', action: () => setGraphOpen((g) => !g) },
-                  { label: 'Toggle Kill Switch', action: toggleKillSwitch },
-                  ...BRAINS.map((b) => ({
-                    label: `Brain: ${b.label} (${b.id})`,
-                    action: () => switchBrain(b.id),
-                  })),
-                  { label: 'Palette: Crimson Red', action: () => setTheme('red') },
-                  { label: 'Palette: Electric Blue', action: () => setTheme('blue') },
-                  { label: 'Palette: Fusion', action: () => setTheme('fusion') },
-                  ...VARIANTS.map((v) => ({
-                    label: `Variation: ${v.label}`,
-                    action: () => {
-                      setPhase('idle');
-                      setManualVariant(v.id);
-                    },
-                  })),
-                ]
-                  .filter((item) => item.label.toLowerCase().includes(cmdQuery.toLowerCase()))
-                  .map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      className="cmd-item"
-                      onClick={() => {
-                        item.action();
-                        setCmdOpen(false);
-                        setCmdQuery('');
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>
         {graphOpen && (
@@ -1686,6 +1873,23 @@ export default function App() {
           />
         )}
       </AnimatePresence>
+
+      <WorkspaceHub
+        open={hubOpen}
+        tab={hubTab}
+        onTabChange={setHubTab}
+        onClose={() => setHubOpen(false)}
+        apiBase={backendUrl}
+        onUsePrompt={(txt) => setInput(txt)}
+        onOpenSettingsTab={(sec) => {
+          setSettingsOpen(true);
+          setSettingsSection(sec);
+          setTimeout(
+            () => document.getElementById(`settings-${sec}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
+            260
+          );
+        }}
+      />
 
       {/* Hidden-by-default Settings & Security Utilities Drawer */}
       <AnimatePresence>
@@ -1726,6 +1930,9 @@ export default function App() {
                   { id: 'look', label: 'Appearance' },
                   { id: 'connection', label: 'AI & connection' },
                   { id: 'permissions', label: 'Permissions' },
+                  { id: 'memory', label: 'Memory' },
+                  { id: 'routines', label: 'Routines' },
+                  { id: 'shortcuts', label: 'Shortcuts' },
                   { id: 'install', label: 'Install' },
                 ].map((item) => (
                   <button
@@ -1862,6 +2069,16 @@ export default function App() {
 
                     <form className="cloud-input-group" onSubmit={(e) => e.preventDefault()}>
                       <input
+                        id="mirai-backend-url"
+                        name="backendUrl"
+                        type="url"
+                        className="cloud-field"
+                        value={backendUrl}
+                        onChange={(e) => setBackendUrl(e.target.value)}
+                        placeholder="Local / Desktop Backend URL (http://127.0.0.1:8765)"
+                        aria-label="Local Backend URL"
+                      />
+                      <input
                         id="mirai-cloud-url"
                         name="cloudUrl"
                         type="url"
@@ -1871,12 +2088,22 @@ export default function App() {
                         placeholder="Optional Cloud Server URL (https://...)"
                         aria-label="Optional Cloud Server URL"
                       />
-                      <p className="cloud-key-note">NVIDIA access is configured on the server. MIRAI does not save or send API keys from this device.</p>
+                      <p className="cloud-key-note">NVIDIA access is configured on the server. MIRAI never stores or transmits API keys from browser storage.</p>
                     </form>
-                  </>
-                )}
-
-                <div className="settings-actions-grid">
+                    </>
+                    )}
+                      <div className="settings-actions-grid">
+                  <button
+                    type="button"
+                    className="user-profile-btn"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      openHub('overview');
+                    }}
+                  >
+                    <LayoutGrid size={13} />
+                    <span>Workspace Hub</span>
+                  </button>
                   <button
                     type="button"
                     className="user-profile-btn"
@@ -1943,6 +2170,8 @@ export default function App() {
                       { key: 'web_search', label: 'Live Web & News' },
                       { key: 'browser_automation', label: 'Browser Harness' },
                       { key: 'device_control', label: 'Device Control' },
+                      { key: 'voice_audio', label: 'Voice Input (Mic)' },
+                      { key: 'screen_vision', label: 'Screen Vision' },
                     ].map((cap) => {
                       const enabled = Boolean(backendPerms[cap.key]);
                       return (
@@ -1961,6 +2190,22 @@ export default function App() {
                   </div>
                 </div>
 
+                </section>
+
+                <section className="settings-section-card" id="settings-memory" aria-label="Memory">
+                <div className="sidebar-section-label">Memory &amp; Knowledge Notes</div>
+                <MemoryPanel apiBase={backendUrl} />
+                <BrainNotesPanel apiBase={backendUrl} />
+                </section>
+
+                <section className="settings-section-card" id="settings-routines" aria-label="Routines">
+                <div className="sidebar-section-label">Routines &amp; Commitments</div>
+                <RoutinesPanel apiBase={backendUrl} />
+                </section>
+
+                <section className="settings-section-card" id="settings-shortcuts" aria-label="Shortcut links">
+                <div className="sidebar-section-label">Shortcut Links</div>
+                <ShortcutsPanel />
                 </section>
 
                 <section className="settings-section-card" id="settings-install" aria-label="Install MIRAI">

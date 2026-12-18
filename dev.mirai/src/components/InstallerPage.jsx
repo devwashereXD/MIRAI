@@ -289,7 +289,7 @@ export default function InstallerPage() {
           <section className="installer-perms-bar">
             <div>
               <h3>Permission Gateways ({permCount}/3 Ready)</h3>
-              <p>Notifications, Location &amp; Persistent Storage are optional. MIRAI never asks to use your microphone.</p>
+              <p>Notifications, Location &amp; Persistent Storage are optional. Microphone input stays off by default and is opt-in inside Settings.</p>
             </div>
             <button type="button" className="gateway-grant-all-btn" onClick={handleGrantPerms}>
               <ShieldCheck size={13} />

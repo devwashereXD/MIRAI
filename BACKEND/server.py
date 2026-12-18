@@ -32,6 +32,21 @@ from mirai_intelligence import (
 from mirai_nim import get_nim_api_key, get_nim_base_url, get_role_model_chain
 from mirai_token_optimizer import get_token_stats
 from mirai_tts import synthesize_speech_mp3
+from mirai_brain_store import MiraiBrainStore
+from ultron_features import (
+    AGENT_TEMPLATES,
+    AppTracker,
+    WakeWordService,
+    browser_fetch_text,
+    calendar_upcoming,
+    capture_screenshot_b64,
+    channel_registry,
+    email_unread_count,
+    pilot_click,
+    pilot_list_controls,
+    start_companion_overlay,
+    telegram_poll,
+)
 
 if getattr(sys, "frozen", False):
     _dotenv_path = Path(sys.executable).resolve().with_name(".env")
@@ -172,6 +187,8 @@ _DEFAULT_ORIGINS = [
     "http://127.0.0.1:5199",
     "http://localhost:8000",
     "http://127.0.0.1:8000",
+    "http://localhost:8011",
+    "http://127.0.0.1:8011",
     "https://appassets.androidplatform.net",
 ]
 _EXTRA_ORIGINS = [
@@ -182,15 +199,184 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+# Department vault routes (Obsidian graph + gated repo dispatch).
+try:
+    from routes_departments import router as departments_router
+
+    app.include_router(departments_router)
+except Exception as _dept_exc:  # pragma: no cover - keep the core app bootable
+    print(f"[mirai] department routes unavailable: {_dept_exc}", file=sys.stderr)
+
+# Autonomous AI routes: goal queue, run history, approval flow, worker switch.
+try:
+    from routes_agent import router as agent_router
+    from routes_agent import start_worker_on_boot
+
+    app.include_router(agent_router)
+except Exception as _agent_exc:  # pragma: no cover - keep the core app bootable
+    print(f"[mirai] autonomous routes unavailable: {_agent_exc}", file=sys.stderr)
+    start_worker_on_boot = None
+
+# Provider registry: settings, provider list and the API-key slot.
+try:
+    from routes_providers import router as providers_router
+
+    app.include_router(providers_router)
+except Exception as _prov_exc:  # pragma: no cover - keep the core app bootable
+    print(f"[mirai] provider routes unavailable: {_prov_exc}", file=sys.stderr)
+
+
+async def _apply_schema() -> None:
+    try:
+        import db_schema
+
+        info = db_schema.init_schema()
+        print(f"[mirai] schema ready: {len(info['tables'])} tables")
+    except Exception as exc:  # pragma: no cover - never block boot
+        print(f"[mirai] schema init failed: {exc}", file=sys.stderr)
+
+
+_FOCUS_STATE: dict = {"active": False, "ends_at": 0.0, "started_at": 0.0, "sites": []}
+
+
+def _focus_status() -> dict:
+    import time as _time
+
+    active = bool(_FOCUS_STATE.get("active")) and _time.time() < float(_FOCUS_STATE.get("ends_at") or 0)
+    distractions = 0
+    sites = _FOCUS_STATE.get("sites") or []
+    if active and sites:
+        for sample in APP_TRACKER.snapshot(120):
+            title = str(sample.get("app") or "").lower()
+            if any(site in title for site in sites):
+                distractions += 1
+    return {
+        "active": active,
+        "remaining_s": max(0, int(float(_FOCUS_STATE.get("ends_at") or 0) - _time.time())) if active else 0,
+        "sites": sites,
+        "distractions": distractions,
+    }
+
+
+def _job_due(job: dict, now) -> bool:
+    """Schedules: daily:HH:MM | weekday:HH:MM | once:<ISO datetime>."""
+    if not job.get("enabled"):
+        return False
+    from datetime import datetime as _dt
+
+    schedule = str(job.get("schedule") or "").strip()
+    last_date = str(job.get("last_run_at") or "")[:10]
+    today = now.date().isoformat()
+    if schedule.startswith("once:"):
+        try:
+            due = _dt.fromisoformat(schedule[5:].replace("Z", "+00:00")).replace(tzinfo=None)
+        except Exception:
+            return False
+        return not job.get("last_run_at") and now >= due
+    for prefix, weekday_only in (("daily:", False), ("weekday:", True)):
+        if schedule.startswith(prefix):
+            if last_date == today:
+                return False
+            if weekday_only and now.weekday() >= 5:
+                return False
+            try:
+                hh_s, mm_s = schedule[len(prefix):].split(":")[:2]
+                due_dt = now.replace(hour=int(hh_s), minute=int(mm_s), second=0, microsecond=0)
+            except Exception:
+                return False
+            return now >= due_dt
+    return False
+
+
+async def _run_scheduled_job(job: dict) -> None:
+    prompt = "morning brief" if job.get("kind") == "morning_brief" else (job.get("prompt") or job.get("name") or "")
+    result = await run_mirai_intelligence(
+        raw_prompt=prompt,
+        state=STATE,
+        user_name="",
+        history=[],
+        default_api_key=NVIDIA_API_KEY,
+        thread_id=f"job:{job.get('id')}",
+    )
+    text = str(result.get("body") or result.get("reply") or "")
+    STATE.memory.record_job_run(
+        job["id"], text, disable_once=str(job.get("schedule", "")).startswith("once:")
+    )
+
+
+async def _job_scheduler_loop() -> None:
+    from datetime import datetime as _dt
+
+    while True:
+        try:
+            now = _dt.now()
+            for job in STATE.memory.list_jobs():
+                if _job_due(job, now):
+                    await _run_scheduled_job(job)
+        except Exception as exc:  # pragma: no cover - scheduler must survive tick failures
+            print(f"[mirai] job scheduler tick failed: {exc}", file=sys.stderr)
+        await asyncio.sleep(30)
+
+
+async def _start_autonomous_worker() -> None:
+    await _apply_schema()
+    try:
+        APP_TRACKER.start()
+    except Exception as exc:  # pragma: no cover - tracker is best-effort
+        print(f"[mirai] app tracker failed: {exc}", file=sys.stderr)
+    telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if telegram_token:
+        try:
+            allowed_ids = {
+                int(x.strip())
+                for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",")
+                if x.strip().lstrip("-").isdigit()
+            }
+
+            async def _telegram_reply(item: dict) -> str:
+                result = await run_mirai_intelligence(
+                    raw_prompt=item.get("text", ""),
+                    state=STATE,
+                    user_name=item.get("user_name", ""),
+                    history=[],
+                    default_api_key=NVIDIA_API_KEY,
+                    thread_id=f"telegram:{item.get('chat_id')}",
+                )
+                return str(result.get("body") or result.get("reply") or "")
+
+            asyncio.create_task(telegram_poll(telegram_token, allowed_ids, _telegram_reply))
+            print("[mirai] telegram channel: polling enabled")
+        except Exception as exc:  # pragma: no cover - never block boot
+            print(f"[mirai] telegram channel failed: {exc}", file=sys.stderr)
+    try:
+        asyncio.create_task(_job_scheduler_loop())
+    except Exception as exc:  # pragma: no cover - never block boot
+        print(f"[mirai] job scheduler failed: {exc}", file=sys.stderr)
+    if start_worker_on_boot is None:
+        return
+    try:
+        print(f"[mirai] autonomous worker: {start_worker_on_boot()}")
+    except Exception as exc:  # pragma: no cover - never block boot
+        print(f"[mirai] autonomous worker failed: {exc}", file=sys.stderr)
+
+
+try:
+    app.add_event_handler("startup", _start_autonomous_worker)
+except AttributeError:  # FastAPI >= 0.16x dropped the shim; Starlette's router keeps it
+    app.router.add_event_handler("startup", _start_autonomous_worker)
 
 INFISICAL_ACTIVE = bool(os.getenv("INFISICAL_PROJECT_ID") or os.getenv("INFISICAL_TOKEN"))
 NVIDIA_API_KEY = get_nim_api_key()
 NIM_BASE_URL = get_nim_base_url()
 
 STATE = MiraiStateStore()
+APP_TRACKER = AppTracker()
+WAKE_WORD = WakeWordService()
+_brain = MiraiBrainStore()
 _VALID_BRAINS = {"normal", "ultra", "backup_free", "uncensored"}
 
 
@@ -231,6 +417,46 @@ class AgentTaskUpdateRequest(BaseModel):
     error: Optional[str] = Field(default=None, max_length=2000)
 
 
+class MemoryStoreRequest(BaseModel):
+    key: str = Field(min_length=1, max_length=128)
+    content: str = Field(min_length=1, max_length=2000)
+    scope: str = Field(default="global", max_length=64)
+
+
+class ReminderCreateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    due_at: str = Field(min_length=1, max_length=64)
+
+
+class ReminderDoneRequest(BaseModel):
+    done: bool = True
+
+
+class JobCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    kind: str = Field(default="prompt", max_length=32)
+    prompt: str = Field(default="", max_length=4000)
+    schedule: str = Field(min_length=1, max_length=120)
+
+
+class FocusStartRequest(BaseModel):
+    minutes: int = Field(default=30, ge=1, le=480)
+    sites: list[str] = Field(default_factory=list, max_length=20)
+
+
+class LearnSkillRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    steps: str = Field(min_length=1, max_length=8000)
+
+
+class PilotClickRequest(BaseModel):
+    index: int = Field(ge=0, le=500)
+
+
+class BrowserFetchRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
 class TtsRequest(BaseModel):
     text: str = Field(max_length=20_000)
     voice: Optional[str] = Field(default=None, max_length=120)
@@ -248,6 +474,8 @@ class CloudAgentRequest(BaseModel):
     brain: str = Field(default="", max_length=40)
     persona: str = "casual"
     mode_override: str = ""
+    effort: str = Field(default="", max_length=16)
+    lite: bool = False
     thread_id: str = Field(default="default", max_length=128)
 
 
@@ -265,6 +493,13 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
     if not raw_prompt:
         return {"ok": False, "reply": "I'm listening."}
 
+    _effort_brains = {"off": "backup_free", "low": "backup_free", "medium": "normal", "high": "ultra", "extra": "ultra"}
+    _brain_override = req.brain if req.brain in _VALID_BRAINS else ""
+    if not _brain_override and req.effort in _effort_brains:
+        _brain_override = _effort_brains[req.effort]
+    if req.lite:
+        _brain_override = "backup_free"
+
     result = await run_mirai_intelligence(
         raw_prompt=raw_prompt,
         state=STATE,
@@ -272,8 +507,8 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
         project_memory=req.project_memory,
         history=req.history,
         default_api_key=NVIDIA_API_KEY,
-        mode_override=req.mode_override,
-        brain_override=req.brain if req.brain in _VALID_BRAINS else "",
+        mode_override=req.mode_override or ("astra" if req.lite else ""),
+        brain_override=_brain_override,
         persona=req.persona if req.persona in PERSONA_DIRECTIVES else "casual",
         thread_id=req.thread_id or "default",
     )
@@ -284,6 +519,8 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
         "selected_skills": [s["tool"] for s in result.get("steps", [])],
         "tool_trace": [s["detail"] for s in result.get("steps", [])],
         **result,
+        "requested_effort": req.effort,
+        "lite": req.lite,
     }
 
 
@@ -295,6 +532,7 @@ def health():
         "nim_ready": bool(get_nim_api_key()),
         "nim_base_url": NIM_BASE_URL,
         "infisical_protected": INFISICAL_ACTIVE,
+        "telegram_enabled": bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),
         "active_brain": STATE.active_brain,
         "kill_switch": STATE.kill_switch,
         "memory_entries": STATE.memory.count_memories(),
@@ -507,7 +745,7 @@ async def api_search(q: str = "", name: str = ""):
             "title": "System Overview",
             "subtitle": tel["os"],
             "body": (
-                f"{name + ', e' if name else 'E'}verything is running smoothly — CPU is at {tel['cpu_percent']}%, "
+                f"{name + ', e' if name else 'E'}verything is running smoothly â€” CPU is at {tel['cpu_percent']}%, "
                 f"memory is {tel['ram_used_gb']} of {tel['ram_total_gb']} GB ({tel['ram_percent']}%), "
                 f"and storage is at {tel['disk_percent']}%."
             ),
@@ -553,6 +791,424 @@ async def api_search(q: str = "", name: str = ""):
     return {"ok": False, "items": []}
 
 
+# --- New: Settings / API key verification ---
+@app.post("/api/settings/verify-key")
+async def verify_api_key(req: dict):
+    """Soft-gate activation. Never logs or persists an unverified key."""
+    key = str(req.get("key", "") or "").strip()
+    if not key:
+        return {"ok": True, "activated": False, "message": "No key provided - running in offline mode"}
+    base = os.getenv("NIM_BASE_URL", "https://integrate.api.nvidia.com").strip()
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                base.rstrip("/") + "/v1/models",
+                headers={"Authorization": "Bearer " + key},
+            )
+        if resp.status_code == 200:
+            STATE.api_key = key
+            return {"ok": True, "activated": True, "message": "API key verified and activated"}
+        if resp.status_code in (401, 403):
+            return {"ok": False, "activated": False, "message": "Key rejected by provider (401/403)"}
+        return {"ok": False, "activated": False, "message": "Verification failed (HTTP " + str(resp.status_code) + ")"}
+    except Exception:
+        return {"ok": False, "activated": False, "message": "Could not reach the provider - check the backend URL"}
+# --- New: Brain / notes endpoint ---
+brain = MiraiBrainStore()
+
+
+def _brain_permission_error() -> Optional[Response]:
+    if STATE.permissions.get("workspace_read", False):
+        return None
+    return Response(
+        status_code=403,
+        content=json.dumps({"ok": False, "error": "workspace_read permission disabled"}),
+        media_type="application/json",
+    )
+
+
+@app.post("/api/nodes")
+async def save_node(req: dict):
+    if denied := _brain_permission_error():
+        return denied
+    kind = str(req.get("kind", "note") or "note").strip()
+    title = str(req.get("title", "") or "")[:200]
+    body = str(req.get("body", "") or "")[:16_000]
+    meta_json = req.get("meta_json") if isinstance(req.get("meta_json"), dict) else None
+    try:
+        result = brain.create_node(kind=kind, title=title, body=body, meta_json=meta_json)
+    except ValueError as exc:
+        return Response(status_code=422, content=json.dumps({"ok": False, "error": str(exc)}), media_type="application/json")
+    return {"ok": True, "stored": result}
+
+
+@app.get("/api/nodes")
+async def list_nodes_kv(kind: str = "", limit: int = 100, offset: int = 0):
+    if denied := _brain_permission_error():
+        return denied
+    k = kind.strip()
+    safe_limit = max(1, min(int(limit), 500))
+    safe_offset = max(0, int(offset))
+    result = brain.list_nodes(kind=k if k else None, limit=safe_limit, offset=safe_offset)
+    return {"ok": True, "nodes": result}
+
+
+@app.patch("/api/nodes/{node_id}")
+async def update_node_kv(node_id: str, req: dict):
+    if denied := _brain_permission_error():
+        return denied
+    title = str(req["title"])[:200] if req.get("title") is not None else None
+    body = str(req["body"])[:16_000] if req.get("body") is not None else None
+    meta_json = req.get("meta_json") if isinstance(req.get("meta_json"), dict) else None
+    result = brain.update_node(
+        node_id=node_id,
+        title=title,
+        body=body,
+        meta_json=meta_json,
+    )
+    if not result:
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Node not found."}), media_type="application/json")
+    return {"ok": True, "node": result}
+
+
+@app.delete("/api/nodes/{node_id}")
+async def delete_node_kv(node_id: str):
+    if denied := _brain_permission_error():
+        return denied
+    deleted = brain.delete_node(node_id)
+    if not deleted:
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Node not found."}), media_type="application/json")
+    return {"ok": True, "deleted": True}
+
+
+@app.post("/api/edges")
+async def create_edge(req: dict):
+    if denied := _brain_permission_error():
+        return denied
+    from_id = str(req.get("from_id", "") or "").strip()
+    to_id = str(req.get("to_id", "") or "").strip()
+    relation = str(req.get("relation", "") or "").strip()
+    meta_json = req.get("meta_json") if isinstance(req.get("meta_json"), dict) else None
+    if from_id and to_id and relation in ("vein_next", "cites_repo", "link"):
+        result = brain.link_nodes(from_id=from_id, to_id=to_id, relation=relation, meta_json=meta_json)
+        if result:
+            return {"ok": True, "created": True, "edge": result}
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Node not found"}), media_type="application/json")
+    return Response(
+        status_code=422,
+        content=json.dumps({"ok": False, "error": "Invalid edge data: from_id, to_id, and relation (vein_next|cites_repo|link) are required"}),
+        media_type="application/json",
+    )
+
+
+@app.post("/api/graph")
+async def update_graph(req: dict):
+    if denied := _brain_permission_error():
+        return denied
+    from_id = req.get("from_id")
+    to_id = req.get("to_id")
+    relation = req.get("relation")
+    meta_json = req.get("meta_json") if isinstance(req.get("meta_json"), dict) else None
+    if from_id and to_id and relation:
+        if relation not in ("vein_next", "cites_repo", "link"):
+            return Response(status_code=422, content=json.dumps({"ok": False, "error": "Invalid relation type"}), media_type="application/json")
+        result = brain.link_nodes(from_id=str(from_id), to_id=str(to_id), relation=str(relation), meta_json=meta_json)
+        if not result:
+            return Response(status_code=404, content=json.dumps({"ok": False, "error": "Node not found"}), media_type="application/json")
+        return {"ok": True, "updated": True, "node": result}
+    key = str(req.get("key", "default") or "default")[:64]
+    data = req.get("data", {})
+    with brain._session() as conn:
+        existing = conn.execute("SELECT 1 FROM edges WHERE id = ?", (key,)).fetchone()
+        if existing:
+            conn.execute("UPDATE edges SET meta_json = ? WHERE id = ?", (json.dumps(data), key))
+        else:
+            now = datetime.now().isoformat(timespec="seconds")
+            conn.execute(
+                "INSERT INTO edges (id, from_id, relation, to_id, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (key, "", "link", "", json.dumps(data), now),
+            )
+    return {"ok": True, "updated": True, "id": key}
+
+
+@app.get("/api/graph")
+async def get_graph():
+    if denied := _brain_permission_error():
+        return denied
+    result = brain.graph()
+    return {"ok": True, "graph": result}
+
+
+@app.get("/api/activity")
+async def get_activity():
+    """Foreground-app samples (Ultron tracker); telemetry-permission gated."""
+    if not STATE.permissions.get("system_telemetry", False):
+        return {"ok": False, "error": "system telemetry permission disabled", "samples": []}
+    return {"ok": True, "samples": APP_TRACKER.snapshot()}
+
+
+@app.get("/api/memory")
+def list_memory(scope: str = "global", limit: int = 50):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled", "memories": []}
+    return {"ok": True, "memories": STATE.memory.list_memories(scope, limit)}
+
+
+@app.post("/api/memory/store")
+def store_memory_ep(req: MemoryStoreRequest):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    return STATE.memory.store_memory(req.key, req.content, req.scope)
+
+
+@app.delete("/api/memory")
+def delete_memory_ep(scope: str = "global", key: str = ""):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    return {"ok": True, "deleted": STATE.memory.delete_memory(scope, key)}
+
+
+@app.get("/api/reminders")
+def list_reminders_ep(limit: int = 50):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled", "reminders": []}
+    return {"ok": True, "reminders": STATE.memory.list_reminders(limit)}
+
+
+@app.post("/api/reminders")
+def create_reminder_ep(req: ReminderCreateRequest):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    try:
+        return {"ok": True, "reminder": STATE.memory.create_reminder(req.text, req.due_at)}
+    except ValueError as exc:
+        return Response(status_code=422, content=json.dumps({"ok": False, "error": str(exc)}), media_type="application/json")
+
+
+@app.post("/api/reminders/{reminder_id}/complete")
+def complete_reminder_ep(reminder_id: str, req: ReminderDoneRequest):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    reminder = STATE.memory.set_reminder_done(reminder_id, req.done)
+    if not reminder:
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Reminder not found."}), media_type="application/json")
+    return {"ok": True, "reminder": reminder}
+
+
+@app.delete("/api/reminders/{reminder_id}")
+def delete_reminder_ep(reminder_id: str):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    return {"ok": True, "deleted": STATE.memory.delete_reminder(reminder_id)}
+
+
+@app.get("/api/jobs")
+def list_jobs_ep():
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled", "jobs": []}
+    return {"ok": True, "jobs": STATE.memory.list_jobs()}
+
+
+@app.post("/api/jobs")
+def create_job_ep(req: JobCreateRequest):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    try:
+        return {"ok": True, "job": STATE.memory.create_job(req.name, req.kind, req.prompt, req.schedule)}
+    except ValueError as exc:
+        return Response(status_code=422, content=json.dumps({"ok": False, "error": str(exc)}), media_type="application/json")
+
+
+@app.delete("/api/jobs/{job_id}")
+def delete_job_ep(job_id: str):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    return {"ok": True, "deleted": STATE.memory.delete_job(job_id)}
+
+
+@app.post("/api/jobs/{job_id}/run")
+async def run_job_ep(job_id: str):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    job = next((j for j in STATE.memory.list_jobs() if j["id"] == job_id), None)
+    if not job:
+        return Response(status_code=404, content=json.dumps({"ok": False, "error": "Job not found."}), media_type="application/json")
+    await _run_scheduled_job(job)
+    updated = next((j for j in STATE.memory.list_jobs() if j["id"] == job_id), job)
+    return {"ok": True, "job": updated}
+
+
+@app.post("/api/skills/learn")
+def learn_skill_ep(req: LearnSkillRequest):
+    """Save a remembered workflow as a skill-scope memory (Roamies Skills)."""
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled"}
+    return STATE.memory.store_memory(req.name, req.steps, scope="skills")
+
+
+@app.post("/api/focus/start")
+def focus_start_ep(req: FocusStartRequest):
+    import time as _time
+
+    if not STATE.permissions.get("system_telemetry", False):
+        return {"ok": False, "error": "system telemetry permission disabled"}
+    now = _time.time()
+    _FOCUS_STATE.update(
+        {
+            "active": True,
+            "started_at": now,
+            "ends_at": now + req.minutes * 60,
+            "sites": [s.strip().lower() for s in req.sites if s and s.strip()],
+        }
+    )
+    return {"ok": True, "focus": _focus_status()}
+
+
+@app.post("/api/focus/stop")
+def focus_stop_ep():
+    _FOCUS_STATE["active"] = False
+    return {"ok": True, "focus": _focus_status()}
+
+
+@app.get("/api/focus/status")
+def focus_status_ep():
+    return {"ok": True, "focus": _focus_status()}
+
+
+SHORTCUT_LINKS = [
+    {"id": "appearance", "label": "Appearance & Orbs", "path": "?go=appearance", "detail": "Orb designs, themes, personas"},
+    {"id": "memory", "label": "Memory", "path": "?go=memory", "detail": "What MIRAI remembers (API: /api/memory)"},
+    {"id": "routines", "label": "Routines & Reminders", "path": "?go=routines", "detail": "Reminders, scheduled jobs, focus (API: /api/jobs)"},
+    {"id": "permissions", "label": "Permissions", "path": "?go=permissions", "detail": "Telemetry, workspace, device, mic, vision gates"},
+    {"id": "voice", "label": "Voice / Mic Modes", "path": "?go=voice", "detail": "No-Mic default, Mic-On push-to-talk + wake word (API: /api/voice/status)"},
+    {"id": "vision", "label": "Screen Vision", "path": "?go=vision", "detail": "Capture screen panel (API: /api/vision/capture)"},
+    {"id": "stats", "label": "System Pulse & Stats", "path": "?go=stats", "detail": "Live backend, skills, activity (API: /api/stats/overview)"},
+    {"id": "connection", "label": "AI & Connection", "path": "?go=connection", "detail": "Brains, effort, Lite mode, channels (API: /api/channels)"},
+    {"id": "agents", "label": "Agents", "path": "?go=agents", "detail": "Agent templates (API: /api/agents)"},
+    {"id": "pilot", "label": "Pilot Controls", "path": "?go=pilot", "detail": "Numbered UIA controls (API: /api/pilot/controls)"},
+    {"id": "browser", "label": "Browser Fetch", "path": "?go=browser", "detail": "Page text fetch (API: /api/browser/fetch)"},
+    {"id": "palette", "label": "Command Palette", "path": "?go=palette", "detail": "Ctrl+K quick actions"},
+    {"id": "companion", "label": "Companion Orb", "path": "?go=companion", "detail": "Mini orb in the corner (set in pre-setup wizard)"},
+    {"id": "install", "label": "Install MIRAI", "path": "?go=install", "detail": "Windows / PWA / Web App / APK options"},
+]
+
+
+@app.get("/api/shortcuts")
+def list_shortcuts_ep():
+    """Deep-link directory so users can find every feature (UI + API)."""
+    return {"ok": True, "shortcuts": SHORTCUT_LINKS}
+
+
+@app.get("/api/channels")
+def list_channels_ep():
+    """Channel/connector registry with honest configured states."""
+    return {"ok": True, "channels": channel_registry()}
+
+
+@app.post("/api/channels/email/check")
+def email_check_ep():
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled", "unread": 0}
+    return email_unread_count()
+
+
+@app.get("/api/calendar/upcoming")
+def calendar_upcoming_ep(limit: int = 5):
+    if not STATE.permissions.get("workspace_read", False):
+        return {"ok": False, "error": "workspace_read permission disabled", "events": []}
+    return calendar_upcoming(limit)
+
+
+@app.get("/api/agents")
+def list_agents_ep():
+    custom = STATE.memory.list_memories("agents", 50)
+    return {
+        "ok": True,
+        "templates": AGENT_TEMPLATES,
+        "custom": [{"name": c["key"], "prompt": c["content"]} for c in custom],
+    }
+
+
+@app.get("/api/stats/overview")
+def stats_overview_ep():
+    """Dashboard aggregate (Ultron System Overview analogue)."""
+    if not STATE.permissions.get("system_telemetry", False):
+        return {"ok": False, "error": "system telemetry permission disabled"}
+    tasks = STATE.memory.list_tasks(100)
+    jobs = STATE.memory.list_jobs()
+    reminders = STATE.memory.list_reminders(100)
+    by_status: dict[str, int] = {}
+    for task in tasks:
+        by_status[task["status"]] = by_status.get(task["status"], 0) + 1
+    return {
+        "ok": True,
+        "tokens": get_token_stats(),
+        "memories": STATE.memory.count_memories(),
+        "tasks_by_status": by_status,
+        "jobs_enabled": sum(1 for j in jobs if j["enabled"]),
+        "jobs_total": len(jobs),
+        "reminders_pending": sum(1 for r in reminders if not r["done"]),
+        "focus": _focus_status(),
+        "telegram_enabled": bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),
+    }
+
+
+@app.get("/api/voice/status")
+def voice_status_ep():
+    return {"ok": True, "wake": WAKE_WORD.status(), "push_to_talk": True, "default_mode": "no-mic"}
+
+
+@app.post("/api/voice/wake/start")
+def wake_start_ep():
+    if not STATE.permissions.get("voice_audio", False):
+        return {"ok": False, "error": "voice_audio permission disabled", "wake": WAKE_WORD.status()}
+    return {"ok": True, "wake": WAKE_WORD.start()}
+
+
+@app.post("/api/voice/wake/stop")
+def wake_stop_ep():
+    if not STATE.permissions.get("voice_audio", False):
+        return {"ok": False, "error": "voice_audio permission disabled", "wake": WAKE_WORD.status()}
+    return {"ok": True, "wake": WAKE_WORD.stop()}
+
+
+@app.get("/api/pilot/controls")
+def pilot_controls_ep(limit: int = 40):
+    if not STATE.permissions.get("device_control", False):
+        return {"ok": False, "error": "device_control permission disabled", "controls": []}
+    return pilot_list_controls(limit)
+
+
+@app.post("/api/pilot/click")
+def pilot_click_ep(req: PilotClickRequest):
+    if not STATE.permissions.get("device_control", False):
+        return {"ok": False, "error": "device_control permission disabled"}
+    return pilot_click(req.index)
+
+
+@app.post("/api/browser/fetch")
+def browser_fetch_ep(req: BrowserFetchRequest):
+    if not STATE.permissions.get("browser_automation", False):
+        return {"ok": False, "error": "browser_automation permission disabled"}
+    return browser_fetch_text(req.url)
+
+
+@app.post("/api/companion/start")
+def companion_start_ep():
+    if not STATE.permissions.get("device_control", False):
+        return {"ok": False, "error": "device_control permission disabled"}
+    return start_companion_overlay()
+
+
+@app.post("/api/vision/capture")
+async def capture_vision():
+    """Capture the primary screen (Ultron VisionMode, capture-only slice)."""
+    if not STATE.permissions.get("screen_vision", False):
+        return {"ok": False, "error": "screen_vision permission disabled"}
+    return capture_screenshot_b64()
+
+
 @app.websocket("/ws/ultron")
 async def ultron_ws(websocket: WebSocket):
     origin = websocket.headers.get("origin")
@@ -563,6 +1219,9 @@ async def ultron_ws(websocket: WebSocket):
 
     async def push_progress(phase: str, _status_text: str) -> None:
         await websocket.send_json({"phase": phase, "statusText": "Thinking..."})
+
+    async def push_token(delta: str) -> None:
+        await websocket.send_json({"phase": "token", "delta": delta})
 
     try:
         while True:
@@ -586,6 +1245,7 @@ async def ultron_ws(websocket: WebSocket):
                 default_api_key=NVIDIA_API_KEY,
                 mode_override=mode_override,
                 on_progress=push_progress,
+                on_token=push_token,
             )
             await websocket.send_json({"phase": "results", "result": result})
     except WebSocketDisconnect:

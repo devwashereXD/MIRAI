@@ -1,0 +1,22 @@
+---
+id: co_agents_juliusbrussee-caveman
+kind: repo
+dept: coding
+lane: agents
+repo: JuliusBrussee/caveman
+tier: SAFE_READ
+run_cmd: "git ls-remote https://github.com/JuliusBrussee/caveman.git HEAD"
+tags: [agents, coding, safe-read]
+repo_url: https://github.com/JuliusBrussee/caveman
+---
+# JuliusBrussee/caveman
+
+aakrm.gumroad.com/l/premium-my-claude-collection?layout=profile
+https://github.com/obra/superpowers
+https://github.com/DietrichGebert/ponytail
+https://github.com/anthropics/skills
+
+Lane: `agents` · Tier: `SAFE_READ`
+Probe: `git ls-remote https://github.com/JuliusBrussee/caveman.git HEAD`
+
+Links: [[departments/coding/_index]] [[departments/coding/21st-dev-magic-mcp]]

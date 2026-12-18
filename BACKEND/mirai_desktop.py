@@ -17,6 +17,8 @@ import time
 import webbrowser
 from pathlib import Path
 
+MIRAI_PORT = int(os.environ.get('MIRAI_PORT', '8765'))
+
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
@@ -38,7 +40,7 @@ def _is_port_open(host: str, port: int) -> bool:
 
 def _open_desktop_window(url: str) -> None:
     for _ in range(30):
-        if _is_port_open("127.0.0.1", 8765):
+        if _is_port_open("127.0.0.1", MIRAI_PORT):
             break
         time.sleep(0.25)
 
@@ -65,11 +67,11 @@ def _open_desktop_window(url: str) -> None:
 
 
 def main() -> None:
-    if _is_port_open("127.0.0.1", 8765):
-        _open_desktop_window("http://127.0.0.1:8765/")
+    if _is_port_open("127.0.0.1", MIRAI_PORT):
+        _open_desktop_window(f"http://127.0.0.1:{MIRAI_PORT}/")
         return
 
-    import server  # noqa: WPS433 — imported after frozen path checks
+    import server  # noqa: WPS433 ??? imported after frozen path checks
 
     ui_dist = _resolve_ui_dist()
     if ui_dist.is_dir():
@@ -77,12 +79,13 @@ def main() -> None:
 
     threading.Thread(
         target=_open_desktop_window,
-        args=("http://127.0.0.1:8765/",),
+        args=(f"http://127.0.0.1:{MIRAI_PORT}/",),
         daemon=True,
     ).start()
 
-    uvicorn.run(server.app, host="127.0.0.1", port=8765, log_level="warning")
+    uvicorn.run(server.app, host="127.0.0.1", port=MIRAI_PORT, log_level="warning")
 
 
 if __name__ == "__main__":
     main()
+

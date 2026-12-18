@@ -7,8 +7,10 @@ one OpenAI-compatible NVIDIA NIM endpoint (https://integrate.api.nvidia.com/v1).
 
 from __future__ import annotations
 
+import json
 import os
 import re
+from collections.abc import AsyncGenerator
 from typing import Any, Optional
 
 import httpx
@@ -185,3 +187,65 @@ class NvidiaNimGateway:
                     "token_optimization": token_meta,
                 }
         return None
+
+    async def chat_completion_stream(
+        self,
+        *,
+        api_key: str,
+        role: str,
+        messages: list[dict[str, Any]],
+        temperature: float = 0.35,
+        max_tokens: int = 2048,
+        timeout_s: float = 60.0,
+    ) -> AsyncGenerator[str, None]:
+        """Yield content deltas from a NIM SSE stream. Tools are not supported here."""
+        if not api_key:
+            return
+        optimized_messages, _token_meta = optimize_messages(messages)
+        candidates = get_role_model_chain(role)
+        cached = self._preferred_role_model.get(role)
+        if cached and cached in candidates:
+            candidates = [cached, *[m for m in candidates if m != cached]]
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+        }
+        async with httpx.AsyncClient(timeout=timeout_s) as client:
+            for model_id in candidates:
+                payload: dict[str, Any] = {
+                    "model": model_id,
+                    "messages": optimized_messages,
+                    "temperature": temperature,
+                    "top_p": 0.9,
+                    "max_tokens": max_tokens,
+                    "stream": True,
+                }
+                try:
+                    async with client.stream(
+                        "POST", f"{self.base_url}/chat/completions", headers=headers, json=payload
+                    ) as res:
+                        if res.status_code in {401, 403}:
+                            return
+                        if res.status_code != 200:
+                            continue
+                        self._preferred_role_model[role] = model_id
+                        async for line in res.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if data == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data)
+                            except Exception:
+                                continue
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            delta = (choices[0].get("delta") or {}).get("content") or ""
+                            if delta:
+                                yield delta
+                        return
+                except Exception:
+                    continue

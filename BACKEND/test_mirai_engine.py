@@ -237,6 +237,225 @@ class MiraiHarnessTests(unittest.TestCase):
         recalled = server.STATE.memory.recall_memory("verified_server")
         self.assertEqual(len(recalled), 1)
 
+    def test_token_streaming_synthesis_forwards_deltas(self) -> None:
+        """Exhausted-turn synthesis streams tokens to on_token and joins into final text."""
+
+        async def fake_chat(*, api_key, role, messages, tools=None, **kwargs):
+            return {
+                "model": "fake-model",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "tc_s1",
+                        "type": "function",
+                        "function": {
+                            "name": "calculate",
+                            "arguments": json.dumps({"expression": "(18 * 4) + 8"}),
+                        },
+                    }
+                ],
+            }
+
+        async def fake_stream(*, api_key, role, messages, **kwargs):
+            for delta in ("The ", "answer ", "is 80."):
+                yield delta
+
+        tokens: list[str] = []
+
+        async def collect(delta: str) -> None:
+            tokens.append(delta)
+
+        state = server.STATE
+        with patch.object(state.nim, "chat_completion", side_effect=fake_chat), patch.object(
+            state.nim, "chat_completion_stream", side_effect=lambda **kw: fake_stream(**kw)
+        ):
+            run = asyncio.run(
+                mi._run_nim_agent_loop(
+                    api_key="nvapi-test-token",
+                    role="astra",
+                    system_prompt="sys",
+                    user_prompt="calc (18*4)+8",
+                    history=[],
+                    attach_ctx="",
+                    state=state,
+                    max_turns=1,
+                    steps=[],
+                    on_token=collect,
+                )
+            )
+
+        self.assertEqual(tokens, ["The ", "answer ", "is 80."])
+        self.assertEqual(run["text"], "The answer is 80.")
+
+    def test_ultron_redact_patterns(self) -> None:
+        from ultron_features import redact
+
+        self.assertNotIn("nvapi-1234567890abcdefghijklmnopqrstuv", redact("key nvapi-1234567890abcdefghijklmnopqrstuv end"))
+        self.assertIn("[hidden]", redact("password: hunter2"))
+        self.assertNotIn("hunter2", redact("password: hunter2"))
+        self.assertNotIn("4111111111111111", redact("card 4111 1111 1111 1111"))
+        self.assertEqual(redact("hello world"), "hello world")
+
+    def test_instant_time_and_lock_gate(self) -> None:
+        res = self.client.post("/api/agent", json={"prompt": "what time is it", "user_name": "Alex"}).json()
+        self.assertTrue(res["ok"])
+        self.assertIn("It's", res["reply"])
+
+        server.STATE.permissions["device_control"] = False
+        locked = self.client.post("/api/agent", json={"prompt": "lock my pc", "user_name": "Alex"}).json()
+        self.assertIn("device control is disabled", locked["reply"])
+
+    def test_activity_endpoint_permission_gate(self) -> None:
+        server.STATE.permissions["system_telemetry"] = False
+        denied = self.client.get("/api/activity").json()
+        self.assertFalse(denied["ok"])
+
+        server.STATE.permissions["system_telemetry"] = True
+        allowed = self.client.get("/api/activity").json()
+        self.assertTrue(allowed["ok"])
+        self.assertIsInstance(allowed["samples"], list)
+
+    def test_telegram_update_parsing_allowlist(self) -> None:
+        from ultron_features import parse_telegram_updates
+
+        payload = {
+            "result": [
+                {"update_id": 1, "message": {"chat": {"id": 111}, "from": {"first_name": "Alex"}, "text": "hello"}},
+                {"update_id": 2, "message": {"chat": {"id": 999}, "from": {"first_name": "Eve"}, "text": "hi"}},
+                {"update_id": 3, "message": {"chat": {"id": 111}, "text": ""}},
+            ]
+        }
+        parsed = parse_telegram_updates(payload, {111})
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["text"], "hello")
+        self.assertEqual(parsed[0]["user_name"], "Alex")
+
+    def test_vision_capture_permission_gate(self) -> None:
+        server.STATE.permissions["screen_vision"] = False
+        denied = self.client.post("/api/vision/capture").json()
+        self.assertFalse(denied["ok"])
+        self.assertIn("screen_vision", denied["error"])
+
+        server.STATE.permissions["screen_vision"] = True
+        result = self.client.post("/api/vision/capture").json()
+        self.assertIn("ok", result)
+        if result["ok"]:
+            self.assertTrue(result["image_b64"])
+            self.assertGreater(result["width"], 0)
+
+    def test_memory_store_list_delete_roundtrip(self) -> None:
+        stored = self.client.post(
+            "/api/memory/store",
+            json={"key": "coffee_pref", "content": "black coffee, no sugar", "scope": "global"},
+        ).json()
+        self.assertTrue(stored["ok"])
+
+        listed = self.client.get("/api/memory", params={"scope": "global"}).json()
+        self.assertTrue(listed["ok"])
+        self.assertTrue(any(m["key"] == "coffee_pref" for m in listed["memories"]))
+
+        deleted = self.client.delete("/api/memory", params={"scope": "global", "key": "coffee_pref"}).json()
+        self.assertTrue(deleted["deleted"])
+        listed_after = self.client.get("/api/memory", params={"scope": "global"}).json()
+        self.assertFalse(any(m["key"] == "coffee_pref" for m in listed_after["memories"]))
+
+    def test_reminders_crud(self) -> None:
+        created = self.client.post(
+            "/api/reminders",
+            json={"text": "Call Alex", "due_at": "2099-01-01T09:00:00"},
+        ).json()
+        self.assertTrue(created["ok"])
+        reminder_id = created["reminder"]["id"]
+        self.assertFalse(created["reminder"]["done"])
+
+        listed = self.client.get("/api/reminders").json()
+        self.assertTrue(any(r["id"] == reminder_id for r in listed["reminders"]))
+
+        completed = self.client.post(f"/api/reminders/{reminder_id}/complete", json={"done": True}).json()
+        self.assertTrue(completed["reminder"]["done"])
+
+        deleted = self.client.delete(f"/api/reminders/{reminder_id}").json()
+        self.assertTrue(deleted["deleted"])
+
+    def test_jobs_create_and_run_records_result(self) -> None:
+        created = self.client.post(
+            "/api/jobs",
+            json={"name": "Time check", "kind": "prompt", "prompt": "what time is it", "schedule": "once:2000-01-01T00:00:00"},
+        ).json()
+        self.assertTrue(created["ok"])
+        job_id = created["job"]["id"]
+
+        ran = self.client.post(f"/api/jobs/{job_id}/run").json()
+        self.assertTrue(ran["ok"])
+        self.assertTrue(ran["job"]["last_run_at"])
+        self.assertFalse(ran["job"]["enabled"])  # once-jobs disable after running
+
+    def test_focus_session_lifecycle(self) -> None:
+        started = self.client.post("/api/focus/start", json={"minutes": 30, "sites": ["youtube.com"]}).json()
+        self.assertTrue(started["ok"])
+        self.assertTrue(started["focus"]["active"])
+        self.assertEqual(started["focus"]["sites"], ["youtube.com"])
+
+        stopped = self.client.post("/api/focus/stop").json()
+        self.assertTrue(stopped["ok"])
+        self.assertFalse(stopped["focus"]["active"])
+
+    def test_effort_and_lite_fields_echoed(self) -> None:
+        res = self.client.post(
+            "/api/agent",
+            json={"prompt": "hi", "effort": "extra", "lite": True},
+        ).json()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["requested_effort"], "extra")
+        self.assertTrue(res["lite"])
+
+    def test_channels_agents_stats_endpoints(self) -> None:
+        channels = self.client.get("/api/channels").json()
+        self.assertTrue(channels["ok"])
+        ids = [c["id"] for c in channels["channels"]]
+        self.assertIn("telegram", ids)
+        self.assertIn("email", ids)
+        self.assertIn("calendar", ids)
+
+        agents = self.client.get("/api/agents").json()
+        self.assertTrue(any(a["id"] == "code_reviewer" for a in agents["templates"]))
+
+        stats = self.client.get("/api/stats/overview").json()
+        self.assertTrue(stats["ok"])
+        self.assertIn("tokens", stats)
+        self.assertIn("jobs_total", stats)
+
+        server.STATE.permissions["workspace_read"] = False
+        email = self.client.post("/api/channels/email/check").json()
+        self.assertFalse(email["ok"])
+
+    def test_voice_pilot_browser_gates(self) -> None:
+        server.STATE.permissions["voice_audio"] = False
+        denied = self.client.post("/api/voice/wake/start").json()
+        self.assertFalse(denied["ok"])
+
+        status = self.client.get("/api/voice/status").json()
+        self.assertTrue(status["ok"])
+        self.assertIn("wake", status)
+        self.assertEqual(status["default_mode"], "no-mic")
+
+        server.STATE.permissions["device_control"] = False
+        pilot = self.client.get("/api/pilot/controls").json()
+        self.assertFalse(pilot["ok"])
+
+        server.STATE.permissions["browser_automation"] = False
+        fetch = self.client.post("/api/browser/fetch", json={"url": "notaurl"}).json()
+        self.assertFalse(fetch["ok"])
+
+    def test_shortcuts_directory(self) -> None:
+        res = self.client.get("/api/shortcuts").json()
+        self.assertTrue(res["ok"])
+        ids = [s["id"] for s in res["shortcuts"]]
+        for expected in ("vision", "voice", "memory", "routines", "palette", "companion"):
+            self.assertIn(expected, ids)
+        for link in res["shortcuts"]:
+            self.assertTrue(link["path"].startswith("?go="))
+
     def test_agent_route_ignores_client_supplied_nvidia_key(self) -> None:
         from unittest.mock import AsyncMock
 
@@ -474,6 +693,38 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertTrue(stats["ok"])
         self.assertTrue(stats["tiktoken_active"])
         self.assertTrue(stats["bm25s_active"])
+
+    def test_brain_graph_routes_gate_and_cors(self) -> None:
+        """Verify brain nodes/graph CRUD, workspace_read gating, and PATCH/DELETE CORS."""
+        from mirai_brain_store import MiraiBrainStore
+
+        tmp_brain = MiraiBrainStore(Path(self._tmp_dir.name) / "test_brain.db")
+        with patch.object(server, "brain", tmp_brain):
+            created = self.client.post("/api/nodes", json={"kind": "note", "title": "Spec", "body": "[[Obsidian]]"})
+            self.assertEqual(created.status_code, 200)
+            node_id = created.json()["stored"]["id"]
+
+            fallback = self.client.post("/api/graph", json={"key": "layout", "data": {"x": 10}})
+            self.assertEqual(fallback.status_code, 200)
+            self.assertTrue(fallback.json()["ok"])
+
+            fallback_update = self.client.post("/api/graph", json={"key": "layout", "data": {"x": 20}})
+            self.assertEqual(fallback_update.status_code, 200)
+
+            deleted = self.client.delete(f"/api/nodes/{node_id}")
+            self.assertEqual(deleted.status_code, 200)
+
+            self.client.post("/api/permissions", json={"permissions": {"workspace_read": False}})
+            denied = self.client.get("/api/nodes")
+            self.assertEqual(denied.status_code, 403)
+
+        cors = self.client.options(
+            "/api/memory",
+            headers={"Origin": "http://127.0.0.1:8011", "Access-Control-Request-Method": "DELETE"},
+        )
+        self.assertEqual(cors.status_code, 200)
+        self.assertIn("DELETE", cors.headers.get("access-control-allow-methods", ""))
+        self.assertIn("PATCH", cors.headers.get("access-control-allow-methods", ""))
 
 
 if __name__ == "__main__":
