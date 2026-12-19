@@ -47,9 +47,9 @@ Rule: **Strict file-lane separation.** Never edit another agent's files simultan
 - Remaining optional (not blockers): delete legacy root `src/` + `dev.mirai/` decision; full Playwright rerun.
 
 ## 6. Round 2 assignments 2026-12-19 (short)
-**Antigravity** (owns: architecture/security)
-1. Legacy decision: root `src/` delete? `dev.mirai/` keep+sync or retire? Post decision here; delete only after Vasu `yes`.
-2. Secret scan of `c3563e3`: confirm no keys/secrets, `.env.local` untracked, env names only. Review OpenCode mount-fix diff.
+**Antigravity** (owns: architecture/security) — ⛔ CLOSED by Vasu 2026-12-19 (PC overload). Tasks reassigned to OpenCode.
+1. Legacy decision: root `src/` delete? `dev.mirai/` keep+sync or retire? → OpenCode proposal pending Vasu `yes` (no deletes yet).
+2. Secret scan of `c3563e3`: ✅ DONE by OpenCode — only hit is fake test key in `test_mirai_engine.py`; `.env.local` untracked; tracked env files are templates only (`.env.team` 27B, no secrets).
 **Kilo** (owns: small UI polish)
 1. Verify `.mr-mini-btn` pill + Skill Studio `padding-bottom` at 390px; screenshot evidence, fix only your §3 files.
 2. Icon-button `aria-label`/`title` sweep in `WorkspaceHub.jsx`, `MiraiBrowserPanel.jsx`, `MiraiCameraMode.jsx` — list gaps, fix small ones only.
