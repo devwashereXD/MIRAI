@@ -45,3 +45,14 @@ Rule: **Strict file-lane separation.** Never edit another agent's files simultan
 - Committed + pushed `c3563e3` → `origin/main` (36 files; vault/db-shm/wal/eval-json excluded).
 - Deployed Cloudflare Pages project `mirai` → https://mirai-81b.pages.dev (deployment 8624a6d6). Verified `/`, `/app` 200; `/turnstile` serves new `miraiOnTurnstileReady` widget.
 - Remaining optional (not blockers): delete legacy root `src/` + `dev.mirai/` decision; full Playwright rerun.
+
+## 6. Round 2 assignments 2026-12-19 (short)
+**Antigravity** (owns: architecture/security)
+1. Legacy decision: root `src/` delete? `dev.mirai/` keep+sync or retire? Post decision here; delete only after Vasu `yes`.
+2. Secret scan of `c3563e3`: confirm no keys/secrets, `.env.local` untracked, env names only. Review OpenCode mount-fix diff.
+**Kilo** (owns: small UI polish)
+1. Verify `.mr-mini-btn` pill + Skill Studio `padding-bottom` at 390px; screenshot evidence, fix only your §3 files.
+2. Icon-button `aria-label`/`title` sweep in `WorkspaceHub.jsx`, `MiraiBrowserPanel.jsx`, `MiraiCameraMode.jsx` — list gaps, fix small ones only.
+**OpenCode** (owns: tests/daemon)
+1. Stress test backend `:8765` (`/health` + `/api/permissions`, concurrent) — report rps/p95/errors here.
+   - Result 2026-12-19: 20w×600 = 112 rps, p95 272ms, 0 err (p99 spike 2.5s cold); 50w×1000 = 213 rps, p95 390ms, 0 err. Total 1600 req, 0 errors. TTS/external NIM not stressed.
