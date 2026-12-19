@@ -47,6 +47,38 @@ test.describe('MIRAI browser harness smoke tests', () => {
     expect(text.trim().length).toBeGreaterThan(0)
   })
 
+  test('installer page exposes valid download targets and PWA guidance', async ({ page }) => {
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto('/install')
+
+    await expect(page).toHaveTitle(/Installer/i)
+    await expect(page.getByRole('heading', { name: 'Install Mirai Anywhere' })).toBeVisible()
+    await expect(page.getByText('Open MIRAI in your browser for weather, news search, and five personas.')).toBeVisible()
+
+    await expect(page.getByRole('link', { name: 'Download MIRAI Setup' })).toHaveAttribute(
+      'href',
+      'https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Setup.exe',
+    )
+    await expect(page.getByRole('link', { name: 'Download APK for Android 5+' })).toHaveAttribute(
+      'href',
+      'https://github.com/devwashereXD/MIRAI/releases/download/v2.0/MIRAI-android5-debug.apk',
+    )
+    await expect(page.getByRole('link', { name: 'Open Web App' })).toHaveAttribute('href', /^(\/|\/app)$/)
+
+    const pwaButton = page.getByRole('button', { name: /PWA/ })
+    await pwaButton.click()
+    await expect(page.getByText(/Open browser menu|Installing MIRAI PWA|Install dismissed/)).toBeVisible()
+
+    const [manifest, serviceWorker] = await Promise.all([
+      page.request.get('/manifest.webmanifest'),
+      page.request.get('/sw.js'),
+    ])
+    expect(manifest.ok()).toBeTruthy()
+    expect(serviceWorker.ok()).toBeTruthy()
+    expect(errors).toEqual([])
+  })
+
   test('typed chat submits and renders a reply', async ({ page }) => {
     await page.addInitScript(setReturningUser)
     await page.goto('/')
@@ -54,6 +86,35 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await input.pressSequentially('hi')
     await page.getByRole('button', { name: 'Send message' }).click()
     await expect(page.getByText('Hey Vasu!', { exact: false })).toBeVisible({ timeout: 12000 })
+  })
+
+  test('chat composer supports multiline drafts and editing a sent prompt', async ({ page }) => {
+    test.setTimeout(60000)
+    await page.addInitScript(() => {
+      localStorage.setItem('mirai_user_name', 'Vasu')
+      localStorage.setItem('mirai_perms_prompted', '1')
+      localStorage.setItem('mirai_tour_completed_v1', '1')
+      localStorage.setItem('mirai_chats', JSON.stringify([
+        {
+          id: 'c-1',
+          title: 'Daily Briefing',
+          messages: [{ id: 'seed-user', role: 'user', text: 'seed prompt' }],
+        },
+        { id: 'c-2', title: 'Quick Diagnostics', messages: [] },
+      ]))
+    })
+    await page.goto('/')
+
+    const input = page.getByLabel('Reply to Mirai')
+    await input.pressSequentially('first line')
+    await input.press('Shift+Enter')
+    await input.pressSequentially('second line')
+    await expect(input).toHaveValue('first line\nsecond line')
+
+    const sentPrompt = page.locator('.msg-user-pill').filter({ hasText: 'seed prompt' }).last()
+    const sentRow = sentPrompt.locator('..')
+    await sentRow.locator('button[aria-label="Edit prompt"]').evaluate((button) => button.click())
+    await expect(input).toHaveValue('seed prompt')
   })
 
   test('startup shows measured progress and a one-time quick start', async ({ page }, testInfo) => {
@@ -146,6 +207,18 @@ test.describe('MIRAI browser harness smoke tests', () => {
   })
 
   test('typed prompts remain while persona switching lives in Settings', async ({ page }) => {
+    const permissions = {
+      system_telemetry: false,
+      workspace_read: false,
+      web_search: false,
+      browser_automation: false,
+      device_control: false,
+      voice_audio: false,
+      screen_vision: false,
+    }
+    await page.route('**/api/permissions', async (route) => {
+      await route.fulfill({ json: { permissions } })
+    })
     await page.addInitScript(() => {
       localStorage.setItem('mirai_user_name', 'Vasu')
       localStorage.setItem('mirai_perms_prompted', '1')

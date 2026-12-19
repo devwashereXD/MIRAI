@@ -245,6 +245,16 @@ export function classifyMiraiMode(prompt = '', attachText = '', brain = 'normal'
   return { mode, effort };
 }
 
+export function normalizeConversationHistory(messages = []) {
+  return (Array.isArray(messages) ? messages : [])
+    .slice(-8)
+    .map((message) => ({
+      role: message?.role === 'user' ? 'user' : 'assistant',
+      text: String(message?.text || message?.body || '').trim().slice(0, 800),
+    }))
+    .filter((message) => message.text);
+}
+
 export function buildConversationPrefixes({ userName, persona = 'casual', activeProject, activeThread, liveSearchData }) {
   const personaPrefix =
     `[Identity: You are MIRAI, an intelligent, warm, concise AI assistant with a female persona. Persona Mode: ${persona}. ` +
@@ -256,7 +266,7 @@ export function buildConversationPrefixes({ userName, persona = 'casual', active
       ? `[Project ${activeProject.name} shared memory: ${activeProject.sharedMemory.slice(-6).join(', ')}]\n`
       : '';
 
-  const historySlice = (activeThread?.messages || []).slice(-6);
+  const historySlice = normalizeConversationHistory(activeThread?.messages || []);
   const historyPrefix =
     historySlice.length > 0
       ? `[Recent conversation context:\n${historySlice
@@ -321,6 +331,7 @@ export async function runMiraiCloudAgent({
 
   const headers = { 'Content-Type': 'application/json' };
   const route = classifyMiraiMode(prompt, attachText, brain);
+  const requestHistory = normalizeConversationHistory(activeThread?.messages || []);
 
   // 1. Hosted Cloud Relay / Edge Endpoint
   if (mode !== 'local' && cloudEndpoint) {
@@ -335,10 +346,10 @@ export async function runMiraiCloudAgent({
         custom_skill: readActiveCustomSkillPrompt(),
       };
       if (isTeamBuild) {
-        cloudBody.history = (activeThread?.messages || []).slice(-6);
+        cloudBody.history = requestHistory;
       } else {
         cloudBody.project_memory = activeProject?.sharedMemory || [];
-        cloudBody.history = (activeThread?.messages || []).slice(-6);
+        cloudBody.history = requestHistory;
         cloudBody.brain = brain;
         cloudBody.turnstile_token = turnstileToken;
       }
@@ -414,7 +425,7 @@ export async function runMiraiCloudAgent({
               prompt: prompt + attachText,
               userName,
               projectMemory: activeProject?.sharedMemory || [],
-              history: (activeThread?.messages || []).slice(-6),
+              history: requestHistory,
               modeOverride: '',
               persona,
               customSkill: readActiveCustomSkillPrompt(),
@@ -465,7 +476,7 @@ export async function runMiraiCloudAgent({
           user_name: userName,
           persona,
           project_memory: activeProject?.sharedMemory || [],
-          history: (activeThread?.messages || []).slice(-6),
+          history: requestHistory,
           brain,
           thread_id: activeThread?.id || 'default',
           custom_skill: readActiveCustomSkillPrompt(),

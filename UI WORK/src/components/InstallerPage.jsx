@@ -190,7 +190,7 @@ export default function InstallerPage() {
                 Install <AuroraText colors={activeTheme.aurora}>Mirai</AuroraText> Anywhere
               </h1>
               <p className="installer-hero-sub">
-                Click the orb to preview its motion · Choose your persona in Settings · Pick your install target below.
+                Preview the orb, choose a persona in Settings, then install MIRAI wherever you work.
               </p>
             </div>
 
@@ -216,7 +216,7 @@ export default function InstallerPage() {
                 <Monitor size={16} className="quick-chip-icon" />
                 <h2>1. Windows Desktop (.exe)</h2>
               </div>
-              <p>Choose an install folder and create Start menu and desktop shortcuts. The package includes a blank key template; your NVIDIA key stays on your PC.</p>
+              <p>Choose an install folder and add Start menu and desktop shortcuts. Your NVIDIA key stays on your PC.</p>
               <code>MIRAI-Setup.exe</code>
               <a
                 className="chat-reset-btn installer-card-btn"
@@ -234,7 +234,7 @@ export default function InstallerPage() {
                 <Download size={16} className="quick-chip-icon" />
                 <h2>2. PWA (All Devices)</h2>
               </div>
-              <p>Standalone app for Chrome, Edge, Windows, macOS, Android &amp; iOS.</p>
+              <p>Install MIRAI as a standalone app on Chrome, Edge, Windows, macOS, Android, or iOS.</p>
               <code>/manifest.webmanifest · /sw.js</code>
               <button
                 type="button"
@@ -242,7 +242,7 @@ export default function InstallerPage() {
                 onClick={handleInstallPwa}
               >
                 <Download size={13} />
-                <span>{installPrompt ? `Install PWA (${devicePlatform})` : 'Install MIRAI PWA'}</span>
+                <span>{installPrompt ? `Install PWA (${devicePlatform})` : 'Show PWA install steps'}</span>
               </button>
             </article>
 
@@ -251,7 +251,7 @@ export default function InstallerPage() {
                 <Globe size={16} className="quick-chip-icon" />
                 <h2>3. Web App (Zero Install)</h2>
               </div>
-              <p>Instant live browser AI with weather, news search &amp; 5 personas.</p>
+              <p>Open MIRAI in your browser for weather, news search, and five personas.</p>
               <code>https://mirai-81b.pages.dev/app</code>
               <a className="chat-reset-btn installer-card-btn" href={appHref}>
                 <Globe size={13} />
@@ -275,7 +275,7 @@ export default function InstallerPage() {
                 rel="noopener noreferrer"
               >
                 <Download size={13} />
-                <span>{IS_MIRAI_TEAM_BUILD ? 'Download Team APK 5+' : 'Download APK 5+'}</span>
+                <span>{IS_MIRAI_TEAM_BUILD ? 'Download Team APK for Android 5+' : 'Download APK for Android 5+'}</span>
               </a>
             </article>
           </section>

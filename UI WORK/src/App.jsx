@@ -40,6 +40,7 @@ import {
   Eye,
   Sparkles,
   Calendar,
+  Pencil,
 } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';
 import MiraiOrb from './components/MiraiOrb';
@@ -598,7 +599,14 @@ export default function App() {
     },
     [customColor, savedFusions]
   );
-  const isGenerating = phase === 'thinking' || phase === 'finding';
+  const isGenerating = phase === 'thinking' || phase === 'finding' || phase === 'saying';
+
+  useEffect(() => {
+    const editor = chatInputRef.current;
+    if (!editor || editor.tagName !== 'TEXTAREA') return;
+    editor.style.height = 'auto';
+    editor.style.height = `${Math.min(editor.scrollHeight, 160)}px`;
+  }, [input]);
 
   const allThreadsForGraph = [
     ...projects.flatMap((p) => p.chats),
@@ -711,6 +719,11 @@ export default function App() {
         e.preventDefault();
         chatInputRef.current?.focus();
       } else if (e.key === 'Escape') {
+        if (isGenerating) {
+          cancelledRef.current = true;
+          abortRef.current?.abort();
+          setPhase('idle');
+        }
         setPaletteOpen(false);
         setThemePopoverOpen(false);
         setHubOpen(false);
@@ -722,7 +735,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [graphOpen, hubOpen, miraiConvOpen, paletteOpen, permPromptOpen, settingsOpen, stopAudio, tourOpen]);
+  }, [graphOpen, hubOpen, isGenerating, miraiConvOpen, paletteOpen, permPromptOpen, settingsOpen, stopAudio, tourOpen]);
 
   useEffect(() => {
     if (!themePopoverOpen) return undefined;
@@ -2256,15 +2269,29 @@ export default function App() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                   >
-                    <button
-                      type="button"
-                      className="msg-user-copy"
-                      onClick={() => copyText(m.id, m.text)}
-                      aria-label="Copy prompt"
-                      title="Copy prompt"
-                    >
-                      {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
-                    </button>
+                    <div className="msg-user-actions">
+                      <button
+                        type="button"
+                        className="msg-user-copy"
+                        onClick={() => copyText(m.id, m.text)}
+                        aria-label="Copy prompt"
+                        title="Copy prompt"
+                      >
+                        {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="msg-user-copy"
+                        onClick={() => {
+                          setInput(m.text);
+                          setTimeout(() => chatInputRef.current?.focus(), 40);
+                        }}
+                        aria-label="Edit prompt"
+                        title="Edit prompt"
+                      >
+                        <Pencil size={12} />
+                      </button>
+                    </div>
                     <div className="msg-user-pill">{m.text}</div>
                   </motion.div>
                 ) : (
@@ -2567,14 +2594,21 @@ export default function App() {
               <Plug size={15} />
             </button>
             <MicButton enabled={Boolean(backendPerms.voice_audio)} onTranscript={(text) => setInput(text)} />
-            <input
+            <textarea
               ref={chatInputRef}
               id="mirai-chat-input"
               name="miraiChatInput"
-              type="text"
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing) {
+                  e.preventDefault();
+                  if (!isGenerating && (e.currentTarget.value.trim() || attachments.length > 0)) {
+                    void sendPrompt(e.currentTarget.value);
+                  }
+                  return;
+                }
                 if (e.key === 'ArrowUp' && !input.trim()) {
                   const lastUser = [...(activeThread.messages || [])]
                     .reverse()
@@ -2585,9 +2619,10 @@ export default function App() {
                   }
                 }
               }}
-              placeholder={isGenerating ? statusText : `Reply to Mirai, ${userName}...`}
+              placeholder={isGenerating ? statusText : `Message MIRAI, ${userName}...`}
               disabled={isGenerating}
               aria-label="Reply to Mirai"
+              aria-multiline="true"
             />
             <Magnetic intensity={0.32} range={70}>
               <button

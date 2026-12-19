@@ -89,7 +89,20 @@ _SAFE_OPS = {
     ast.UAdd: operator.pos,
 }
 
-_SKIP_DIRS = {"node_modules", "venv", ".git", "__pycache__", "dist"}
+_SKIP_DIRS = {
+    "node_modules",
+    "venv",
+    ".git",
+    "__pycache__",
+    "dist",
+    "build",
+    "out",
+    "test-results",
+    "playwright-report",
+    ".wrangler",
+    ".codex-attachments",
+    "vault",
+}
 
 MIRAI_IDENTITY_CORE = (
     "You are MIRAI — an autonomous AI assistant with a warm, poised, crisp female persona. "

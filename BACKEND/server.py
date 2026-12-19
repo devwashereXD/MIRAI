@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -380,6 +381,43 @@ _brain = MiraiBrainStore()
 _VALID_BRAINS = {"normal", "ultra", "backup_free", "uncensored"}
 
 
+_SECURITY_AUDIT_CACHE: dict[str, dict] = {}
+_SECURITY_AUDIT_IN_FLIGHT: set[str] = set()
+_SECURITY_AUDIT_LOCK = threading.Lock()
+
+
+def _refresh_security_audit_cache(subdir: str) -> None:
+    try:
+        summary = run_security_audit(subdir)
+    except Exception:
+        summary = {"ok": False, "error": "Security audit failed."}
+    with _SECURITY_AUDIT_LOCK:
+        _SECURITY_AUDIT_CACHE[subdir] = summary
+        _SECURITY_AUDIT_IN_FLIGHT.discard(subdir)
+
+
+def _security_audit_snapshot(subdir: str) -> dict:
+    with _SECURITY_AUDIT_LOCK:
+        cached = _SECURITY_AUDIT_CACHE.get(subdir)
+        if cached is not None:
+            return cached
+        if subdir not in _SECURITY_AUDIT_IN_FLIGHT:
+            _SECURITY_AUDIT_IN_FLIGHT.add(subdir)
+            threading.Thread(
+                target=_refresh_security_audit_cache,
+                args=(subdir,),
+                daemon=True,
+                name="mirai-security-audit",
+            ).start()
+    return {
+        "ok": True,
+        "pending": True,
+        "files_scanned": 0,
+        "findings": [],
+        "message": "Security audit is running in the background.",
+    }
+
+
 class DeviceActionRequest(BaseModel):
     action: str = Field(max_length=40)
     target: str = Field(default="", max_length=120)
@@ -564,7 +602,7 @@ def list_skills():
         "ok": True,
         "count": len(public_skills),
         "skills": public_skills,
-        "security_summary": run_security_audit("BACKEND")
+        "security_summary": _security_audit_snapshot("BACKEND")
         if STATE.permissions.get("workspace_read", False)
         else {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions."},
     }
