@@ -56,3 +56,4 @@ Rule: **Strict file-lane separation.** Never edit another agent's files simultan
 **OpenCode** (owns: tests/daemon)
 1. Stress test backend `:8765` (`/health` + `/api/permissions`, concurrent) — report rps/p95/errors here.
    - Result 2026-12-19: 20w×600 = 112 rps, p95 272ms, 0 err (p99 spike 2.5s cold); 50w×1000 = 213 rps, p95 390ms, 0 err. Total 1600 req, 0 errors. TTS/external NIM not stressed.
+   - In-app (browser fetch from :5173 page): 10w×200 = 44 rps p95 555ms; 25w×400 = 57 rps p95 859ms; 600 req 0 err. Slower = browser overhead, app stayed responsive.
