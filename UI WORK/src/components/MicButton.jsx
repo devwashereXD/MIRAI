@@ -5,9 +5,54 @@ import { Mic, MicOff } from 'lucide-react';
 // - No-Mic (default): Voice Input permission off -> disabled mic-off button.
 // - Mic-On: permission on -> push-to-talk dictation via Web Speech API;
 //   transcript fills the prompt box (typed prompts and TTS replies unchanged).
-export default function MicButton({ enabled, onTranscript }) {
+export default function MicButton({ enabled, onTranscript, onInterim, onListeningChange }) {
   const [listening, setListening] = useState(false);
   const recogRef = useRef(null);
+  const streamRef = useRef(null);
+  const rafRef = useRef(0);
+  const ctxRef = useRef(null);
+
+  const stopLevelMeter = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    try { ctxRef.current?.close(); } catch { /* noop */ }
+    ctxRef.current = null;
+    window.__MIRAI_SPEECH_LEVEL__ = 0;
+  };
+
+  // Voice-activity feedback: feed mic level into the shared level var the
+  // Riya ring reads while listening/speaking.
+  const startLevelMeter = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      ctxRef.current = ctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!streamRef.current) return;
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        window.__MIRAI_SPEECH_LEVEL__ = Math.min(1, Math.sqrt(sum / data.length) * 4);
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      /* meter is best-effort; recognition still works without it */
+    }
+  };
 
   useEffect(
     () => () => {
@@ -16,6 +61,7 @@ export default function MicButton({ enabled, onTranscript }) {
       } catch {
         /* noop */
       }
+      stopLevelMeter();
     },
     []
   );
@@ -34,6 +80,12 @@ export default function MicButton({ enabled, onTranscript }) {
     );
   }
 
+  const setListen = (v) => {
+    setListening(v);
+    onListeningChange?.(v);
+    if (!v) stopLevelMeter();
+  };
+
   const toggle = () => {
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Ctor) return;
@@ -48,19 +100,30 @@ export default function MicButton({ enabled, onTranscript }) {
     const recog = new Ctor();
     recogRef.current = recog;
     recog.lang = 'en-US';
-    recog.interimResults = false;
+    recog.interimResults = true;
     recog.maxAlternatives = 1;
     recog.onresult = (event) => {
-      const text = event.results?.[0]?.[0]?.transcript || '';
-      if (text) onTranscript(text);
+      let interim = '';
+      let final = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const alt = event.results[i]?.[0]?.transcript || '';
+        if (event.results[i].isFinal) final += alt;
+        else interim += alt;
+      }
+      if (interim) onInterim?.(interim.trim());
+      if (final.trim()) {
+        onInterim?.('');
+        onTranscript(final.trim());
+      }
     };
-    recog.onend = () => setListening(false);
-    recog.onerror = () => setListening(false);
-    setListening(true);
+    recog.onend = () => setListen(false);
+    recog.onerror = () => setListen(false);
+    setListen(true);
+    startLevelMeter();
     try {
       recog.start();
     } catch {
-      setListening(false);
+      setListen(false);
     }
   };
 

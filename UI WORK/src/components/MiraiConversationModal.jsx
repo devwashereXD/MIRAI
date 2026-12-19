@@ -56,6 +56,9 @@ export default function MiraiConversationModal({
   const [rateScale, setRateScale] = useState(1);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [turns, setTurns] = useState([]);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const [listening, setListening] = useState(false);
+  const [micPerm, setMicPerm] = useState('unknown');
 
   const mountedRef = useRef(true);
   const abortRef = useRef(null);
@@ -93,7 +96,8 @@ export default function MiraiConversationModal({
     let frame = 0;
     let easedLevel = 0;
     const animate = () => {
-      const speaking = group.closest('.mirai-conv-orb-stage')?.dataset.phase === 'speaking';
+      const ph = group.closest('.mirai-conv-orb-stage')?.dataset.phase;
+      const speaking = ph === 'speaking' || ph === 'listening';
       const targetLevel = speaking
         ? Math.max(0, Math.min(1, Number(window.__MIRAI_SPEECH_LEVEL__) || 0))
         : 0;
@@ -246,6 +250,42 @@ export default function MiraiConversationModal({
   }, [handleTurn]);
 
   useEffect(() => {
+    if (!micEnabled || !navigator.permissions?.query) return undefined;
+    let perm = null;
+    navigator.permissions
+      .query({ name: 'microphone' })
+      .then((p) => {
+        perm = p;
+        setMicPerm(p.state);
+        p.onchange = () => setMicPerm(p.state);
+      })
+      .catch(() => {});
+    return () => {
+      if (perm) perm.onchange = null;
+    };
+  }, [micEnabled]);
+
+  const handleMicListening = useCallback((v) => {
+    setListening(v);
+    if (v) {
+      setLiveTranscript('');
+      setConvPhase((prev) => (prev === 'idle' ? 'listening' : prev));
+      setStatusLabel('Listening… speak now');
+    } else {
+      setLiveTranscript('');
+      setConvPhase((prev) => (prev === 'listening' ? 'idle' : prev));
+      setStatusLabel((prev) => (prev.startsWith('Listening') ? 'Ready' : prev));
+    }
+  }, []);
+
+  const handleInterrupt = useCallback(() => {
+    onStopSpeech?.();
+    setConvPhase('idle');
+    setStatusLabel('Ready — your turn');
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [onStopSpeech]);
+
+  useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
         onStopSpeechRef.current?.();
@@ -264,7 +304,7 @@ export default function MiraiConversationModal({
   const orbVariant =
     convPhase === 'speaking'
       ? 'saying'
-      : convPhase === 'thinking'
+      : convPhase === 'thinking' || convPhase === 'listening'
       ? 'thinking'
       : 'idle';
 
@@ -393,7 +433,14 @@ export default function MiraiConversationModal({
       </header>
 
       <div className="mirai-conv-center">
-        <div className="mirai-conv-orb-stage" data-phase={convPhase} aria-label={`RIYA is ${statusLabel.toLowerCase()}`}>
+        <div
+          className="mirai-conv-orb-stage"
+          data-phase={convPhase}
+          aria-label={`RIYA is ${statusLabel.toLowerCase()}`}
+          onClick={convPhase === 'speaking' ? handleInterrupt : undefined}
+          style={convPhase === 'speaking' ? { cursor: 'pointer' } : undefined}
+          title={convPhase === 'speaking' ? 'Tap to interrupt Riya' : undefined}
+        >
           <svg className="mirai-conv-audio-ring" viewBox="0 0 360 360" aria-hidden="true">
             <circle className="mirai-conv-ring-track" cx="180" cy="180" r="136" />
             <circle className="mirai-conv-ring-orbit" cx="180" cy="180" r="153" />
@@ -429,6 +476,12 @@ export default function MiraiConversationModal({
             <p className="mirai-conv-user">
               <span className="mirai-conv-speaker">You</span>
               <span>&ldquo;{userLine}&rdquo;</span>
+            </p>
+          )}
+          {(listening || liveTranscript) && (
+            <p className="mirai-conv-user" aria-live="polite">
+              <span className="mirai-conv-speaker">You</span>
+              <span>&ldquo;{liveTranscript || 'Listening…'}&rdquo;</span>
             </p>
           )}
           <div className="mirai-conv-reply-wrap">
@@ -512,12 +565,38 @@ export default function MiraiConversationModal({
             </div>
           )}
 
-          {micEnabled && (
-            <MicButton
-              enabled={micEnabled}
-              onTranscript={(text) => handleTurn(text)}
-            />
+          {convPhase === 'speaking' && (
+            <button
+              type="button"
+              className="riya-starter-chip"
+              onClick={handleInterrupt}
+              title="Stop Riya and talk"
+            >
+              <VolumeX size={11} />
+              <span>Stop &amp; talk</span>
+            </button>
           )}
+
+          <MicButton
+            enabled={micEnabled}
+            onTranscript={(text) => {
+              setLiveTranscript('');
+              handleTurn(text);
+            }}
+            onInterim={(text) => setLiveTranscript(text)}
+            onListeningChange={handleMicListening}
+          />
+          <span className="install-hint" role="status">
+            {!micEnabled
+              ? 'Microphone is off — turn it on in Customize & Security, then Permissions.'
+              : listening
+              ? 'Listening… speak now.'
+              : micPerm === 'denied'
+              ? 'Microphone is blocked by your browser — allow it in your browser site settings.'
+              : !(window.SpeechRecognition || window.webkitSpeechRecognition)
+              ? "Voice typing isn't supported in this browser — you can type instead."
+              : 'Microphone ready — tap the mic and talk.'}
+          </span>
 
           <form className="mirai-conv-input" onSubmit={handleFormSubmit}>
             <input

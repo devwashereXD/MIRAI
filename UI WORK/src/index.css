@@ -2881,6 +2881,15 @@ input:focus-visible,
   width: 100%;
   max-width: 660px;
 }
+.mirai-conv-controls .mic-btn {
+  align-self: center;
+}
+.mirai-conv-controls .install-hint {
+  text-align: center;
+}
+.mirai-conv-controls .mirai-conv-input {
+  flex: 0 0 auto;
+}
 
 .riya-sub-badge {
   padding: 1px 7px;
