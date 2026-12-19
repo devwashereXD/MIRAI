@@ -5,6 +5,7 @@ import { MeshGradient } from '@paper-design/shaders-react';
 import OrbPersonaController from './OrbPersonaController';
 import MiraiConversationMotionField from './MiraiConversationMotionField';
 import { getPersona, PERSONA_ORDER, PERSONAS } from '../services/miraiPersonas';
+import MicButton from './MicButton';
 
 const VOICE_RING_DOTS = Array.from({ length: 48 }, (_, index) => {
   const angle = (index / 48) * Math.PI * 2 - Math.PI / 2;
@@ -41,6 +42,7 @@ export default function MiraiConversationModal({
   onSpeak,
   onStopSpeech,
   onClose,
+  micEnabled = false,
 }) {
   const reduceMotion = useReducedMotion();
   const [convPhase, setConvPhase] = useState('idle'); // 'idle' | 'thinking' | 'speaking'
@@ -159,6 +161,14 @@ export default function MiraiConversationModal({
     [onSpeak]
   );
 
+  const greetedRef = useRef(false);
+  useEffect(() => {
+    if (!greetedRef.current && convPhase === 'idle') {
+      greetedRef.current = true;
+      if (!mutedRef.current) speakRiyaLine(miraiLine);
+    }
+  }, [convPhase, miraiLine, speakRiyaLine]);
+
   const handleTurn = useCallback(
     async (text) => {
       const clean = text.trim();
@@ -235,6 +245,17 @@ export default function MiraiConversationModal({
     onTurnCbRef.current = handleTurn;
   }, [handleTurn]);
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        onStopSpeechRef.current?.();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleFormSubmit = (e) => {
     e.preventDefault();
     if (draft.trim()) handleTurn(draft);
@@ -264,17 +285,15 @@ export default function MiraiConversationModal({
       <div className="horizon-shader-wrap" aria-hidden="true">
         <MeshGradient
           colors={activeTheme.mesh}
-          distortion={convPhase === 'speaking' ? 0.46 : 0.3}
-          swirl={0.45}
-          speed={reduceMotion ? 0 : convPhase === 'speaking' ? 0.16 : 0.08}
-          scale={1.3}
-          grainMixer={0.12}
-          style={{ width: '100%', height: '100%' }}
+          distortion={convPhase === 'speaking' ? 0.96 : 0.86}
+          swirl={0.55}
+          speed={reduceMotion ? 0 : convPhase === 'speaking' ? 1.05 : 0.65}
+          scale={1.15}
+          style={{ width: '100%', height: '100%', opacity: 0.92 }}
         />
-        <div className="horizon-veil" />
+        <div className="horizon-fade-mask" />
       </div>
       <MiraiConversationMotionField phase={convPhase} />
-      <div className="hex-lattice-bg" aria-hidden="true" />
 
       <header className="mirai-conv-top">
         <div className="mirai-conv-pill" role="status" aria-live="polite">
@@ -296,7 +315,14 @@ export default function MiraiConversationModal({
                 onClick={() => setRateScale(opt.id)}
                 title={`Voice speed ${opt.label}`}
               >
-                {opt.label}
+                {rateScale === opt.id && (
+                  <motion.span
+                    layoutId="riyaPaceBg"
+                    className="riya-spring-bg"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1 }}>{opt.label}</span>
               </button>
             ))}
           </div>
@@ -453,7 +479,14 @@ export default function MiraiConversationModal({
                     className={`riya-persona-chip ${isAct ? 'active' : ''}`}
                     onClick={() => onPersonaChange(id)}
                   >
-                    {cfg.label}
+                    {isAct && (
+                      <motion.span
+                        layoutId="riyaPersonaBg"
+                        className="riya-spring-bg"
+                        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                      />
+                    )}
+                    <span style={{ position: 'relative', zIndex: 1 }}>{cfg.label}</span>
                   </button>
                 );
               })}
@@ -477,6 +510,13 @@ export default function MiraiConversationModal({
                 </button>
               ))}
             </div>
+          )}
+
+          {micEnabled && (
+            <MicButton
+              enabled={micEnabled}
+              onTranscript={(text) => handleTurn(text)}
+            />
           )}
 
           <form className="mirai-conv-input" onSubmit={handleFormSubmit}>

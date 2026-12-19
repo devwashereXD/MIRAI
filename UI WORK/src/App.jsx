@@ -3,6 +3,9 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowUp,
   ArrowDown,
+  ArrowLeft,
+  Camera,
+  Plug,
   Square,
   PanelLeft,
   Plus,
@@ -48,13 +51,25 @@ import OrbPersonaController from './components/OrbPersonaController';
 import SystemPulse from './components/SystemPulse';
 import CommandPalette from './components/CommandPalette';
 import WorkspaceHub from './components/WorkspaceHub';
+import MiraiAgentCursor, { dispatchAgentCursor } from './components/MiraiAgentCursor';
+import MiraiBrowserPanel from './components/MiraiBrowserPanel';
+import MiraiCameraMode from './components/MiraiCameraMode';
 import MicButton from './components/MicButton';
 import { BrainNotesPanel, MemoryPanel, RoutinesPanel, ShortcutsPanel } from './components/MemoryRoutines';
 import { AuroraText, BorderTrail, Magnetic, DecryptScramble } from './components/MotionPrimitives';
 import { runMiraiCloudAgent } from './services/miraiCloudAgent';
+import { runLocalChatAction } from './services/miraiChatActions';
 import { speakMiraiText, stopMiraiSpeech } from './services/miraiVoice';
 import { PERSONAS, PERSONA_ORDER, getPersona } from './services/miraiPersonas';
-import { MIRAI_THEMES, resolveActiveTheme } from './services/miraiThemes';
+import {
+  MIRAI_THEMES,
+  resolveActiveTheme,
+  CUSTOM_FUSION_MAX_SLOTS,
+  encodeCustomFusion,
+  isCustomFusionSpec,
+  loadSavedCustomFusions,
+  saveCustomFusions,
+} from './services/miraiThemes';
 import { getSavedOrbDesign, ORB_DESIGNS } from './services/miraiOrbDesigns';
 import {
   detectDevicePlatform,
@@ -252,10 +267,20 @@ export default function App() {
   const [attachments, setAttachments] = useState([]);
   const [phase, setPhase] = useState('idle'); // 'idle' | 'thinking' | 'finding' | 'saying' | 'results'
   const [statusText, setStatusText] = useState('Thinking...');
-  const [theme, setTheme] = useState(() => localStorage.getItem('mirai_theme') || 'red');
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('mirai_theme') || 'red';
+    return ['violet', 'gold', 'emerald', 'titanium'].includes(saved) ? 'red' : saved;
+  });
+  const [themePopoverOpen, setThemePopoverOpen] = useState(false);
+  const themePopoverRef = useRef(null);
   const [customColor, setCustomColor] = useState(() => {
     try { return localStorage.getItem('mirai_custom_accent') || ''; } catch { return ''; }
   });
+  const [savedFusions, setSavedFusions] = useState(() => loadSavedCustomFusions());
+  const [fusionColorA, setFusionColorA] = useState('#ff3b1f');
+  const [fusionColorB, setFusionColorB] = useState('#1ea7ff');
+  const [fusionName, setFusionName] = useState('');
+  const [fusionNote, setFusionNote] = useState('');
   const [orbDesign, setOrbDesign] = useState(() => getSavedOrbDesign());
   // Roamies-style pre-setup wizard (MIRAI version): look + size preview before first run completes.
   const [previewDesign, setPreviewDesign] = useState(() => getSavedOrbDesign());
@@ -271,6 +296,17 @@ export default function App() {
   const [graphOpen, setGraphOpen] = useState(false);
   const [hubOpen, setHubOpen] = useState(false);
   const [hubTab, setHubTab] = useState('overview');
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browserLaunch, setBrowserLaunch] = useState({ url: '', mode: 'embed' });
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [agentCursorEnabled, setAgentCursorEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mirai_agent_cursor_v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState('look');
   const [miraiConvOpen, setMiraiConvOpen] = useState(false);
@@ -307,6 +343,13 @@ export default function App() {
   const [infisicalProtected, setInfisicalProtected] = useState(false);
   const [telemetry, setTelemetry] = useState(null);
   const [activeBrain, setActiveBrain] = useState('normal');
+  const [selectedModel, setSelectedModel] = useState(() => {
+    try { return localStorage.getItem('mirai_selected_model') || ''; } catch { return ''; }
+  });
+  const [nimModels, setNimModels] = useState([]);
+  const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [ttsEngine, setTtsEngine] = useState('edge-tts');
+  const [modelStatus, setModelStatus] = useState('');
   const [killSwitch, setKillSwitch] = useState(false);
 
   const shellRef = useRef(null);
@@ -495,6 +538,66 @@ export default function App() {
     () => resolveActiveTheme(theme, customColor),
     [theme, customColor]
   );
+
+  const isFusionActive = isCustomFusionSpec(customColor);
+  const singleCustomHex = isFusionActive ? '' : customColor;
+  const activeFusionSlot = useMemo(
+    () =>
+      isFusionActive
+        ? savedFusions.find((s) => encodeCustomFusion(s.colorA, s.colorB) === customColor) || null
+        : null,
+    [customColor, isFusionActive, savedFusions]
+  );
+  const activeThemeBadgeLabel = activeFusionSlot
+    ? activeFusionSlot.name
+    : isFusionActive
+    ? 'Fusion'
+    : singleCustomHex
+    ? 'Custom'
+    : activeTheme.label;
+
+  const applyCustomFusion = useCallback((colorA, colorB) => {
+    const spec = encodeCustomFusion(colorA, colorB);
+    if (!spec) return;
+    setCustomColor(spec);
+  }, []);
+
+  const handleSaveFusionSlot = useCallback(() => {
+    if (savedFusions.length >= CUSTOM_FUSION_MAX_SLOTS) {
+      setFusionNote(`All ${CUSTOM_FUSION_MAX_SLOTS} slots are full — delete one to save another.`);
+      return;
+    }
+    const spec = encodeCustomFusion(fusionColorA, fusionColorB);
+    if (!spec) return;
+    const nextIdx = savedFusions.length + 1;
+    const label = fusionName.trim().slice(0, 18) || `Fusion ${nextIdx}`;
+    const slot = {
+      id: `cf-${Date.now()}-${nextIdx}`,
+      name: label,
+      colorA: fusionColorA.toLowerCase(),
+      colorB: fusionColorB.toLowerCase(),
+    };
+    const nextList = [...savedFusions, slot];
+    setSavedFusions(nextList);
+    saveCustomFusions(nextList);
+    setCustomColor(spec);
+    setFusionName('');
+    setFusionNote(`Saved "${label}" (${nextList.length}/${CUSTOM_FUSION_MAX_SLOTS}).`);
+  }, [fusionColorA, fusionColorB, fusionName, savedFusions]);
+
+  const handleDeleteFusionSlot = useCallback(
+    (slotId) => {
+      const target = savedFusions.find((s) => s.id === slotId);
+      const nextList = savedFusions.filter((s) => s.id !== slotId);
+      setSavedFusions(nextList);
+      saveCustomFusions(nextList);
+      if (target && encodeCustomFusion(target.colorA, target.colorB) === customColor) {
+        setCustomColor('');
+      }
+      setFusionNote(target ? `Deleted "${target.name}" (${nextList.length}/${CUSTOM_FUSION_MAX_SLOTS}).` : '');
+    },
+    [customColor, savedFusions]
+  );
   const isGenerating = phase === 'thinking' || phase === 'finding';
 
   const allThreadsForGraph = [
@@ -526,6 +629,9 @@ export default function App() {
           );
         }
         if (d2.active_brain) setActiveBrain(d2.active_brain);
+        if (typeof d2.selected_model === 'string') setSelectedModel(d2.selected_model);
+        if (typeof d2.gemini_configured === 'boolean') setGeminiConfigured(d2.gemini_configured);
+        if (typeof d2.tts_engine === 'string' && d2.tts_engine) setTtsEngine(d2.tts_engine);
         if (typeof d2.kill_switch === 'boolean') setKillSwitch(d2.kill_switch);
       }
     } catch {
@@ -606,15 +712,28 @@ export default function App() {
         chatInputRef.current?.focus();
       } else if (e.key === 'Escape') {
         setPaletteOpen(false);
+        setThemePopoverOpen(false);
         setHubOpen(false);
         setGraphOpen(false);
         setSettingsOpen(false);
         setEditingName(false);
+        stopAudio();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [graphOpen, hubOpen, miraiConvOpen, paletteOpen, permPromptOpen, settingsOpen, tourOpen]);
+  }, [graphOpen, hubOpen, miraiConvOpen, paletteOpen, permPromptOpen, settingsOpen, stopAudio, tourOpen]);
+
+  useEffect(() => {
+    if (!themePopoverOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (themePopoverRef.current && !themePopoverRef.current.contains(e.target)) {
+        setThemePopoverOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [themePopoverOpen]);
 
   // Zero-lag GPU-only subtle click ripple inside isolated fixed overlay layer
   useEffect(() => {
@@ -667,6 +786,12 @@ export default function App() {
       }
     } catch {}
   }, [backendUrl]);
+
+  // Refresh backend perms on mount too, so Riya's mic gate
+  // (micEnabled={backendPerms.voice_audio}) is correct after reload.
+  useEffect(() => {
+    refreshPermissions();
+  }, [refreshPermissions]);
 
   useEffect(() => {
     if (settingsOpen) {
@@ -743,8 +868,14 @@ export default function App() {
       pointerRafRef.current = null;
       const el = shellRef.current;
       if (!el) return;
-      el.style.setProperty('--cursor-x', `${pointerPosRef.current.x}px`);
-      el.style.setProperty('--cursor-y', `${pointerPosRef.current.y}px`);
+      const px = pointerPosRef.current.x;
+      const py = pointerPosRef.current.y;
+      el.style.setProperty('--cursor-x', `${px}px`);
+      el.style.setProperty('--cursor-y', `${py}px`);
+      const nx = (px / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = (py / Math.max(1, window.innerHeight) - 0.5) * 2;
+      el.style.setProperty('--orb-px', `${(nx * 10).toFixed(2)}px`);
+      el.style.setProperty('--orb-py', `${(ny * 8).toFixed(2)}px`);
     });
   }, []);
 
@@ -873,6 +1004,74 @@ export default function App() {
 
     setInput('');
     setAttachments([]);
+
+    const setBackendPermValue = async (key, nextVal) => {
+      setBackendPerms((prev) => ({ ...prev, [key]: nextVal }));
+      try {
+        await fetch(`${backendUrl}/api/permissions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ permissions: { [key]: nextVal } }),
+        });
+        window.dispatchEvent(new CustomEvent('mirai:health-refresh'));
+      } catch {}
+    };
+
+    const localAction = runLocalChatAction(displayPrompt, {
+      apiBase: backendUrl,
+      openBrowser: (url = '', mode = 'embed') => {
+        dispatchAgentCursor({ target: '#mirai-browser-trigger', label: 'Opening Browser' });
+        setBrowserLaunch({ url, mode });
+        setBrowserOpen(true);
+      },
+      openCamera: () => {
+        dispatchAgentCursor({ target: '#mirai-camera-trigger', label: 'Opening Camera' });
+        setCameraOpen(true);
+      },
+      openHub: (tabName) => openHub(tabName),
+      openRiya: () => {
+        stopAudio();
+        setMiraiConvOpen(true);
+      },
+      openSettings: (sec) => {
+        setSettingsOpen(true);
+        setSettingsSection(sec);
+      },
+      setTheme: (id) => {
+        setCustomColor('');
+        setTheme(id);
+      },
+      setAgentCursor: (enabled) => {
+        setAgentCursorEnabled(enabled);
+        try {
+          localStorage.setItem('mirai_agent_cursor_v1', enabled ? '1' : '0');
+        } catch {}
+      },
+      setBackendPerm: setBackendPermValue,
+      goHome,
+      createNewChat,
+    });
+
+    if (localAction) {
+      if (!localAction.silent) {
+        appendMessage(target, {
+          id: `msg-${Date.now()}`,
+          role: 'ultron',
+          title: '',
+          subtitle: '',
+          body: localAction.body,
+          items: [],
+          highlights: [],
+          pendingConfirmation: null,
+          pendingPermGrant: localAction.pendingPermGrant || null,
+          effort: localAction.effort || 'low',
+        });
+      }
+      setPhase('idle');
+      setStatusText('');
+      return;
+    }
+
     setStatusText('Thinking...');
     setPhase('thinking');
 
@@ -979,6 +1178,60 @@ export default function App() {
     setPhase('idle');
   };
 
+  const fetchNimModels = useCallback(async () => {
+    if (cloudConfig.mode === 'cloud') return;
+    try {
+      const res = await fetch(`${backendUrl}/api/nim/models`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.available_models)) setNimModels(data.available_models);
+      if (typeof data.selected_model === 'string') setSelectedModel(data.selected_model);
+      if (typeof data.gemini_configured === 'boolean') setGeminiConfigured(data.gemini_configured);
+      if (typeof data.tts_engine === 'string' && data.tts_engine) setTtsEngine(data.tts_engine);
+      setModelStatus(
+        data.available_count > 0
+          ? `${data.available_count} live NVIDIA models loaded.`
+          : 'Using default role routing (offline or no key).'
+      );
+    } catch {
+      setModelStatus('Local backend offline — start backend to browse live models.');
+    }
+  }, [backendUrl, cloudConfig.mode]);
+
+  const switchModel = useCallback(
+    async (modelId) => {
+      const clean = String(modelId || '').trim();
+      setSelectedModel(clean);
+      try {
+        if (clean) localStorage.setItem('mirai_selected_model', clean);
+        else localStorage.removeItem('mirai_selected_model');
+      } catch {}
+      try {
+        const res = await fetch(`${backendUrl}/api/nim/model`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: clean }),
+        });
+        if (res.ok) {
+          setModelStatus(clean ? `Active model: ${clean}` : 'Active model: Auto (role routing)');
+        } else {
+          setModelStatus('Could not update model on backend.');
+        }
+      } catch {
+        setModelStatus('Saved preference locally; backend offline.');
+      }
+    },
+    [backendUrl]
+  );
+
+  useEffect(() => {
+    if (settingsOpen) {
+      fetchNimModels();
+    }
+  }, [settingsOpen, fetchNimModels]);
+
   const switchBrain = async (brainId) => {
     setActiveBrain(brainId);
     try {
@@ -1004,6 +1257,34 @@ export default function App() {
       fetchHealth();
       speakText(next ? 'Kill switch engaged. All tools blocked.' : 'Kill switch cleared.');
     } catch {}
+  };
+
+  const handleConfirmPermGrant = async (msgId, permKey, permLabel, approve) => {
+    if (approve) {
+      setBackendPerms((prev) => ({ ...prev, [permKey]: true }));
+      try {
+        await fetch(`${backendUrl}/api/permissions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ permissions: { [permKey]: true } }),
+        });
+        window.dispatchEvent(new CustomEvent('mirai:health-refresh'));
+      } catch {}
+    }
+    const statusBlock = approve
+      ? `\n\nEnabled **${permLabel}**.`
+      : `\n\nKept **${permLabel}** off.`;
+    const updateMsg = (m) =>
+      m.id === msgId ? { ...m, body: `${m.body}${statusBlock}`, pendingPermGrant: null } : m;
+    setProjects((prev) =>
+      prev.map((p) => ({
+        ...p,
+        chats: (p.chats || []).map((c) => ({ ...c, messages: (c.messages || []).map(updateMsg) })),
+      }))
+    );
+    setChats((prev) =>
+      prev.map((c) => ({ ...c, messages: (c.messages || []).map(updateMsg) }))
+    );
   };
 
   const handleConfirmToken = async (msgId, token, approve) => {
@@ -1046,6 +1327,46 @@ export default function App() {
     setPhase('idle');
     setTimeout(() => chatInputRef.current?.focus(), 40);
   };
+
+  const goHome = useCallback(() => {
+    stopAudio();
+    const existingEmpty = chats.find((c) => !c.messages?.length);
+    if (existingEmpty) {
+      setActiveRef({ type: 'chat', chatId: existingEmpty.id });
+    } else {
+      const newId = `c-${Date.now()}`;
+      setChats((prev) => [{ id: newId, title: 'New Chat', messages: [] }, ...prev]);
+      setActiveRef({ type: 'chat', chatId: newId });
+    }
+    setPhase('idle');
+    setTimeout(() => chatInputRef.current?.focus(), 40);
+  }, [chats, stopAudio]);
+
+  const toggleAgentCursor = useCallback(() => {
+    setAgentCursorEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('mirai_agent_cursor_v1', next ? '1' : '0');
+      } catch {
+        /* ignore quota */
+      }
+      if (next) dispatchAgentCursor({ target: '.hud-topbar', label: 'Agentic Cursor ON', click: false });
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onAltBack = (e) => {
+      if (e.altKey && e.key === 'ArrowLeft' && hasMessages) {
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return;
+        e.preventDefault();
+        goHome();
+      }
+    };
+    window.addEventListener('keydown', onAltBack);
+    return () => window.removeEventListener('keydown', onAltBack);
+  }, [goHome, hasMessages]);
 
   const createNewProject = () => {
     const pId = `p-${Date.now()}`;
@@ -1162,15 +1483,14 @@ export default function App() {
       <div ref={rippleLayerRef} className="click-ripple-layer" aria-hidden="true" />
 
       <div className="cursor-spotlight" aria-hidden="true" />
-      <div className="hex-lattice-bg" aria-hidden="true" />
       <div className="horizon-shader-wrap" aria-hidden="true">
         {!booting && (
           <MeshGradient
             colors={activeTheme.mesh}
-            distortion={0.75}
-            swirl={0.35}
-            speed={phase === 'finding' ? 0.9 : 0.25}
-            style={{ width: '100%', height: '100%', opacity: 0.65 }}
+            distortion={0.95}
+            swirl={0.55}
+            speed={phase === 'finding' ? 1.25 : 0.72}
+            style={{ width: '100%', height: '100%', opacity: 0.92 }}
           />
         )}
         <div className="horizon-fade-mask" />
@@ -1357,6 +1677,18 @@ export default function App() {
             >
               <PanelLeft size={17} />
             </button>
+            {hasMessages && (
+              <button
+                type="button"
+                className="hud-home-btn"
+                onClick={goHome}
+                aria-label="Back to home screen"
+                title="Back to Home Screen (Alt+Left)"
+              >
+                <ArrowLeft size={14} />
+                <span>Home</span>
+              </button>
+            )}
             <span className="hud-session-title">{activeThread.title}</span>
             {userName && !editingName && (
               <button
@@ -1377,6 +1709,107 @@ export default function App() {
           </div>
 
           <div className="hud-right-actions">
+            <div className="hud-theme-wrap" ref={themePopoverRef}>
+              <button
+                type="button"
+                className="hud-theme-btn"
+                onClick={() => setThemePopoverOpen((o) => !o)}
+                aria-expanded={themePopoverOpen}
+                aria-label="Quick switch color theme"
+                title="Quick switch color theme"
+              >
+                <span
+                  className="hud-theme-dot"
+                  style={{ background: singleCustomHex || activeTheme.swatchBg || activeTheme.swatch }}
+                  aria-hidden="true"
+                />
+                <span className="hud-theme-label">{activeThemeBadgeLabel}</span>
+              </button>
+              <AnimatePresence>
+                {themePopoverOpen && (
+                  <motion.div
+                    className="hud-theme-popover"
+                    role="dialog"
+                    aria-label="Quick theme switcher"
+                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                    transition={{ duration: 0.14 }}
+                  >
+                    <div className="hud-theme-popover-title">Quick Theme</div>
+                    <div className="hud-theme-grid">
+                      {Object.entries(MIRAI_THEMES).map(([id, cfg]) => {
+                        const isAct = !customColor && theme === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            className={`theme-swatch-btn ${isAct ? 'active' : ''}`}
+                            onClick={() => {
+                              setCustomColor('');
+                              setTheme(id);
+                              setThemePopoverOpen(false);
+                            }}
+                          >
+                            <span
+                              className="theme-swatch-dot"
+                              style={{ background: cfg.swatchBg || cfg.swatch }}
+                              aria-hidden="true"
+                            />
+                            <span>{cfg.label}</span>
+                          </button>
+                        );
+                      })}
+                      <label className={`theme-swatch-btn theme-custom-picker ${singleCustomHex ? 'active' : ''}`} title="Custom accent color">
+                        <span
+                          className="theme-swatch-dot"
+                          style={{
+                            background: singleCustomHex || 'conic-gradient(#ff3b1f, #ffe600, #1ea7ff, #f4f4f5, #ff3b1f)',
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span>Custom</span>
+                        <input
+                          type="color"
+                          aria-label="Quick custom accent color"
+                          value={singleCustomHex || activeTheme.swatch || '#ff3b1f'}
+                          onChange={(e) => setCustomColor(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    {savedFusions.length > 0 && (
+                      <>
+                        <div className="hud-popover-sublabel">Saved Fusions ({savedFusions.length}/{CUSTOM_FUSION_MAX_SLOTS})</div>
+                        <div className="hud-theme-grid">
+                          {savedFusions.map((slot) => {
+                            const spec = encodeCustomFusion(slot.colorA, slot.colorB);
+                            const isAct = customColor === spec;
+                            return (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                className={`theme-swatch-btn ${isAct ? 'active' : ''}`}
+                                onClick={() => {
+                                  applyCustomFusion(slot.colorA, slot.colorB);
+                                  setThemePopoverOpen(false);
+                                }}
+                              >
+                                <span
+                                  className="theme-swatch-dot"
+                                  style={{ background: `linear-gradient(135deg, ${slot.colorA} 46%, ${slot.colorB} 54%)` }}
+                                  aria-hidden="true"
+                                />
+                                <span>{slot.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
             <button
               type="button"
               className="mirai-mode-btn"
@@ -1446,8 +1879,15 @@ export default function App() {
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
           actions={[
+            { id: 'home', group: 'Actions', label: 'Back to Home Screen', hint: 'Alt+Left', onSelect: () => goHome() },
             { id: 'new-chat', group: 'Actions', label: 'New Chat', hint: 'Fresh thread', onSelect: () => createNewChat() },
             { id: 'new-project', group: 'Actions', label: 'New Project', hint: 'Shared memory', onSelect: () => createNewProject() },
+            { id: 'open-browser', group: 'Actions', label: 'Open Built-in Browser', hint: 'Live + Reader', onSelect: () => { dispatchAgentCursor({ target: '#mirai-browser-trigger', label: 'Opening Browser' }); setBrowserOpen(true); } },
+            { id: 'open-camera', group: 'Actions', label: 'Open Live Camera Mode', hint: 'Person HUD', onSelect: () => { dispatchAgentCursor({ target: '#mirai-camera-trigger', label: 'Opening Camera' }); setCameraOpen(true); } },
+            { id: 'hub-connectors', group: 'Workspace Hub', label: 'Browser Connectors (10)', hint: 'Everyday apps', onSelect: () => { dispatchAgentCursor({ target: '[aria-label="Open workspace hub"]', label: 'Opening Browser Apps' }); openHub('connectors'); } },
+            { id: 'hub-skill-studio', group: 'Workspace Hub', label: 'Skill Studio (Shape MIRAI)', hint: 'Custom rules', onSelect: () => openHub('skill_studio') },
+            { id: 'hub-obsidian-dl', group: 'Workspace Hub', label: 'Obsidian MD / ZIP Downloader', hint: 'Export vault', onSelect: () => openHub('vault') },
+            { id: 'agent-cursor-toggle', group: 'Appearance', label: agentCursorEnabled ? 'Disable Agentic Cursor' : 'Enable Agentic Cursor', hint: agentCursorEnabled ? 'ON' : 'OFF', onSelect: toggleAgentCursor },
             { id: 'conversation', group: 'Actions', label: 'Open RIYA · Voice Conversation', hint: 'MIRAI Voice', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
             { id: 'brief', group: 'Actions', label: 'Morning Brief', hint: 'Instant', onSelect: () => { void sendPrompt('morning brief'); } },
             { id: 'time', group: 'Actions', label: 'What time is it?', hint: 'Instant', onSelect: () => { void sendPrompt('what time is it'); } },
@@ -1466,6 +1906,20 @@ export default function App() {
               hint: activeBrain === b.id ? 'Active' : b.id,
               onSelect: () => switchBrain(b.id),
             })),
+            {
+              id: 'model-auto',
+              group: 'AI & Brain',
+              label: 'Model: Auto (Role Routing)',
+              hint: !selectedModel ? 'Active' : 'NIM',
+              onSelect: () => switchModel(''),
+            },
+            ...nimModels.slice(0, 6).map((mId) => ({
+              id: `model-${mId}`,
+              group: 'AI & Brain',
+              label: `Model: ${mId}`,
+              hint: selectedModel === mId ? 'Active' : 'NIM',
+              onSelect: () => switchModel(mId),
+            })),
             { id: 'kill-switch', group: 'AI & Brain', label: killSwitch ? 'Resume Tools (Clear Kill Switch)' : 'Pause Tools (Kill Switch)', hint: 'Safety', onSelect: toggleKillSwitch },
             {
               id: 'orb-cycle',
@@ -1480,10 +1934,16 @@ export default function App() {
             { id: 'theme-red', group: 'Appearance', label: 'Theme: Red', onSelect: () => { setTheme('red'); setCustomColor(''); } },
             { id: 'theme-blue', group: 'Appearance', label: 'Theme: Blue', onSelect: () => { setTheme('blue'); setCustomColor(''); } },
             { id: 'theme-fusion', group: 'Appearance', label: 'Theme: Fusion', onSelect: () => { setTheme('fusion'); setCustomColor(''); } },
-            { id: 'theme-emerald', group: 'Appearance', label: 'Theme: Mint', onSelect: () => { setTheme('emerald'); setCustomColor(''); } },
-            { id: 'theme-violet', group: 'Appearance', label: 'Theme: Amethyst', onSelect: () => { setTheme('violet'); setCustomColor(''); } },
-            { id: 'theme-gold', group: 'Appearance', label: 'Theme: Solar', onSelect: () => { setTheme('gold'); setCustomColor(''); } },
-            { id: 'theme-titanium', group: 'Appearance', label: 'Theme: Titanium', onSelect: () => { setTheme('titanium'); setCustomColor(''); } },
+            { id: 'theme-electric-yellow', group: 'Appearance', label: 'Theme: Electric Yellow', onSelect: () => { setTheme('electric_yellow'); setCustomColor(''); } },
+            { id: 'theme-deep-red', group: 'Appearance', label: 'Theme: Deep Red', onSelect: () => { setTheme('deep_red'); setCustomColor(''); } },
+            { id: 'theme-bw-fusion', group: 'Appearance', label: 'Theme: B&W Fusion', onSelect: () => { setTheme('bw_fusion'); setCustomColor(''); } },
+            ...savedFusions.map((slot) => ({
+              id: `fusion-${slot.id}`,
+              group: 'Appearance',
+              label: `Fusion: ${slot.name}`,
+              hint: `${slot.colorA} + ${slot.colorB}`,
+              onSelect: () => applyCustomFusion(slot.colorA, slot.colorB),
+            })),
             { id: 'memory', group: 'Settings', label: 'Memory & Brain Notes', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('memory'); } },
             { id: 'routines', group: 'Settings', label: 'Routines, Calendar & Focus', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('routines'); } },
             { id: 'shortcuts', group: 'Settings', label: 'Deep-Link Shortcuts', hint: 'Settings', onSelect: () => { setSettingsOpen(true); setSettingsSection('shortcuts'); } },
@@ -1839,6 +2299,44 @@ export default function App() {
                         {renderEditorialBody(m.body, (code) => copyText(`${m.id}-code`, code))}
                       </div>
 
+                      {m.pendingPermGrant && (
+                        <div className="confirm-card">
+                          <span className="confirm-label">
+                            Enable <strong>{m.pendingPermGrant.label}</strong>?
+                          </span>
+                          <div className="confirm-actions">
+                            <button
+                              type="button"
+                              className="confirm-btn allow"
+                              onClick={() =>
+                                handleConfirmPermGrant(
+                                  m.id,
+                                  m.pendingPermGrant.key,
+                                  m.pendingPermGrant.label,
+                                  true
+                                )
+                              }
+                            >
+                              <Check size={12} /> Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="confirm-btn deny"
+                              onClick={() =>
+                                handleConfirmPermGrant(
+                                  m.id,
+                                  m.pendingPermGrant.key,
+                                  m.pendingPermGrant.label,
+                                  false
+                                )
+                              }
+                            >
+                              <Ban size={12} /> Deny
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       {m.pendingConfirmation && (
                         <div className="confirm-card">
                           <span className="confirm-label">
@@ -1977,11 +2475,23 @@ export default function App() {
         {userName && !editingName && (
         <footer className="input-dock">
           {isVoiceActive && (
-            <div className="voice-eq-bar" aria-hidden="true">
-              {Array.from({ length: 12 }, (_, idx) => (
-                <span key={idx} style={{ animationDelay: `${idx * 0.07}s` }} />
-              ))}
-            </div>
+            <>
+              <div className="voice-eq-bar" aria-hidden="true">
+                {Array.from({ length: 12 }, (_, idx) => (
+                  <span key={idx} style={{ animationDelay: `${idx * 0.07}s` }} />
+                ))}
+              </div>
+              <button
+                type="button"
+                className="qol-voice-pill"
+                onClick={stopAudio}
+                aria-label="Stop MIRAI voice playback"
+                title="Stop speaking (Esc)"
+              >
+                <Square size={10} fill="currentColor" />
+                <span>Stop speaking · Esc</span>
+              </button>
+            </>
           )}
           {attachments.length > 0 && (
             <div className="attachments-row">
@@ -2001,6 +2511,7 @@ export default function App() {
           )}
           <div className="chat-input-wrap">
           <form className="glass-input-bar" onSubmit={handleSubmit}>
+            <div className="glass-input-aura" aria-hidden="true" />
             {input.trim().length > 0 && <BorderTrail size={64} duration={3.6} />}
             <input
               ref={fileInputRef}
@@ -2017,6 +2528,44 @@ export default function App() {
               title="Attach file"
             >
               <Paperclip size={16} />
+            </button>
+            <button
+              id="mirai-browser-trigger"
+              type="button"
+              className="attach-btn"
+              onClick={() => {
+                dispatchAgentCursor({ target: '#mirai-browser-trigger', label: 'Opening Browser' });
+                setBrowserOpen(true);
+              }}
+              aria-label="Open built-in browser"
+              title="Built-in Browser"
+            >
+              <Globe size={15} />
+            </button>
+            <button
+              id="mirai-camera-trigger"
+              type="button"
+              className="attach-btn"
+              onClick={() => {
+                dispatchAgentCursor({ target: '#mirai-camera-trigger', label: 'Opening Camera' });
+                setCameraOpen(true);
+              }}
+              aria-label="Open camera mode"
+              title="Live Camera Mode"
+            >
+              <Camera size={15} />
+            </button>
+            <button
+              type="button"
+              className="attach-btn"
+              onClick={() => {
+                dispatchAgentCursor({ target: '[aria-label="Open workspace hub"]', label: 'Browser Connectors' });
+                openHub('connectors');
+              }}
+              aria-label="Open connectors"
+              title="Browser Connectors (10)"
+            >
+              <Plug size={15} />
             </button>
             <MicButton enabled={Boolean(backendPerms.voice_audio)} onTranscript={(text) => setInput(text)} />
             <input
@@ -2048,14 +2597,40 @@ export default function App() {
                 aria-label={isGenerating ? 'Stop generating' : 'Send message'}
                 disabled={!isGenerating && !input.trim() && attachments.length === 0}
               >
-                {isGenerating ? (
-                  <Square size={14} fill="currentColor" />
-                ) : (
-                  <ArrowUp size={17} />
-                )}
+                <AnimatePresence mode="wait" initial={false}>
+                  {isGenerating ? (
+                    <motion.span
+                      key="stop-icon"
+                      initial={{ opacity: 0, scale: 0.72, rotate: -20 }}
+                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                      exit={{ opacity: 0, scale: 0.72, rotate: 20 }}
+                      transition={{ duration: 0.14 }}
+                      style={{ display: 'inline-flex' }}
+                    >
+                      <Square size={14} fill="currentColor" />
+                    </motion.span>
+                  ) : (
+                    <motion.span
+                      key="send-icon"
+                      initial={{ opacity: 0, scale: 0.72, rotate: 18 }}
+                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                      exit={{ opacity: 0, scale: 0.72, rotate: -18 }}
+                      transition={{ duration: 0.14 }}
+                      style={{ display: 'inline-flex' }}
+                    >
+                      <ArrowUp size={17} />
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </button>
             </Magnetic>
           </form>
+          </div>
+          <div className="input-qol-hints" aria-hidden="true">
+            <span><kbd>/</kbd> Focus</span>
+            <span><kbd>↑</kbd> Recall</span>
+            <span><kbd>Ctrl+K</kbd> Commands</span>
+            <span><kbd>Ctrl+B</kbd> Sidebar</span>
           </div>
         </footer>
         )}
@@ -2089,7 +2664,39 @@ export default function App() {
             260
           );
         }}
+        onOpenBrowser={(url = '', mode = 'embed') => {
+          dispatchAgentCursor({ target: '#mirai-browser-trigger', label: 'Opening Browser' });
+          setBrowserLaunch({ url, mode });
+          setBrowserOpen(true);
+        }}
+        onOpenCamera={() => {
+          dispatchAgentCursor({ target: '#mirai-camera-trigger', label: 'Opening Camera' });
+          setCameraOpen(true);
+        }}
       />
+
+      <MiraiBrowserPanel
+        open={browserOpen}
+        initialUrl={browserLaunch.url}
+        initialMode={browserLaunch.mode}
+        onClose={() => setBrowserOpen(false)}
+        apiBase={backendUrl}
+        onAskMirai={(txt) => {
+          setInput(txt);
+          setTimeout(() => chatInputRef.current?.focus(), 60);
+        }}
+      />
+
+      <MiraiCameraMode
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        apiBase={backendUrl}
+        onSpeak={(text) => {
+          void speakMiraiText(text, { persona, apiBase: backendUrl });
+        }}
+      />
+
+      <MiraiAgentCursor enabled={agentCursorEnabled} />
 
       {/* Hidden-by-default Settings & Security Utilities Drawer */}
       <AnimatePresence>
@@ -2170,16 +2777,20 @@ export default function App() {
                           setTheme(id);
                         }}
                       >
-                        <span className="theme-swatch-dot" style={{ background: cfg.swatch }} aria-hidden="true" />
+                        <span
+                          className="theme-swatch-dot"
+                          style={{ background: cfg.swatchBg || cfg.swatch }}
+                          aria-hidden="true"
+                        />
                         <span>{cfg.label}</span>
                       </button>
                     );
                   })}
-                  <label className={`theme-swatch-btn theme-custom-picker ${customColor ? 'active' : ''}`} title="Pick any custom accent color">
+                  <label className={`theme-swatch-btn theme-custom-picker ${singleCustomHex ? 'active' : ''}`} title="Pick any custom accent color">
                     <span
                       className="theme-swatch-dot"
                       style={{
-                        background: customColor || 'conic-gradient(#ff3b1f, #fbbf24, #22e59b, #1ea7ff, #b86bff, #ff3b1f)',
+                        background: singleCustomHex || 'conic-gradient(#ff3b1f, #ffe600, #1ea7ff, #f4f4f5, #ff3b1f)',
                       }}
                       aria-hidden="true"
                     />
@@ -2187,10 +2798,112 @@ export default function App() {
                     <input
                       type="color"
                       aria-label="Custom accent color"
-                      value={customColor || activeTheme.swatch || '#ff3b1f'}
+                      value={singleCustomHex || activeTheme.swatch || '#ff3b1f'}
                       onChange={(e) => setCustomColor(e.target.value)}
                     />
                   </label>
+                </div>
+
+                <div className="fusion-maker-card" aria-label="Custom fusion theme maker">
+                  <div className="fusion-maker-head">
+                    <span className="fusion-maker-title">Custom Fusion Maker</span>
+                    <span className="fusion-slot-count">{savedFusions.length}/{CUSTOM_FUSION_MAX_SLOTS} slots</span>
+                  </div>
+                  <div
+                    className="fusion-preview-bar"
+                    style={{ background: `linear-gradient(110deg, ${fusionColorA} 0%, ${fusionColorB} 100%)` }}
+                    aria-hidden="true"
+                  />
+                  <div className="fusion-maker-row">
+                    <label className="fusion-color-pill" title="Pick first fusion color">
+                      <span className="theme-swatch-dot" style={{ background: fusionColorA }} aria-hidden="true" />
+                      <span>{fusionColorA.toUpperCase()}</span>
+                      <input
+                        type="color"
+                        aria-label="Fusion color 1"
+                        value={fusionColorA}
+                        onChange={(e) => setFusionColorA(e.target.value)}
+                      />
+                    </label>
+                    <label className="fusion-color-pill" title="Pick second fusion color">
+                      <span className="theme-swatch-dot" style={{ background: fusionColorB }} aria-hidden="true" />
+                      <span>{fusionColorB.toUpperCase()}</span>
+                      <input
+                        type="color"
+                        aria-label="Fusion color 2"
+                        value={fusionColorB}
+                        onChange={(e) => setFusionColorB(e.target.value)}
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      className="fusion-name-input"
+                      value={fusionName}
+                      maxLength={18}
+                      onChange={(e) => setFusionName(e.target.value)}
+                      placeholder="Slot name (optional)"
+                      aria-label="Fusion slot name"
+                    />
+                  </div>
+                  <div className="fusion-maker-actions">
+                    <button
+                      type="button"
+                      className="presetup-chip"
+                      onClick={() => {
+                        applyCustomFusion(fusionColorA, fusionColorB);
+                        setFusionNote('Applied preview fusion.');
+                      }}
+                    >
+                      Apply Fusion
+                    </button>
+                    <button
+                      type="button"
+                      className="presetup-chip active"
+                      onClick={handleSaveFusionSlot}
+                      disabled={savedFusions.length >= CUSTOM_FUSION_MAX_SLOTS}
+                    >
+                      Save Slot ({savedFusions.length}/{CUSTOM_FUSION_MAX_SLOTS})
+                    </button>
+                  </div>
+                  {fusionNote && <div className="fusion-maker-note" role="status">{fusionNote}</div>}
+                  {savedFusions.length > 0 && (
+                    <div className="fusion-slot-list" role="list" aria-label="Saved custom fusion slots">
+                      {savedFusions.map((slot) => {
+                        const spec = encodeCustomFusion(slot.colorA, slot.colorB);
+                        const isAct = customColor === spec;
+                        return (
+                          <div key={slot.id} className={`fusion-slot-chip ${isAct ? 'active' : ''}`} role="listitem">
+                            <button
+                              type="button"
+                              className="fusion-slot-apply"
+                              onClick={() => {
+                                setFusionColorA(slot.colorA);
+                                setFusionColorB(slot.colorB);
+                                applyCustomFusion(slot.colorA, slot.colorB);
+                              }}
+                              title={`Apply ${slot.name} (${slot.colorA} + ${slot.colorB})`}
+                            >
+                              <span
+                                className="theme-swatch-dot"
+                                style={{ background: `linear-gradient(135deg, ${slot.colorA} 46%, ${slot.colorB} 54%)` }}
+                                aria-hidden="true"
+                              />
+                              <span>{slot.name}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="fusion-slot-del"
+                              onClick={() => handleDeleteFusionSlot(slot.id)}
+                              aria-label={`Delete fusion slot ${slot.name}`}
+                              title={`Delete ${slot.name}`}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="sidebar-section-label">Orb Design</div>
@@ -2316,6 +3029,48 @@ export default function App() {
                       />
                       <p className="cloud-key-note">NVIDIA access is configured on the server. MIRAI never stores or transmits API keys from browser storage.</p>
                     </form>
+
+                    <div className="model-switcher-card" aria-label="AI Model and Voice switcher">
+                      <div className="fusion-maker-head">
+                        <span className="fusion-maker-title">Model &amp; Voice Switcher</span>
+                        <span className="fusion-slot-count">
+                          {selectedModel ? 'Manual' : 'Auto'}
+                        </span>
+                      </div>
+                      <div className="model-provider-pills">
+                        <span className="model-status-chip active">NVIDIA NIM</span>
+                        <span className={`model-status-chip ${geminiConfigured ? 'active' : 'standby'}`}>
+                          Gemini {geminiConfigured ? '· Ready' : '· Add key later'}
+                        </span>
+                        <span className="model-status-chip active">Voice · {ttsEngine === 'edge-tts' ? 'Edge-TTS' : ttsEngine}</span>
+                      </div>
+                      <div className="model-select-row">
+                        <select
+                          className="cloud-field model-select"
+                          aria-label="Select AI model"
+                          value={selectedModel}
+                          onChange={(e) => switchModel(e.target.value)}
+                        >
+                          <option value="">Auto (Best model per task)</option>
+                          {selectedModel && !nimModels.includes(selectedModel) && (
+                            <option value={selectedModel}>{selectedModel}</option>
+                          )}
+                          {nimModels.map((mId) => (
+                            <option key={mId} value={mId}>
+                              {mId}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="presetup-chip"
+                          onClick={() => fetchNimModels()}
+                        >
+                          Load Models
+                        </button>
+                      </div>
+                      {modelStatus && <div className="fusion-maker-note" role="status">{modelStatus}</div>}
+                    </div>
                     </>
                     )}
                       <div className="settings-actions-grid">
@@ -2663,6 +3418,7 @@ export default function App() {
             onSpeak={speakText}
             onStopSpeech={stopAudio}
             onClose={closeMiraiConv}
+            micEnabled={Boolean(backendPerms.voice_audio)}
           />
         )}
       </AnimatePresence>

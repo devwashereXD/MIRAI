@@ -126,167 +126,129 @@ export const MIRAI_THEMES = {
       },
     },
   },
-  emerald: {
-    id: 'emerald',
-    label: 'Mint',
-    swatch: '#22e59b',
-    mesh: ['#010705', '#04291d', '#067a56', '#22e59b'],
-    aurora: ['#ffffff', '#7effcf', '#10b981', '#c7ffea'],
+  electric_yellow: {
+    id: 'electric_yellow',
+    label: 'Electric Yellow',
+    swatch: '#ffe600',
+    mesh: ['#060501', '#292302', '#8f7b00', '#ffe600'],
+    aurora: ['#ffffff', '#fff780', '#ffe600', '#facc15'],
     orb: {
-      coreBright: 'rgba(175, 255, 224, 0.74)',
-      coreMid: 'rgba(16, 205, 135, 0.52)',
-      coreDeep: 'rgba(4, 68, 45, 0.28)',
-      halo: 'rgba(24, 220, 148, ',
-      backHex: [22, 222, 146],
-      frontDark: [5, 16, 13],
-      edgeGlow: [52, 245, 175],
-      specColor: [232, 255, 246],
-      rimWave: 'rgba(72, 248, 182, ',
+      coreBright: 'rgba(255, 250, 175, 0.8)',
+      coreMid: 'rgba(255, 226, 16, 0.56)',
+      coreDeep: 'rgba(98, 80, 4, 0.28)',
+      halo: 'rgba(255, 230, 12, ',
+      backHex: [255, 224, 18],
+      frontDark: [15, 14, 5],
+      edgeGlow: [255, 240, 66],
+      specColor: [255, 253, 225],
+      rimWave: 'rgba(255, 238, 72, ',
       singularity: {
-        rimBright: [205, 255, 234],
-        rimMid: [28, 224, 152],
-        rimDeep: [6, 82, 54],
-        cloudGlow: 'rgba(24, 218, 145, ',
-        ribbonTail: 'rgba(6, 90, 58, 0)',
-        ribbonMid: 'rgba(30, 225, 152, ',
-        ribbonHot: 'rgba(215, 255, 238, ',
-        flareCore: 'rgba(240, 255, 248, ',
-        emberColor: [95, 245, 185],
-        halo: 'rgba(26, 220, 148, ',
+        rimBright: [255, 252, 188],
+        rimMid: [255, 226, 20],
+        rimDeep: [108, 88, 6],
+        cloudGlow: 'rgba(255, 226, 18, ',
+        ribbonTail: 'rgba(108, 88, 6, 0)',
+        ribbonMid: 'rgba(255, 228, 22, ',
+        ribbonHot: 'rgba(255, 252, 198, ',
+        flareCore: 'rgba(255, 255, 235, ',
+        emberColor: [255, 238, 84],
+        halo: 'rgba(255, 228, 20, ',
       },
       fiery: {
-        warpStill: ['#010705', '#04291d', '#067a56', '#22e59b'],
-        warpActive: ['#02120d', '#076b4b', '#1ce69c', '#c8ffea'],
-        ringStill: ['#3ff0ad', '#087d56', '#032016'],
-        ringActive: ['#e6fff5', '#6effc8', '#14c986', '#053a28'],
-        halo: 'rgba(34, 229, 155, 0.45)',
-        haloDeep: 'rgba(10, 118, 80, 0.24)',
-        rippleColor: 'rgba(75, 245, 180, ',
-        sparkCore: '#ebfff6',
-        sparkMid: '#2effb0',
+        warpStill: ['#060501', '#292302', '#8f7b00', '#ffe600'],
+        warpActive: ['#141102', '#7a6800', '#ffdf00', '#fff9a6'],
+        ringStill: ['#fff04d', '#b59900', '#241f02'],
+        ringActive: ['#ffffff', '#fff785', '#ffe600', '#705f00'],
+        halo: 'rgba(255, 230, 0, 0.5)',
+        haloDeep: 'rgba(148, 124, 0, 0.25)',
+        rippleColor: 'rgba(255, 238, 70, ',
+        sparkCore: '#ffffeb',
+        sparkMid: '#ffe600',
       },
     },
   },
-  violet: {
-    id: 'violet',
-    label: 'Amethyst',
-    swatch: '#b86bff',
-    mesh: ['#05020b', '#220842', '#6a1fd1', '#cf6bff'],
-    aurora: ['#ffffff', '#e8a6ff', '#9333ea', '#f5d0fe'],
+  deep_red: {
+    id: 'deep_red',
+    label: 'Deep Red',
+    swatch: '#a80c1c',
+    mesh: ['#040001', '#260106', '#660410', '#ad0c1e'],
+    aurora: ['#ffe0e4', '#ff475b', '#b80c1f', '#6b0410'],
     orb: {
-      coreBright: 'rgba(240, 200, 255, 0.75)',
-      coreMid: 'rgba(165, 65, 255, 0.52)',
-      coreDeep: 'rgba(58, 12, 125, 0.28)',
-      halo: 'rgba(176, 82, 255, ',
-      backHex: [182, 76, 255],
-      frontDark: [13, 7, 22],
-      edgeGlow: [212, 112, 255],
-      specColor: [248, 236, 255],
-      rimWave: 'rgba(214, 124, 255, ',
+      coreBright: 'rgba(255, 130, 145, 0.72)',
+      coreMid: 'rgba(176, 10, 28, 0.56)',
+      coreDeep: 'rgba(72, 2, 10, 0.34)',
+      halo: 'rgba(184, 12, 30, ',
+      backHex: [172, 10, 28],
+      frontDark: [16, 4, 6],
+      edgeGlow: [224, 24, 48],
+      specColor: [255, 228, 232],
+      rimWave: 'rgba(220, 32, 54, ',
       singularity: {
-        rimBright: [246, 214, 255],
-        rimMid: [182, 78, 255],
-        rimDeep: [64, 16, 145],
-        cloudGlow: 'rgba(178, 72, 255, ',
-        ribbonTail: 'rgba(65, 18, 145, 0)',
-        ribbonMid: 'rgba(186, 82, 255, ',
-        ribbonHot: 'rgba(248, 220, 255, ',
-        flareCore: 'rgba(252, 244, 255, ',
-        emberColor: [224, 138, 255],
-        halo: 'rgba(180, 76, 255, ',
+        rimBright: [255, 152, 166],
+        rimMid: [186, 14, 34],
+        rimDeep: [76, 4, 12],
+        cloudGlow: 'rgba(178, 12, 30, ',
+        ribbonTail: 'rgba(76, 4, 12, 0)',
+        ribbonMid: 'rgba(190, 16, 36, ',
+        ribbonHot: 'rgba(255, 168, 180, ',
+        flareCore: 'rgba(255, 232, 236, ',
+        emberColor: [232, 52, 72],
+        halo: 'rgba(182, 14, 32, ',
       },
       fiery: {
-        warpStill: ['#05020b', '#220842', '#6a1fd1', '#cf6bff'],
-        warpActive: ['#100422', '#5b18b8', '#b85eff', '#f5d0fe'],
-        ringStill: ['#d480ff', '#6b1fd6', '#210742'],
-        ringActive: ['#fdf2ff', '#e49cff', '#9d4edd', '#3b0c78'],
-        halo: 'rgba(188, 92, 255, 0.48)',
-        haloDeep: 'rgba(92, 24, 180, 0.24)',
-        rippleColor: 'rgba(212, 120, 255, ',
-        sparkCore: '#faf0ff',
-        sparkMid: '#cf6bff',
+        warpStill: ['#040001', '#260106', '#660410', '#ad0c1e'],
+        warpActive: ['#140103', '#6e0512', '#c41026', '#ff8594'],
+        ringStill: ['#d91c34', '#6b0410', '#1c0104'],
+        ringActive: ['#ffe4e8', '#ff596e', '#b50c20', '#4d020b'],
+        halo: 'rgba(184, 12, 30, 0.48)',
+        haloDeep: 'rgba(92, 4, 14, 0.28)',
+        rippleColor: 'rgba(224, 36, 58, ',
+        sparkCore: '#ffe6ea',
+        sparkMid: '#e01b32',
       },
     },
   },
-  gold: {
-    id: 'gold',
-    label: 'Solar',
-    swatch: '#fbbf24',
-    mesh: ['#070401', '#311a02', '#9b5208', '#fbbf24'],
-    aurora: ['#ffffff', '#ffe58f', '#f59e0b', '#fff3c4'],
+  bw_fusion: {
+    id: 'bw_fusion',
+    label: 'B&W Fusion',
+    swatch: '#f4f4f5',
+    swatchBg: 'linear-gradient(135deg, #09090b 46%, #ffffff 54%)',
+    mesh: ['#020203', '#141418', '#52525b', '#f4f4f5'],
+    aurora: ['#ffffff', '#a1a1aa', '#18181b', '#ffffff'],
     orb: {
-      coreBright: 'rgba(255, 236, 165, 0.76)',
-      coreMid: 'rgba(245, 158, 11, 0.54)',
-      coreDeep: 'rgba(96, 48, 4, 0.28)',
-      halo: 'rgba(251, 182, 36, ',
-      backHex: [248, 168, 28],
-      frontDark: [18, 12, 5],
-      edgeGlow: [255, 206, 72],
-      specColor: [255, 248, 224],
-      rimWave: 'rgba(255, 212, 92, ',
+      coreBright: 'rgba(255, 255, 255, 0.82)',
+      coreMid: 'rgba(165, 168, 178, 0.48)',
+      coreDeep: 'rgba(20, 20, 26, 0.34)',
+      halo: 'rgba(244, 244, 248, ',
+      backHex: [244, 244, 248],
+      backHexAlt: [48, 48, 56],
+      frontDark: [9, 9, 12],
+      edgeGlow: [255, 255, 255],
+      edgeGlowAlt: [130, 130, 146],
+      specColor: [255, 255, 255],
+      rimWave: 'rgba(244, 244, 248, ',
       singularity: {
-        rimBright: [255, 240, 178],
-        rimMid: [250, 168, 24],
-        rimDeep: [108, 52, 6],
-        cloudGlow: 'rgba(248, 170, 28, ',
-        ribbonTail: 'rgba(112, 54, 6, 0)',
-        ribbonMid: 'rgba(250, 172, 32, ',
-        ribbonHot: 'rgba(255, 242, 195, ',
-        flareCore: 'rgba(255, 252, 236, ',
-        emberColor: [255, 208, 86],
-        halo: 'rgba(250, 172, 32, ',
+        rimBright: [255, 255, 255],
+        rimMid: [168, 168, 178],
+        rimDeep: [24, 24, 30],
+        cloudGlow: 'rgba(235, 235, 242, ',
+        ribbonTail: 'rgba(24, 24, 30, 0)',
+        ribbonMid: 'rgba(195, 195, 205, ',
+        ribbonHot: 'rgba(255, 255, 255, ',
+        flareCore: 'rgba(255, 255, 255, ',
+        emberColor: [232, 232, 240],
+        halo: 'rgba(244, 244, 248, ',
       },
       fiery: {
-        warpStill: ['#070401', '#311a02', '#9b5208', '#fbbf24'],
-        warpActive: ['#140a02', '#8f4805', '#f59e0b', '#fef08a'],
-        ringStill: ['#fcd34d', '#b45309', '#2b1402'],
-        ringActive: ['#fffbeb', '#fde047', '#f59e0b', '#78350f'],
-        halo: 'rgba(251, 191, 36, 0.48)',
-        haloDeep: 'rgba(146, 64, 14, 0.24)',
-        rippleColor: 'rgba(255, 204, 72, ',
-        sparkCore: '#fffbeb',
-        sparkMid: '#fbbf24',
-      },
-    },
-  },
-  titanium: {
-    id: 'titanium',
-    label: 'Titanium',
-    swatch: '#cbd5e1',
-    mesh: ['#030508', '#151c28', '#394861', '#9db2ce'],
-    aurora: ['#ffffff', '#cbd5e1', '#64748b', '#f8fafc'],
-    orb: {
-      coreBright: 'rgba(235, 244, 255, 0.72)',
-      coreMid: 'rgba(148, 168, 198, 0.46)',
-      coreDeep: 'rgba(40, 52, 74, 0.26)',
-      halo: 'rgba(182, 202, 228, ',
-      backHex: [168, 188, 214],
-      frontDark: [12, 15, 22],
-      edgeGlow: [212, 226, 245],
-      specColor: [248, 252, 255],
-      rimWave: 'rgba(218, 230, 248, ',
-      singularity: {
-        rimBright: [240, 246, 255],
-        rimMid: [166, 186, 214],
-        rimDeep: [48, 60, 84],
-        cloudGlow: 'rgba(170, 190, 218, ',
-        ribbonTail: 'rgba(48, 60, 84, 0)',
-        ribbonMid: 'rgba(176, 196, 224, ',
-        ribbonHot: 'rgba(242, 248, 255, ',
-        flareCore: 'rgba(250, 253, 255, ',
-        emberColor: [210, 224, 242],
-        halo: 'rgba(174, 194, 222, ',
-      },
-      fiery: {
-        warpStill: ['#030508', '#151c28', '#394861', '#9db2ce'],
-        warpActive: ['#090d14', '#2e3c54', '#7d94b5', '#f1f5f9'],
-        ringStill: ['#cbd5e1', '#475569', '#0f172a'],
-        ringActive: ['#ffffff', '#e2e8f0', '#94a3b8', '#334155'],
-        halo: 'rgba(192, 208, 232, 0.44)',
-        haloDeep: 'rgba(71, 85, 105, 0.24)',
-        rippleColor: 'rgba(208, 222, 242, ',
+        warpStill: ['#020203', '#141418', '#52525b', '#f4f4f5'],
+        warpActive: ['#050507', '#27272a', '#d4d4d8', '#ffffff'],
+        ringStill: ['#ffffff', '#52525b', '#09090b'],
+        ringActive: ['#ffffff', '#e4e4e7', '#71717a', '#18181b'],
+        halo: 'rgba(255, 255, 255, 0.44)',
+        haloDeep: 'rgba(63, 63, 70, 0.28)',
+        rippleColor: 'rgba(244, 244, 248, ',
         sparkCore: '#ffffff',
-        sparkMid: '#cbd5e1',
+        sparkMid: '#d4d4d8',
       },
     },
   },
@@ -320,8 +282,136 @@ function mixRgb(a, b, t) {
   ];
 }
 
+export const CUSTOM_FUSION_MAX_SLOTS = 3;
+export const CUSTOM_FUSIONS_STORAGE_KEY = 'mirai_custom_fusions_v1';
+
+export function encodeCustomFusion(colorA, colorB) {
+  const a = String(colorA || '').trim().toLowerCase();
+  const b = String(colorB || '').trim().toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(a) || !/^#[0-9a-f]{6}$/.test(b)) return '';
+  return `fusion:${a},${b}`;
+}
+
+export function parseCustomFusion(spec) {
+  const match = String(spec || '').trim().match(/^fusion:(#[0-9a-fA-F]{6}),(#[0-9a-fA-F]{6})$/);
+  if (!match) return null;
+  return { colorA: match[1].toLowerCase(), colorB: match[2].toLowerCase() };
+}
+
+export function isCustomFusionSpec(spec) {
+  return Boolean(parseCustomFusion(spec));
+}
+
+export function loadSavedCustomFusions() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_FUSIONS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          /^#[0-9a-fA-F]{6}$/.test(String(item.colorA || '')) &&
+          /^#[0-9a-fA-F]{6}$/.test(String(item.colorB || ''))
+      )
+      .slice(0, CUSTOM_FUSION_MAX_SLOTS)
+      .map((item, idx) => ({
+        id: item.id,
+        name: String(item.name || `Fusion ${idx + 1}`).trim().slice(0, 18) || `Fusion ${idx + 1}`,
+        colorA: String(item.colorA).toLowerCase(),
+        colorB: String(item.colorB).toLowerCase(),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomFusions(list) {
+  try {
+    const clean = (Array.isArray(list) ? list : []).slice(0, CUSTOM_FUSION_MAX_SLOTS);
+    localStorage.setItem(CUSTOM_FUSIONS_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    /* ignore storage quota failures */
+  }
+}
+
 export function resolveActiveTheme(themeId, customHex = '') {
   const base = MIRAI_THEMES[themeId] || MIRAI_THEMES.red;
+  const fusion = parseCustomFusion(customHex);
+  if (fusion) {
+    const rgbA = hexToRgbTuple(fusion.colorA);
+    const rgbB = hexToRgbTuple(fusion.colorB);
+    if (rgbA && rgbB) {
+      const brightA = mixRgb(rgbA, [255, 255, 255], 0.3);
+      const brightB = mixRgb(rgbB, [255, 255, 255], 0.3);
+      const midBlend = mixRgb(rgbA, rgbB, 0.5);
+      const deepA = mixRgb(rgbA, [4, 4, 10], 0.72);
+      const deepB = mixRgb(rgbB, [4, 4, 10], 0.74);
+      const darkVoid = mixRgb(midBlend, [2, 2, 6], 0.94);
+      const hexA = rgbToHex(...rgbA);
+      const hexB = rgbToHex(...rgbB);
+      const hexBrightA = rgbToHex(...brightA);
+      const hexBrightB = rgbToHex(...brightB);
+      const hexDeepA = rgbToHex(...deepA);
+      const hexDeepB = rgbToHex(...deepB);
+      const hexVoid = rgbToHex(...darkVoid);
+
+      return {
+        ...base,
+        label: 'Custom Fusion',
+        swatch: hexA,
+        swatchBg: `linear-gradient(135deg, ${hexA} 46%, ${hexB} 54%)`,
+        mesh: [hexVoid, hexDeepA, hexB, hexA],
+        aurora: ['#ffffff', hexBrightB, hexA, hexBrightA],
+        cssVars: {
+          '--accent-core': hexA,
+          '--accent-bright': hexBrightB,
+          '--accent-glow': `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, 0.18)`,
+          '--accent-pill-bg': `rgba(${rgbA[0]}, ${rgbA[1]}, ${rgbA[2]}, 0.34)`,
+          '--accent-pill-border': `rgba(${brightB[0]}, ${brightB[1]}, ${brightB[2]}, 0.56)`,
+          '--border-glass': `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, 0.28)`,
+        },
+        orb: {
+          coreBright: `rgba(${brightA[0]}, ${brightA[1]}, ${brightA[2]}, 0.78)`,
+          coreMid: `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, 0.5)`,
+          coreDeep: `rgba(${deepB[0]}, ${deepB[1]}, ${deepB[2]}, 0.3)`,
+          halo: `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, `,
+          backHex: rgbA,
+          backHexAlt: rgbB,
+          frontDark: mixRgb(midBlend, [6, 6, 12], 0.92),
+          edgeGlow: brightA,
+          edgeGlowAlt: brightB,
+          specColor: [250, 252, 255],
+          rimWave: `rgba(${brightB[0]}, ${brightB[1]}, ${brightB[2]}, `,
+          singularity: {
+            rimBright: brightA,
+            rimMid: midBlend,
+            rimDeep: deepB,
+            cloudGlow: `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, `,
+            ribbonTail: `rgba(${deepB[0]}, ${deepB[1]}, ${deepB[2]}, 0)`,
+            ribbonMid: `rgba(${rgbA[0]}, ${rgbA[1]}, ${rgbA[2]}, `,
+            ribbonHot: `rgba(${brightB[0]}, ${brightB[1]}, ${brightB[2]}, `,
+            flareCore: 'rgba(255, 252, 255, ',
+            emberColor: brightA,
+            halo: `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, `,
+          },
+          fiery: {
+            warpStill: [hexVoid, hexDeepA, hexB, hexA],
+            warpActive: [hexVoid, hexDeepB, hexA, hexBrightB],
+            ringStill: [hexBrightB, hexA, hexDeepB],
+            ringActive: ['#ffffff', hexBrightB, hexA, hexDeepA],
+            halo: `rgba(${midBlend[0]}, ${midBlend[1]}, ${midBlend[2]}, 0.48)`,
+            haloDeep: `rgba(${deepB[0]}, ${deepB[1]}, ${deepB[2]}, 0.24)`,
+            rippleColor: `rgba(${brightB[0]}, ${brightB[1]}, ${brightB[2]}, `,
+            sparkCore: '#ffffff',
+            sparkMid: hexBrightB,
+          },
+        },
+      };
+    }
+  }
+
   const rgb = hexToRgbTuple(customHex);
   if (!rgb) return base;
 

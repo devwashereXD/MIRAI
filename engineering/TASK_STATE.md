@@ -4,6 +4,8 @@
 **Objective:** Continue the pasted MIRAI 2.0 engineering directive and the creator's autonomous agent hub direction.
 **Status:** The requested UI refresh, startup guide, production Pages deployment, installer workflow, and local verification are complete. GitHub Actions still needs to finish for the new Windows setup package. Broader workflow integrations and mobile/device verification remain open.
 
+**2026-12-19 OpenCode lane:** lint 0 (warn only), build OK, engine 34/34, BACKEND/tests 18/18, daemon 8765+5173 live, Riya auto-greet/mic-gate/Esc verified in browser. Legacy `src/`+`dev.mirai/` audit reported in `MULTI_AGENT_PLAN.md` §2b (no deletions). Open: Playwright result, Antigravity mount-perms fix, Kilo §3 polish, then user `yes` → commit/push/redeploy.
+
 ## Repository Safety
 
 - The supplied source bundle had no `.git` directory. Its prior local commit history and working-tree baseline cannot be recovered; this update is being prepared from a fresh shallow clone of canonical `main`.

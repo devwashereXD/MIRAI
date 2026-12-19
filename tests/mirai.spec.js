@@ -118,7 +118,9 @@ test.describe('MIRAI browser harness smoke tests', () => {
 
     const overlay = page.locator('.mirai-conv-overlay')
     await expect(overlay).toBeVisible()
-    await expect(overlay).toHaveAttribute('data-phase', 'idle')
+    // Riya auto-speaks its greeting on open, so phase starts at 'speaking'
+    // (settling to 'idle' when TTS ends) — either is valid here.
+    await expect.poll(() => overlay.getAttribute('data-phase')).toMatch(/^(idle|speaking)$/)
     await expect(page.locator('.mirai-conv-motion-field')).toBeVisible()
     await expect(page.locator('.mirai-conv-orb-stage')).toBeVisible()
     await expect(page.locator('.mirai-conv-audio-ring circle').first()).toBeVisible()

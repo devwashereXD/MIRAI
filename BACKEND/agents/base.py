@@ -2,7 +2,10 @@
 
 import json
 import os
+from pathlib import Path
 from typing import List, Optional, Dict, Any
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class BaseAgent:
@@ -12,7 +15,7 @@ class BaseAgent:
         self.role = role
         self.allowed_skills = allowed_skills or []
         # Manifest is at project root skills/manifest.json
-        self.manifest_path = os.path.join(os.getcwd(), "skills", "manifest.json")
+        self.manifest_path = str(_PROJECT_ROOT / "skills" / "manifest.json")
 
     def load_skills(self, manifest_path: str = None) -> List[Dict[str, Any]]:
         """Load the curated skills manifest.

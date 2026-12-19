@@ -23,40 +23,63 @@
         'http://localhost:5173',
         'http://127.0.0.1:5173',
       ]);
+      let rendered = false;
+      let loadTimer = 0;
+
       const sendResult = (token) => {
+        clearTimeout(loadTimer);
         if (allowedParents.has(parentOrigin)) {
           window.parent.postMessage({ type: 'mirai-turnstile-result', token }, parentOrigin);
         }
       };
 
       function renderWidget() {
-        const referrerOrigin = document.referrer ? new URL(document.referrer).origin : '';
-        if (!sitekey || !allowedParents.has(parentOrigin) || referrerOrigin !== parentOrigin) {
-          document.getElementById('message').textContent = 'Verification could not start.';
+        if (rendered) return;
+        let referrerOrigin = '';
+        try {
+          referrerOrigin = document.referrer ? new URL(document.referrer).origin : '';
+        } catch {
+          referrerOrigin = '';
+        }
+        if (!sitekey || !allowedParents.has(parentOrigin) || (referrerOrigin && referrerOrigin !== parentOrigin)) {
+          const el = document.getElementById('message');
+          if (el) el.textContent = 'Verification could not start.';
           sendResult('');
           return;
         }
-        if (!window.turnstile) {
-          document.getElementById('message').textContent = 'Verification is unavailable.';
-          sendResult('');
-          return;
-        }
+        if (!window.turnstile) return;
 
-        document.getElementById('message').remove();
-        const widgetId = window.turnstile.render(document.body, {
-          sitekey,
-          action: 'mirai_chat',
-          execution: 'execute',
-          appearance: 'execute',
-          callback: (token) => sendResult(token),
-          'error-callback': () => sendResult(''),
-          'expired-callback': () => sendResult(''),
-        });
-        window.turnstile.execute(widgetId);
+        rendered = true;
+        clearTimeout(loadTimer);
+        const msgEl = document.getElementById('message');
+        if (msgEl) msgEl.remove();
+
+        try {
+          const widgetId = window.turnstile.render(document.body, {
+            sitekey,
+            action: 'mirai_chat',
+            execution: 'execute',
+            appearance: 'execute',
+            callback: (token) => sendResult(token),
+            'error-callback': () => sendResult(''),
+            'expired-callback': () => sendResult(''),
+          });
+          window.turnstile.execute(widgetId);
+        } catch {
+          sendResult('');
+        }
       }
 
+      window.miraiOnTurnstileReady = renderWidget;
       window.addEventListener('load', renderWidget, { once: true });
+      loadTimer = setTimeout(() => {
+        if (!rendered) {
+          const el = document.getElementById('message');
+          if (el) el.textContent = 'Verification is unavailable.';
+          sendResult('');
+        }
+      }, 10000);
     </script>
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=miraiOnTurnstileReady" async defer></script>
   </body>
 </html>

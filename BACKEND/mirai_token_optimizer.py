@@ -28,7 +28,22 @@ _STATS: dict[str, int] = {
     "tokens_before": 0,
     "tokens_after": 0,
     "tokens_saved": 0,
+    "history_compacted": 0,
 }
+
+
+def _extract_text_for_count(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text") or ""))
+            elif isinstance(item, dict) and item.get("type") == "image_url":
+                parts.append("[image]")
+        return " ".join(parts)
+    return str(content or "")
 
 
 def count_tokens(text: str) -> int:
@@ -83,7 +98,7 @@ def optimize_messages(
     if not messages:
         return [], {"tokens_before": 0, "tokens_after": 0, "tokens_saved": 0}
 
-    before = sum(count_tokens(str(m.get("content") or "")) for m in messages)
+    before = sum(count_tokens(_extract_text_for_count(m.get("content"))) for m in messages)
 
     compressed: list[dict[str, Any]] = []
     for msg in messages:
@@ -92,9 +107,31 @@ def optimize_messages(
             copy["content"] = compress_text(copy["content"])
         compressed.append(copy)
 
+    # Compact older middle turns when conversation grows past 8 messages (saves prompt tokens).
+    has_sys = compressed[0].get("role") == "system"
+    head_idx = 1 if has_sys else 0
+    middle_count = len(compressed) - head_idx - 6
+    if middle_count >= 2:
+        older = compressed[head_idx : head_idx + middle_count]
+        recap_bits = []
+        for om in older[-6:]:
+            role = str(om.get("role") or "")
+            if role not in {"user", "assistant"}:
+                continue
+            txt = compress_text(_extract_text_for_count(om.get("content")))
+            if txt:
+                recap_bits.append(f"{role[0].upper()}: {txt[:90]}")
+        if recap_bits:
+            recap_msg = {
+                "role": "system",
+                "content": "Earlier chat recap: " + " | ".join(recap_bits)[:420],
+            }
+            compressed = [*compressed[:head_idx], recap_msg, *compressed[head_idx + middle_count :]]
+            _STATS["history_compacted"] += 1
+
     # Preserve system prompt (index 0) and latest message; trim oldest middle turns if over budget
     def total_tok(items: list[dict[str, Any]]) -> int:
-        return sum(count_tokens(str(m.get("content") or "")) for m in items)
+        return sum(count_tokens(_extract_text_for_count(m.get("content"))) for m in items)
 
     while len(compressed) > 2 and total_tok(compressed) > max_input_tokens:
         # Remove the oldest non-system turn

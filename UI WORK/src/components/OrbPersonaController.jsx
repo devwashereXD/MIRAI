@@ -5,6 +5,7 @@ export default function OrbPersonaController({ isGenerating = false, children })
   return (
     <div className="orb-persona-host">
       <div className={`hero-orb-wrap ${isGenerating ? 'active' : ''}`}>
+        <div className="orb-breath-halo" aria-hidden="true" />
         <div className="orb-hud-reticle" aria-hidden="true" />
         {children}
       </div>

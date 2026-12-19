@@ -274,6 +274,14 @@ export function buildConversationPrefixes({ userName, persona = 'casual', active
   return personaPrefix + memPrefix + historyPrefix + searchPrefix;
 }
 
+function readActiveCustomSkillPrompt() {
+  try {
+    return String(localStorage.getItem('mirai_custom_skill_prompt_v1') || '').trim().slice(0, 1200);
+  } catch {
+    return '';
+  }
+}
+
 export async function runMiraiCloudAgent({
   prompt,
   attachText = '',
@@ -324,6 +332,7 @@ export async function runMiraiCloudAgent({
         prompt: prompt + attachText,
         user_name: userName,
         persona,
+        custom_skill: readActiveCustomSkillPrompt(),
       };
       if (isTeamBuild) {
         cloudBody.history = (activeThread?.messages || []).slice(-6);
@@ -407,6 +416,8 @@ export async function runMiraiCloudAgent({
               projectMemory: activeProject?.sharedMemory || [],
               history: (activeThread?.messages || []).slice(-6),
               modeOverride: '',
+              persona,
+              customSkill: readActiveCustomSkillPrompt(),
             })
           );
         };
@@ -457,6 +468,7 @@ export async function runMiraiCloudAgent({
           history: (activeThread?.messages || []).slice(-6),
           brain,
           thread_id: activeThread?.id || 'default',
+          custom_skill: readActiveCustomSkillPrompt(),
         }),
         signal: v4Sig,
       });

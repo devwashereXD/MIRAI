@@ -19,10 +19,15 @@ import {
   X,
 } from 'lucide-react';
 import VisionPanel from './VisionPanel';
+import ConnectorsPanel from './ConnectorsPanel';
+import SkillStudioPanel from './SkillStudioPanel';
+import ObsidianDownloader from './ObsidianDownloader';
 import { resolveBackendBase } from '../services/miraiApiBase';
 
 const HUB_TABS = [
   { id: 'overview', label: 'Stats & Channels', icon: Activity },
+  { id: 'connectors', label: 'Browser (10)', icon: Globe },
+  { id: 'skill_studio', label: 'Skill Studio', icon: Sparkles },
   { id: 'vision', label: 'Screen Vision', icon: Eye },
   { id: 'agents', label: 'Agents & Autonomy', icon: Bot },
   { id: 'device', label: 'Pilot, Web & Mic', icon: MousePointerClick },
@@ -37,6 +42,8 @@ export default function WorkspaceHub({
   apiBase,
   onUsePrompt,
   onOpenSettingsTab,
+  onOpenBrowser,
+  onOpenCamera,
 }) {
   const base = resolveBackendBase(apiBase);
 
@@ -293,7 +300,7 @@ export default function WorkspaceHub({
             </button>
           </div>
 
-          <nav className="settings-section-nav" aria-label="Workspace hub tabs">
+          <nav className="settings-section-nav hub-tab-nav" aria-label="Workspace hub tabs">
             {HUB_TABS.map((t) => {
               const Icon = t.icon;
               const isActive = tab === t.id;
@@ -668,7 +675,31 @@ export default function WorkspaceHub({
                   {!filteredSkills.length && <p className="install-hint">No matching skills found.</p>}
                   </div>
                 </section>
+
+                <ObsidianDownloader apiBase={base} />
               </>
+            )}
+            {tab === 'skill_studio' && <SkillStudioPanel />}
+            {tab === 'connectors' && (
+              <ConnectorsPanel
+                onUsePrompt={(txt) => {
+                  onClose?.();
+                  onUsePrompt?.(txt);
+                }}
+                onOpenSettingsTab={(sec) => {
+                  onClose?.();
+                  onOpenSettingsTab?.(sec);
+                }}
+                onOpenBrowser={(url, mode) => {
+                  onClose?.();
+                  onOpenBrowser?.(url, mode);
+                }}
+                onOpenCamera={() => {
+                  onClose?.();
+                  onOpenCamera?.();
+                }}
+                onSwitchHubTab={(nextTab) => onTabChange?.(nextTab)}
+              />
             )}
               </motion.div>
             </AnimatePresence>

@@ -390,6 +390,10 @@ class BrainSwitchRequest(BaseModel):
     brain: str
 
 
+class ModelSelectRequest(BaseModel):
+    model: str = Field(default="", max_length=120)
+
+
 class KillSwitchRequest(BaseModel):
     engaged: bool
 
@@ -477,6 +481,7 @@ class CloudAgentRequest(BaseModel):
     effort: str = Field(default="", max_length=16)
     lite: bool = False
     thread_id: str = Field(default="default", max_length=128)
+    custom_skill: str = Field(default="", max_length=1200)
 
 
 _PERSONA_TTS_PROSODY = {
@@ -511,6 +516,7 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
         brain_override=_brain_override,
         persona=req.persona if req.persona in PERSONA_DIRECTIVES else "casual",
         thread_id=req.thread_id or "default",
+        custom_skill=req.custom_skill,
     )
     return {
         "ok": True,
@@ -534,6 +540,9 @@ def health():
         "infisical_protected": INFISICAL_ACTIVE,
         "telegram_enabled": bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),
         "active_brain": STATE.active_brain,
+        "selected_model": STATE.nim.get_manual_model(),
+        "tts_engine": "edge-tts",
+        "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         "kill_switch": STATE.kill_switch,
         "memory_entries": STATE.memory.count_memories(),
         "skills_count": len(INSTALLED_SKILLS_CATALOG),
@@ -597,23 +606,112 @@ def update_agent_task(task_id: str, req: AgentTaskUpdateRequest):
 
 @app.get("/api/tokens")
 def token_optimization_stats():
-    return {"ok": True, **get_token_stats()}
+    from mirai_code_mode import get_code_mode_stats
+    from mirai_intelligence import MIRAI_TOOL_SCHEMAS
+
+    return {
+        "ok": True,
+        **get_token_stats(),
+        "code_mode": get_code_mode_stats(MIRAI_TOOL_SCHEMAS),
+        "nim_perf": STATE.nim.get_perf_stats(),
+    }
+
+
+@app.get("/api/code-mode/stats")
+def code_mode_stats_ep():
+    from mirai_code_mode import get_code_mode_stats
+    from mirai_intelligence import MIRAI_TOOL_SCHEMAS
+
+    return {"ok": True, **get_code_mode_stats(MIRAI_TOOL_SCHEMAS)}
+
+
+@app.get("/api/obsidian/logs")
+def obsidian_logs_ep():
+    from mirai_obsidian import get_obsidian_status
+
+    return get_obsidian_status()
+
+
+@app.get("/api/obsidian/notes")
+def obsidian_notes_ep():
+    from mirai_obsidian import list_obsidian_notes
+
+    return {"ok": True, "notes": list_obsidian_notes()}
+
+
+@app.get("/api/obsidian/download")
+def obsidian_download_ep(note: str):
+    import re as _re
+    from fastapi import HTTPException as _HTTPException
+    from fastapi.responses import Response
+    from mirai_obsidian import read_obsidian_note_for_download
+
+    try:
+        filename, content = read_obsidian_note_for_download(note)
+    except ValueError as exc:
+        raise _HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise _HTTPException(status_code=404, detail=str(exc)) from exc
+    safe_name = _re.sub(r"[^a-zA-Z0-9._-]", "_", filename) or "note.md"
+    return Response(
+        content=content.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@app.get("/api/obsidian/export.zip")
+def obsidian_export_zip_ep():
+    from fastapi.responses import Response
+    from mirai_obsidian import build_obsidian_zip_bytes
+
+    data = build_obsidian_zip_bytes()
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="mirai-obsidian-vault.zip"'},
+    )
 
 
 @app.get("/api/nim/models")
 async def list_nim_models(
 ):
     key = get_nim_api_key()
+    gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
     live = await STATE.nim.list_models(key) if key else []
     return {
         "ok": True,
         "base_url": NIM_BASE_URL,
+        "selected_model": STATE.nim.get_manual_model(),
+        "tts_engine": "edge-tts",
+        "gemini_configured": gemini_ready,
+        "providers": [
+            {"id": "nvidia_nim", "label": "NVIDIA NIM", "active": bool(key), "models_count": len(live)},
+            {"id": "gemini", "label": "Gemini (add GEMINI_API_KEY later)", "active": gemini_ready, "models_count": 0},
+        ],
         "role_chains": {
             role: get_role_model_chain(role)
             for role in ("astra", "nano", "fable", "ultra", "critic")
         },
         "available_count": len(live),
         "available_models": live[:50],
+    }
+
+
+@app.post("/api/nim/model")
+def select_nim_model(req: ModelSelectRequest):
+    try:
+        selected = STATE.nim.set_manual_model(req.model)
+    except ValueError as exc:
+        return Response(
+            status_code=400,
+            content=json.dumps({"ok": False, "error": str(exc)}),
+            media_type="application/json",
+        )
+    return {
+        "ok": True,
+        "selected_model": selected,
+        "mode": "manual" if selected else "auto",
     }
 
 
@@ -1209,6 +1307,28 @@ async def capture_vision():
     return capture_screenshot_b64()
 
 
+class VisionAnalyzeRequest(BaseModel):
+    image_data_url: str = Field(..., max_length=200_000)
+    question: str = Field(
+        default="Briefly describe what is in view, including any people, objects, or text.",
+        max_length=400,
+    )
+    source: str = Field(default="camera", max_length=20)
+
+
+@app.post("/api/vision/analyze")
+async def analyze_vision_ep(req: VisionAnalyzeRequest):
+    """Analyze a live camera frame (user-tapped) or screen capture via NVIDIA VL models."""
+    if req.source != "camera" and not STATE.permissions.get("screen_vision", False):
+        return {"ok": False, "error": "screen_vision permission disabled"}
+    api_key = (NVIDIA_API_KEY or os.getenv("NVIDIA_NIM_API_KEY", "")).strip()
+    return await STATE.nim.analyze_image(
+        api_key=api_key,
+        image_data_url=req.image_data_url,
+        question=req.question,
+    )
+
+
 @app.websocket("/ws/ultron")
 async def ultron_ws(websocket: WebSocket):
     origin = websocket.headers.get("origin")
@@ -1232,6 +1352,8 @@ async def ultron_ws(websocket: WebSocket):
             user_name = data.get("userName", "")
             history = data.get("history", [])
             mode_override = data.get("modeOverride", "")
+            custom_skill = str(data.get("customSkill") or "")[:1200]
+            persona = str(data.get("persona") or "casual")
 
             await push_progress("thinking", "Thinking...")
             await asyncio.sleep(0.1)
@@ -1244,6 +1366,8 @@ async def ultron_ws(websocket: WebSocket):
                 history=history,
                 default_api_key=NVIDIA_API_KEY,
                 mode_override=mode_override,
+                persona=persona if persona in PERSONA_DIRECTIVES else "casual",
+                custom_skill=custom_skill,
                 on_progress=push_progress,
                 on_token=push_token,
             )

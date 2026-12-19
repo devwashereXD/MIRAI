@@ -128,14 +128,13 @@ export default function InstallerPage() {
     >
       <div ref={rippleLayerRef} className="click-ripple-layer" aria-hidden="true" />
       <div className="cursor-spotlight" aria-hidden="true" />
-      <div className="hex-lattice-bg" aria-hidden="true" />
       <div className="horizon-shader-wrap" aria-hidden="true">
         <MeshGradient
           colors={activeTheme.mesh}
-          distortion={0.75}
-          swirl={0.35}
-          speed={0.28}
-          style={{ width: '100%', height: '100%', opacity: 0.65 }}
+          distortion={0.95}
+          swirl={0.55}
+          speed={0.72}
+          style={{ width: '100%', height: '100%', opacity: 0.92 }}
         />
         <div className="horizon-fade-mask" />
       </div>
@@ -147,18 +146,21 @@ export default function InstallerPage() {
               <span className="brand-mark" style={{ fontSize: 15 }}>MIRAI</span>
             </div>
 
-            <div className="segmented-pill">
-              {Object.entries(THEMES).map(([id, cfg]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`seg-btn ${theme === id ? 'active' : ''}`}
-                  onClick={() => setTheme(id)}
-                >
-                  {theme === id && <span className="seg-btn-bg" />}
-                  <span className="seg-btn-label">{cfg.label}</span>
-                </button>
-              ))}
+            <div className="segmented-pill" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {['red', 'blue', 'fusion', 'electric_yellow', 'deep_red', 'bw_fusion']
+                .map((id) => THEMES[id])
+                .filter(Boolean)
+                .map((cfg) => (
+                  <button
+                    key={cfg.id}
+                    type="button"
+                    className={`seg-btn ${theme === cfg.id ? 'active' : ''}`}
+                    onClick={() => setTheme(cfg.id)}
+                  >
+                    {theme === cfg.id && <span className="seg-btn-bg" />}
+                    <span className="seg-btn-label">{cfg.label}</span>
+                  </button>
+                ))}
             </div>
           </header>
 

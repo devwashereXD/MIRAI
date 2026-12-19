@@ -8,14 +8,17 @@ from pathlib import Path
 
 import pytest
 
-BACKEND = Path(__file__).resolve().parent.parent / "BACKEND"
+# Ensure project root is on sys.path so BACKEND is importable
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 
 # ── Manifest tests ──────────────────────────────────────────────────────
 
 def test_manifest_has_28_repos():
     """Manifest must have exactly 28 repos with required keys."""
-    path = Path("skills/manifest.json")
+    path = Path(__file__).resolve().parents[2] / "skills" / "manifest.json"
     assert path.exists(), "skills/manifest.json not found"
     with open(path, encoding="utf-8") as f:
         d = json.load(f)
@@ -63,7 +66,7 @@ def test_dry_run_no_spawn():
     from BACKEND.mirai_video_studio import init_studio_db, enqueue_studio_job, run_next_job
     import sqlite3
 
-    db_path = str(BACKEND / "test_video.db")
+    db_path = str(PROJECT_ROOT / "BACKEND" / "test_video.db")
     # Clean up any stale DB
     if os.path.exists(db_path):
         os.remove(db_path)

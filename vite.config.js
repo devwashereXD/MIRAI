@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const ULTRON_API = 'http://127.0.0.1:8000'
+const ULTRON_API = 'http://127.0.0.1:8765'
 
 export default defineConfig({
   plugins: [react()],

@@ -21,7 +21,7 @@ export async function requestMiraiTurnstileToken({ signal } = {}) {
 
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe');
-    const challengeUrl = new URL('/turnstile.html', widgetOrigin);
+    const challengeUrl = new URL('/turnstile', widgetOrigin);
     challengeUrl.searchParams.set('sitekey', siteKey);
     challengeUrl.searchParams.set('parent', window.location.origin);
     frame.src = challengeUrl.toString();
