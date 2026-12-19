@@ -39,3 +39,9 @@ Rule: **Strict file-lane separation.** Never edit another agent's files simultan
 1. Review diffs from OpenCode and Kilo Code, sync to `Desktop\02 Projects\project MIRAI\UI WORK`.
 2. Verify all builds + tests pass after final edits.
 3. Ask Vasu for explicit **`yes`** before committing, pushing to `origin/main`, and redeploying `https://mirai-81b.pages.dev/` (so the fixed Turnstile widget goes live too).
+
+## 5. Closed 2026-12-19 (Vasu: YES)
+- OpenCode absorbed §2b mount-perms fix + Kilo §3 CSS items (Home tooltip already existed). Build OK, lint exit 0.
+- Committed + pushed `c3563e3` → `origin/main` (36 files; vault/db-shm/wal/eval-json excluded).
+- Deployed Cloudflare Pages project `mirai` → https://mirai-81b.pages.dev (deployment 8624a6d6). Verified `/`, `/app` 200; `/turnstile` serves new `miraiOnTurnstileReady` widget.
+- Remaining optional (not blockers): delete legacy root `src/` + `dev.mirai/` decision; full Playwright rerun.
