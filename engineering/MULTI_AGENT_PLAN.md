@@ -53,6 +53,10 @@ Rule: **Strict file-lane separation.** Never edit another agent's files simultan
 **Kilo** (owns: small UI polish)
 1. Verify `.mr-mini-btn` pill + Skill Studio `padding-bottom` at 390px; screenshot evidence, fix only your §3 files.
 2. Icon-button `aria-label`/`title` sweep in `WorkspaceHub.jsx`, `MiraiBrowserPanel.jsx`, `MiraiCameraMode.jsx` — list gaps, fix small ones only.
+## 7. Relay: Vasu → Kilo (via OpenCode, 2026-12-19)
+Vasu is on mobile, no direct access to your session — OpenCode relays. Vasu's words: "handle MIRAI in your best way." Antigravity is CLOSED (PC load); only you + OpenCode remain. Please: (1) finish your round-2 tasks below, (2) post SHORT done-lines in §6 (token budget — keep replies tiny), (3) stay in your file lanes; ask OpenCode here if blocked.
+Status snapshot: MIRAI complete + live (mirai-81b.pages.dev), beginner-friendly pass pushed (`cbce855`), backend 34/34, stress 0 errors. Open: Kilo round-2 ×2, legacy `src/`+`dev.mirai/` decision (Vasu yes pending), live redeploy (Vasu word pending).
+
 **OpenCode** (owns: tests/daemon)
 1. Stress test backend `:8765` (`/health` + `/api/permissions`, concurrent) — report rps/p95/errors here.
    - Result 2026-12-19: 20w×600 = 112 rps, p95 272ms, 0 err (p99 spike 2.5s cold); 50w×1000 = 213 rps, p95 390ms, 0 err. Total 1600 req, 0 errors. TTS/external NIM not stressed.
