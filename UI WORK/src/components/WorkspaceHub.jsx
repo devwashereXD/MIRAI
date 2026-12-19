@@ -544,13 +544,13 @@ export default function WorkspaceHub({
                 <section className="settings-section-card" aria-label="Wake word service">
                   <div className="mr-row">
                     <div>
-                      <div className="sidebar-section-label">Wake-Word Listener</div>
+                      <div className="sidebar-section-label">Voice Wake-Up</div>
                       <p className="install-hint">
                         {voiceStatus?.wake?.available
                           ? voiceStatus.wake.running
                             ? `Listening (${voiceStatus.wake.wake_count} triggers)`
-                            : 'Ready (idle · voice_audio permission required)'
-                          : 'Optional openWakeWord/sounddevice packages not active or audio unavailable.'}
+                            : 'Ready — turn on the microphone in Settings to use it'
+                          : 'Voice wake-up is not available right now.'}
                       </p>
                     </div>
                     <button type="button" className="presetup-chip active" onClick={toggleWake}>
@@ -561,7 +561,7 @@ export default function WorkspaceHub({
 
                 <section className="settings-section-card" aria-label="UI automation pilot">
                   <div className="mr-row">
-                    <div className="sidebar-section-label">Window Control Pilot (UIA)</div>
+                    <div className="sidebar-section-label">Window Helper</div>
                     <button type="button" className="presetup-chip active" onClick={scanControls}>
                       <Wrench size={11} /> Scan Foreground Window
                     </button>

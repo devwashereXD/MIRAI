@@ -126,7 +126,7 @@ class MiraiHarnessTests(unittest.TestCase):
                 [],
             ))
             self.assertFalse(denied["ok"])
-            self.assertIn("workspace read permission is disabled", denied["error"].lower())
+            self.assertIn("permission to use your files", denied["error"])
 
             public_metadata = asyncio.run(mi._dispatch_nim_tool(
                 "skill_lookup",
@@ -334,7 +334,9 @@ class MiraiHarnessTests(unittest.TestCase):
         server.STATE.permissions["screen_vision"] = False
         denied = self.client.post("/api/vision/capture").json()
         self.assertFalse(denied["ok"])
-        self.assertIn("screen_vision", denied["error"])
+        # Beginner-friendly copy: plain sentence, no raw permission key leaked.
+        self.assertIn("Screen vision is turned off", denied["error"])
+        self.assertNotIn("screen_vision", denied["error"])
 
         server.STATE.permissions["screen_vision"] = True
         result = self.client.post("/api/vision/capture").json()
@@ -484,7 +486,7 @@ class MiraiHarnessTests(unittest.TestCase):
         server.STATE.permissions["device_control"] = False
         denied = self.client.post("/confirm", json={"token": token, "approve": True}).json()
         self.assertFalse(denied["ok"])
-        self.assertIn("permission is disabled", denied["error"])
+        self.assertIn("turned off", denied["error"])
 
     def test_agent_request_limits_bound_prompt_and_context(self) -> None:
         oversized_prompt = self.client.post("/api/agent", json={"prompt": "x" * 32_001})
@@ -513,7 +515,7 @@ class MiraiHarnessTests(unittest.TestCase):
 
         denied = asyncio.run(mi._dispatch_nim_tool("workspace_list_files", "{}", state, []))
         self.assertFalse(denied["ok"])
-        self.assertIn("permission is disabled", denied["error"])
+        self.assertIn("turned off", denied["error"])
 
         server.STATE.update_permissions({key: False for key in mi.DEFAULT_PERMISSIONS})
         blocked_action = self.client.post("/api/agent", json={"prompt": "open notepad"}).json()
@@ -522,7 +524,7 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertIsNone(self.client.get("/health").json()["telemetry"])
 
         denied_search = self.client.get("/api/search", params={"q": "latest news"}).json()
-        self.assertIn("permission is disabled", denied_search["error"])
+        self.assertIn("turned off", denied_search["error"])
 
     def test_backend_network_gate_and_optional_bearer_token(self) -> None:
         remote = TestClient(server.app, client=("203.0.113.25", 50001))

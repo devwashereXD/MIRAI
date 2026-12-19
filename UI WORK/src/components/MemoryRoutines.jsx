@@ -315,7 +315,7 @@ export function RoutinesPanel({ apiBase }) {
       () => null
     );
     if (res?.ok) setEmailStatus(`${res.unread ?? 0} unseen email(s)`);
-    else setEmailStatus(res?.error || 'Email IMAP not configured or permission disabled.');
+    else setEmailStatus(res?.error || 'Email is not connected yet. Connect it in Workspace Hub, then Connections.');
   };
 
   return (

@@ -1421,7 +1421,7 @@ class MiraiStateStore:
             return {"ok": False, "error": "Kill switch is engaged. Action blocked."}
         if record["tool"] == "device_control":
             if not self.permissions.get("device_control", False):
-                return {"ok": False, "error": "Device control permission is disabled."}
+                return {"ok": False, "error": "Device control is turned off — allow it in Settings, then Permissions."}
             res = execute_allowlisted_device_action(
                 record["args"].get("action", ""),
                 record["args"].get("target", ""),
@@ -1461,7 +1461,7 @@ async def _dispatch_nim_tool(
         "web_search": "web_search",
     }.get(name)
     if required_permission and not state.permissions.get(required_permission, False):
-        return {"ok": False, "error": f"The {required_permission.replace('_', ' ')} permission is disabled."}
+        return {"ok": False, "error": "That needs a permission that's turned off — allow it in Settings, then Permissions."}
 
     if name == "workspace_list_files":
         return workspace_list_files(args.get("subdir", ""), args.get("limit", 40))
@@ -1494,7 +1494,7 @@ async def _dispatch_nim_tool(
         result: dict[str, Any] = {"ok": True, "count": len(matches), "skills": matches}
         if args.get("include_instructions") is True:
             if not state.permissions.get("workspace_read", False):
-                return {"ok": False, "error": "Workspace read permission is disabled; enable it to load skill instructions."}
+                return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions."}
             selected = matches[0]
             instructions = _read_skill_instructions(selected["id"])
             if not instructions.get("ok"):
@@ -2150,7 +2150,7 @@ async def run_mirai_intelligence(
                 "title": "",
                 "body": f"{name_prefix}device control is disabled. Enable its permission before requesting an action.",
                 "items": [],
-                "steps": [{"tool": "consent_gate", "status": "blocked", "detail": "Device control permission is disabled"}],
+                "steps": [{"tool": "consent_gate", "status": "blocked", "detail": "Device control is turned off"}],
                 "plan": route["plan"],
                 "mode": "fable",
                 "effort": "low",
@@ -2186,7 +2186,7 @@ async def run_mirai_intelligence(
                 "subtitle": "",
                 "body": body,
                 "items": [],
-                "steps": [{"tool": "telemetry", "status": "blocked", "detail": "System telemetry permission is disabled"}],
+                "steps": [{"tool": "telemetry", "status": "blocked", "detail": "Computer health check is turned off"}],
                 "plan": route["plan"],
                 "mode": "astra",
                 "effort": "low",
@@ -2236,7 +2236,7 @@ async def run_mirai_intelligence(
             body = f"{name_prefix}device control is disabled. Enable its permission before requesting an action."
             return {
                 "kind": "chat", "title": "", "body": body, "items": [],
-                "steps": [{"tool": "consent_gate", "status": "blocked", "detail": "Device control permission is disabled"}],
+                "steps": [{"tool": "consent_gate", "status": "blocked", "detail": "Device control is turned off"}],
                 "plan": route["plan"], "mode": "fable", "effort": "low",
                 "verification": {"status": "blocked", "evidence_sources": 0, "retries": 0},
                 "highlights": [], "pending_confirmation": None,
@@ -2412,7 +2412,7 @@ async def run_mirai_intelligence(
                 f"- Storage: **{tel['disk_percent']}%**"
             )
         else:
-            steps.append({"tool": "telemetry", "status": "blocked", "detail": "System telemetry permission is disabled"})
+            steps.append({"tool": "telemetry", "status": "blocked", "detail": "Computer health check is turned off"})
             evidence_lines.append("System telemetry is disabled; enable its permission to view device diagnostics.")
 
     if route["intent"] == "workspace_inspect":
@@ -2424,7 +2424,7 @@ async def run_mirai_intelligence(
                 + "\n".join(f"- `{f}`" for f in ws["sample_files"][:10])
             )
         else:
-            steps.append({"tool": "workspace_inspector", "status": "blocked", "detail": "Workspace read permission is disabled"})
+            steps.append({"tool": "workspace_inspector", "status": "blocked", "detail": "Files and memory access is turned off"})
             evidence_lines.append("Workspace access is disabled; enable workspace read permission to inspect project files.")
 
     low_clean = clean_prompt.lower()
@@ -2444,7 +2444,7 @@ async def run_mirai_intelligence(
                 f"- Browser Harness CDP: **{'Installed' if audit['browser_harness_installed'] else 'Available via pip/uv'}**"
             )
         else:
-            steps.append({"tool": "security_audit", "status": "blocked", "detail": "Workspace read permission is disabled"})
+            steps.append({"tool": "security_audit", "status": "blocked", "detail": "Files and memory access is turned off"})
             evidence_lines.append("Workspace access is disabled; enable workspace read permission to run a project audit.")
 
     mentions_skills = any(k in low_clean for k in ("skill", "skills", "capabilities", "react bits", "react-bits", "browser harness", "browser-harness"))

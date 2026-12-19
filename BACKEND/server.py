@@ -566,7 +566,7 @@ def list_skills():
         "skills": public_skills,
         "security_summary": run_security_audit("BACKEND")
         if STATE.permissions.get("workspace_read", False)
-        else {"ok": False, "error": "Workspace read permission is disabled."},
+        else {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions."},
     }
 
 
@@ -789,10 +789,10 @@ async def device_control(req: DeviceActionRequest):
         return {"ok": False, "spoken": "Actions are currently paused."}
     if req.action.lower().strip() == "telemetry":
         if not STATE.permissions.get("system_telemetry", False):
-            return {"ok": False, "error": "System telemetry permission is disabled."}
+            return {"ok": False, "error": "Computer health check is turned off — allow it in Settings, then Permissions."}
         return execute_allowlisted_device_action(req.action, req.target)
     if not STATE.permissions.get("device_control", False):
-        return {"ok": False, "error": "Device control permission is disabled."}
+        return {"ok": False, "error": "Device control is turned off — allow it in Settings, then Permissions."}
     if not req.confirmation_token:
         return {
             "ok": False,
@@ -835,7 +835,7 @@ async def api_search(q: str = "", name: str = ""):
         }
     if is_diagnostics_query(q):
         if not STATE.permissions.get("system_telemetry", False):
-            return {"ok": False, "error": "System telemetry permission is disabled.", "items": []}
+            return {"ok": False, "error": "Computer health check is turned off — allow it in Settings, then Permissions.", "items": []}
         tel = get_system_telemetry()
         return {
             "ok": True,
@@ -852,7 +852,7 @@ async def api_search(q: str = "", name: str = ""):
             "mode": "astra",
         }
     if not STATE.permissions.get("web_search", False):
-        return {"ok": False, "error": "Web search permission is disabled.", "items": []}
+        return {"ok": False, "error": "Web search is turned off — allow it in Settings, then Permissions.", "items": []}
     items = await search_live_news(q, limit=5)
     if items:
         return {
@@ -921,7 +921,7 @@ def _brain_permission_error() -> Optional[Response]:
         return None
     return Response(
         status_code=403,
-        content=json.dumps({"ok": False, "error": "workspace_read permission disabled"}),
+        content=json.dumps({"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}),
         media_type="application/json",
     )
 
@@ -1042,42 +1042,42 @@ async def get_graph():
 async def get_activity():
     """Foreground-app samples (Ultron tracker); telemetry-permission gated."""
     if not STATE.permissions.get("system_telemetry", False):
-        return {"ok": False, "error": "system telemetry permission disabled", "samples": []}
+        return {"ok": False, "error": "Computer health check is turned off — allow it in Settings, then Permissions", "samples": []}
     return {"ok": True, "samples": APP_TRACKER.snapshot()}
 
 
 @app.get("/api/memory")
 def list_memory(scope: str = "global", limit: int = 50):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled", "memories": []}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions", "memories": []}
     return {"ok": True, "memories": STATE.memory.list_memories(scope, limit)}
 
 
 @app.post("/api/memory/store")
 def store_memory_ep(req: MemoryStoreRequest):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     return STATE.memory.store_memory(req.key, req.content, req.scope)
 
 
 @app.delete("/api/memory")
 def delete_memory_ep(scope: str = "global", key: str = ""):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     return {"ok": True, "deleted": STATE.memory.delete_memory(scope, key)}
 
 
 @app.get("/api/reminders")
 def list_reminders_ep(limit: int = 50):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled", "reminders": []}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions", "reminders": []}
     return {"ok": True, "reminders": STATE.memory.list_reminders(limit)}
 
 
 @app.post("/api/reminders")
 def create_reminder_ep(req: ReminderCreateRequest):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     try:
         return {"ok": True, "reminder": STATE.memory.create_reminder(req.text, req.due_at)}
     except ValueError as exc:
@@ -1087,7 +1087,7 @@ def create_reminder_ep(req: ReminderCreateRequest):
 @app.post("/api/reminders/{reminder_id}/complete")
 def complete_reminder_ep(reminder_id: str, req: ReminderDoneRequest):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     reminder = STATE.memory.set_reminder_done(reminder_id, req.done)
     if not reminder:
         return Response(status_code=404, content=json.dumps({"ok": False, "error": "Reminder not found."}), media_type="application/json")
@@ -1097,21 +1097,21 @@ def complete_reminder_ep(reminder_id: str, req: ReminderDoneRequest):
 @app.delete("/api/reminders/{reminder_id}")
 def delete_reminder_ep(reminder_id: str):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     return {"ok": True, "deleted": STATE.memory.delete_reminder(reminder_id)}
 
 
 @app.get("/api/jobs")
 def list_jobs_ep():
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled", "jobs": []}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions", "jobs": []}
     return {"ok": True, "jobs": STATE.memory.list_jobs()}
 
 
 @app.post("/api/jobs")
 def create_job_ep(req: JobCreateRequest):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     try:
         return {"ok": True, "job": STATE.memory.create_job(req.name, req.kind, req.prompt, req.schedule)}
     except ValueError as exc:
@@ -1121,14 +1121,14 @@ def create_job_ep(req: JobCreateRequest):
 @app.delete("/api/jobs/{job_id}")
 def delete_job_ep(job_id: str):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     return {"ok": True, "deleted": STATE.memory.delete_job(job_id)}
 
 
 @app.post("/api/jobs/{job_id}/run")
 async def run_job_ep(job_id: str):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     job = next((j for j in STATE.memory.list_jobs() if j["id"] == job_id), None)
     if not job:
         return Response(status_code=404, content=json.dumps({"ok": False, "error": "Job not found."}), media_type="application/json")
@@ -1141,7 +1141,7 @@ async def run_job_ep(job_id: str):
 def learn_skill_ep(req: LearnSkillRequest):
     """Save a remembered workflow as a skill-scope memory (Roamies Skills)."""
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled"}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions"}
     return STATE.memory.store_memory(req.name, req.steps, scope="skills")
 
 
@@ -1150,7 +1150,7 @@ def focus_start_ep(req: FocusStartRequest):
     import time as _time
 
     if not STATE.permissions.get("system_telemetry", False):
-        return {"ok": False, "error": "system telemetry permission disabled"}
+        return {"ok": False, "error": "Computer health check is turned off — allow it in Settings, then Permissions"}
     now = _time.time()
     _FOCUS_STATE.update(
         {
@@ -1207,14 +1207,14 @@ def list_channels_ep():
 @app.post("/api/channels/email/check")
 def email_check_ep():
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled", "unread": 0}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions", "unread": 0}
     return email_unread_count()
 
 
 @app.get("/api/calendar/upcoming")
 def calendar_upcoming_ep(limit: int = 5):
     if not STATE.permissions.get("workspace_read", False):
-        return {"ok": False, "error": "workspace_read permission disabled", "events": []}
+        return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions", "events": []}
     return calendar_upcoming(limit)
 
 
@@ -1232,7 +1232,7 @@ def list_agents_ep():
 def stats_overview_ep():
     """Dashboard aggregate (Ultron System Overview analogue)."""
     if not STATE.permissions.get("system_telemetry", False):
-        return {"ok": False, "error": "system telemetry permission disabled"}
+        return {"ok": False, "error": "Computer health check is turned off — allow it in Settings, then Permissions"}
     tasks = STATE.memory.list_tasks(100)
     jobs = STATE.memory.list_jobs()
     reminders = STATE.memory.list_reminders(100)
@@ -1260,42 +1260,42 @@ def voice_status_ep():
 @app.post("/api/voice/wake/start")
 def wake_start_ep():
     if not STATE.permissions.get("voice_audio", False):
-        return {"ok": False, "error": "voice_audio permission disabled", "wake": WAKE_WORD.status()}
+        return {"ok": False, "error": "Microphone is turned off — allow it in Settings, then Permissions", "wake": WAKE_WORD.status()}
     return {"ok": True, "wake": WAKE_WORD.start()}
 
 
 @app.post("/api/voice/wake/stop")
 def wake_stop_ep():
     if not STATE.permissions.get("voice_audio", False):
-        return {"ok": False, "error": "voice_audio permission disabled", "wake": WAKE_WORD.status()}
+        return {"ok": False, "error": "Microphone is turned off — allow it in Settings, then Permissions", "wake": WAKE_WORD.status()}
     return {"ok": True, "wake": WAKE_WORD.stop()}
 
 
 @app.get("/api/pilot/controls")
 def pilot_controls_ep(limit: int = 40):
     if not STATE.permissions.get("device_control", False):
-        return {"ok": False, "error": "device_control permission disabled", "controls": []}
+        return {"ok": False, "error": "Device control is turned off — allow it in Settings, then Permissions", "controls": []}
     return pilot_list_controls(limit)
 
 
 @app.post("/api/pilot/click")
 def pilot_click_ep(req: PilotClickRequest):
     if not STATE.permissions.get("device_control", False):
-        return {"ok": False, "error": "device_control permission disabled"}
+        return {"ok": False, "error": "Device control is turned off — allow it in Settings, then Permissions"}
     return pilot_click(req.index)
 
 
 @app.post("/api/browser/fetch")
 def browser_fetch_ep(req: BrowserFetchRequest):
     if not STATE.permissions.get("browser_automation", False):
-        return {"ok": False, "error": "browser_automation permission disabled"}
+        return {"ok": False, "error": "Browser control is turned off — allow it in Settings, then Permissions"}
     return browser_fetch_text(req.url)
 
 
 @app.post("/api/companion/start")
 def companion_start_ep():
     if not STATE.permissions.get("device_control", False):
-        return {"ok": False, "error": "device_control permission disabled"}
+        return {"ok": False, "error": "Device control is turned off — allow it in Settings, then Permissions"}
     return start_companion_overlay()
 
 
@@ -1303,7 +1303,7 @@ def companion_start_ep():
 async def capture_vision():
     """Capture the primary screen (Ultron VisionMode, capture-only slice)."""
     if not STATE.permissions.get("screen_vision", False):
-        return {"ok": False, "error": "screen_vision permission disabled"}
+        return {"ok": False, "error": "Screen vision is turned off — allow it in Settings, then Permissions"}
     return capture_screenshot_b64()
 
 
@@ -1320,7 +1320,7 @@ class VisionAnalyzeRequest(BaseModel):
 async def analyze_vision_ep(req: VisionAnalyzeRequest):
     """Analyze a live camera frame (user-tapped) or screen capture via NVIDIA VL models."""
     if req.source != "camera" and not STATE.permissions.get("screen_vision", False):
-        return {"ok": False, "error": "screen_vision permission disabled"}
+        return {"ok": False, "error": "Screen vision is turned off — allow it in Settings, then Permissions"}
     api_key = (NVIDIA_API_KEY or os.getenv("NVIDIA_NIM_API_KEY", "")).strip()
     return await STATE.nim.analyze_image(
         api_key=api_key,
