@@ -2285,7 +2285,6 @@ export default function App() {
                         {m.highlights && m.highlights[0] && (
                           <span className="msg-mode-tag">{m.highlights[0]}</span>
                         )}
-                        {m.effort && <span className="msg-mode-tag">{String(m.effort).toUpperCase()}</span>}
                       </div>
 
                       {m.title && (
@@ -3014,7 +3013,7 @@ export default function App() {
                         className="cloud-field"
                         value={backendUrl}
                         onChange={(e) => setBackendUrl(e.target.value)}
-                        placeholder="Local / Desktop Backend URL (http://127.0.0.1:8765)"
+                        placeholder="Advanced: connection address (only change if MIRAI support told you to)"
                         aria-label="Local Backend URL"
                       />
                       <input

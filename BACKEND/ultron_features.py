@@ -449,14 +449,14 @@ def channel_registry() -> list[dict[str, Any]]:
     calendar_path = os.getenv("MIRAI_CALENDAR_ICS", "").strip()
     return [
         {"id": "telegram", "name": "Telegram", "kind": "channel", "enabled": telegram_on,
-         "detail": "Bot token set" if telegram_on else "Set TELEGRAM_BOT_TOKEN"},
-        {"id": "email", "name": "Email (IMAP)", "kind": "connector", "enabled": email_on,
-         "detail": "MIRAI_IMAP_USER set" if email_on else "Set MIRAI_IMAP_USER / MIRAI_IMAP_PASS"},
-        {"id": "calendar", "name": "Calendar (ICS file)", "kind": "connector",
+         "detail": "Connected" if telegram_on else "Add your Telegram bot token to connect"},
+        {"id": "email", "name": "Email", "kind": "connector", "enabled": email_on,
+         "detail": "Connected" if email_on else "Add your email address and password to connect"},
+        {"id": "calendar", "name": "Calendar", "kind": "connector",
          "enabled": bool(calendar_path and Path(calendar_path).exists()),
-         "detail": calendar_path or "Set MIRAI_CALENDAR_ICS to an .ics file"},
+         "detail": "Connected" if (calendar_path and Path(calendar_path).exists()) else "Add a calendar file to connect"},
         {"id": "spotify", "name": "Spotify", "kind": "connector", "enabled": False,
-         "detail": "Needs a Spotify OAuth account (not configured)"},
+         "detail": "Connect your Spotify account — coming soon"},
     ]
 
 
@@ -464,7 +464,7 @@ def calendar_upcoming(limit: int = 5) -> dict[str, Any]:
     """Next events from a local ICS file (stdlib line parse)."""
     path = os.getenv("MIRAI_CALENDAR_ICS", "").strip()
     if not path or not Path(path).exists():
-        return {"ok": False, "error": "MIRAI_CALENDAR_ICS not set or file missing", "events": []}
+        return {"ok": False, "error": "No calendar file added yet", "events": []}
     events: list[dict[str, Any]] = []
     current: dict[str, str] = {}
     in_event = False
@@ -495,7 +495,7 @@ def email_unread_count() -> dict[str, Any]:
     password = os.getenv("MIRAI_IMAP_PASS", "")
     host = os.getenv("MIRAI_IMAP_HOST", "imap.gmail.com").strip() or "imap.gmail.com"
     if not user or not password:
-        return {"ok": False, "error": "MIRAI_IMAP_USER/PASS not set", "unread": 0}
+        return {"ok": False, "error": "Email is not connected yet", "unread": 0}
     try:
         with imaplib.IMAP4_SSL(host) as box:
             box.login(user, password)

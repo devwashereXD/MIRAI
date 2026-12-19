@@ -2287,9 +2287,18 @@ async def run_mirai_intelligence(
                 f"({tel['ram_percent']}%), disk {tel['disk_percent']}%, OS {tel['os']}."
             )
         else:
-            lines.append("System telemetry is disabled, so no device status is included.")
+            lines.append("I don't have permission to check your computer right now, so I skipped the device status.")
         if recalled:
-            lines.append("Recent context: " + "; ".join(str(r)[:160] for r in list(recalled)[:3]))
+            notes = []
+            for r in list(recalled)[:3]:
+                if isinstance(r, dict):
+                    text = str(r.get("content") or "").strip()
+                else:
+                    text = str(r).strip()
+                if text:
+                    notes.append(text.rstrip("."))
+            if notes:
+                lines.append("You mentioned recently: " + ". ".join(notes) + ".")
         body = f"{name_prefix}" + "\n".join(lines)
         state.memory.append_turn(thread_id, "assistant", body, mode=mode)
         return {

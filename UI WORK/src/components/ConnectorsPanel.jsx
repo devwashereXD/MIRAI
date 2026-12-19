@@ -63,7 +63,7 @@ export const CONNECTOR_CATALOG = [
   { id: 'github', name: 'GitHub', group: 'Dev', status: 'Launch', defaultOn: false, desc: 'Repo access (API token needed for edits)', icon: Bot, url: 'https://github.com/devwashereXD/MIRAI' },
   { id: 'gmail', name: 'Gmail', group: 'Apps', status: 'Setup', defaultOn: false, desc: 'Requires Google OAuth before automation', icon: Mail, url: 'https://mail.google.com' },
   { id: 'google_drive', name: 'Google Drive', group: 'Apps', status: 'Setup', defaultOn: false, desc: 'Requires Google OAuth before file read', icon: HardDrive, url: 'https://drive.google.com' },
-  { id: 'telegram', name: 'Telegram Bot', group: 'Apps', status: 'Setup', defaultOn: false, desc: 'Remote chat via TELEGRAM_BOT_TOKEN', icon: Send, action: 'hub:overview' },
+  { id: 'telegram', name: 'Telegram Bot', group: 'Apps', status: 'Setup', defaultOn: false, desc: 'Chat with MIRAI from Telegram, even away from your computer', icon: Send, action: 'hub:overview' },
 ];
 
 function loadEnabledMap() {

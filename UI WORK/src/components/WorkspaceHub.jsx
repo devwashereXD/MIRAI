@@ -25,7 +25,7 @@ import ObsidianDownloader from './ObsidianDownloader';
 import { resolveBackendBase } from '../services/miraiApiBase';
 
 const HUB_TABS = [
-  { id: 'overview', label: 'Stats & Channels', icon: Activity },
+  { id: 'overview', label: 'Overview', icon: Activity },
   { id: 'connectors', label: 'Browser (10)', icon: Globe },
   { id: 'skill_studio', label: 'Skill Studio', icon: Sparkles },
   { id: 'vision', label: 'Screen Vision', icon: Eye },
@@ -293,7 +293,7 @@ export default function WorkspaceHub({
             <div>
               <span className="settings-kicker">ALL CAPABILITIES · SORTED</span>
               <h2>Workspace Hub</h2>
-              <p>Telemetry, vision, autonomous agents, device pilot, and installed skills.</p>
+              <p>Your computer's health, screen vision, helpers, skills and connections — explained simply.</p>
             </div>
             <button type="button" className="icon-btn small" onClick={onClose} aria-label="Close workspace hub">
               <X size={14} />
@@ -378,7 +378,7 @@ export default function WorkspaceHub({
                 </section>
 
                 <section className="settings-section-card" aria-label="Channels and connectors">
-                  <div className="sidebar-section-label">Channels &amp; Connectors</div>
+                  <div className="sidebar-section-label">Connections</div>
                   <div className="gateway-grid">
                     {channels.map((ch) => (
                       <div key={ch.id} className="gateway-row">
@@ -387,7 +387,7 @@ export default function WorkspaceHub({
                           <div className="hub-item-sub">{ch.detail}</div>
                         </div>
                         <span className={`gateway-pill ${ch.enabled ? 'granted' : ''}`}>
-                          {ch.enabled ? 'Ready' : 'Not configured'}
+                          {ch.enabled ? 'Connected' : 'Not connected yet'}
                         </span>
                       </div>
                     ))}
