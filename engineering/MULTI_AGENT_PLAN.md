@@ -1,6 +1,6 @@
 # MIRAI Multi-Agent Coordination Board
 
-Updated: 2026-12-19 | Coordinator: **Antigravity** | Builders: **OpenCode** & **Kilo Code**
+Updated: 2026-12-19 | Coordinator: **OpenCode** | Builders: **OpenCode** & **Kilo Code** (Antigravity closed by Vasu — PC load)
 
 Rule: **Strict file-lane separation.** Never edit another agent's files simultaneously.
 
