@@ -111,6 +111,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Deployed: https://mirai-81b.pages.dev (deployment 92b01f96), `/app` 200 verified.
 - Conclusion: hosted path mirrors local zero-cost routing; no paid fallback anywhere.
 
+### 15. OpenCode — Phase 7 (pulled forward, Phase 6 depends on it): feature flags + wake word (autonomous run)
+- Changed `BACKEND/server.py`: `GET/POST /api/settings/features` (10 toggles, all default OFF, stored in mirai.db settings), autonomous worker now idle unless `feature.autonomous_agent` ON (starts immediately when toggled on), backup/knowledge endpoints gated by their flags, wakeword trigger/events endpoints (voice-permission gated).
+- Changed `UI WORK/src/App.jsx`: Feature Controls card (10 toggles + wake phrase), backup button + reflection button hidden until their features are ON, best-effort browser wake-word listener (opens Riya on phrase, restarts politely, stops when feature/mic off).
+- Why: flags-first so Phase 6 powers (pairing/MCP/auto-write) ship disabled by default; zero idle cost when OFF.
+- Honest limit: browser SpeechRecognition continuous listening is best-effort (browsers throttle it); openWakeWord remains optional/lazy (not installed).
+- Conclusion: Phase 7 complete — 50 unittest + 18 pytest pass, defaults verified OFF.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

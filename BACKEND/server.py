@@ -367,6 +367,9 @@ async def _start_autonomous_worker() -> None:
         print(f"[mirai] job scheduler failed: {exc}", file=sys.stderr)
     if start_worker_on_boot is None:
         return
+    if not _feature_enabled("autonomous_agent"):
+        print("[mirai] autonomous worker: idle (feature.autonomous_agent OFF)")
+        return
     try:
         print(f"[mirai] autonomous worker: {start_worker_on_boot()}")
     except Exception as exc:  # pragma: no cover - never block boot
@@ -1117,6 +1120,80 @@ async def check_provider_health():
 _SWITCHER_KEYS = ("chat", "vision", "tts", "stt", "starred")
 
 
+FEATURE_KEYS = (
+    "wake_word",
+    "autonomous_agent",
+    "mcp_hub",
+    "auto_write_5s",
+    "obsidian_second_brain",
+    "self_improvement",
+    "gemma4_knowledge",
+    "skill_creator",
+    "git_analyst",
+    "multi_device",
+)
+
+
+@app.get("/api/settings/features")
+def get_features_ep():
+    import db_schema
+
+    feats = {
+        k: db_schema.get_setting(f"feature.{k}", db_path=db_schema.DEFAULT_DB) == "true"
+        for k in FEATURE_KEYS
+    }
+    phrase = db_schema.get_setting("wakeword.phrase", db_path=db_schema.DEFAULT_DB) or "hey mirai"
+    return {"ok": True, "features": feats, "wake_phrase": phrase}
+
+
+@app.post("/api/settings/features")
+def set_features_ep(req: SwitchersRequest):
+    import db_schema
+
+    saved: dict = {}
+    for key, value in (req.switchers or {}).items():
+        if key == "wake_phrase":
+            phrase = str(value or "").strip()[:80]
+            if phrase:
+                db_schema.set_setting("wakeword.phrase", phrase, db_path=db_schema.DEFAULT_DB)
+                saved["wake_phrase"] = phrase
+            continue
+        if key not in FEATURE_KEYS:
+            continue
+        on = bool(value)
+        db_schema.set_setting(f"feature.{key}", "true" if on else "false", db_path=db_schema.DEFAULT_DB)
+        saved[key] = on
+    # Turning the autonomous agent ON starts its worker immediately.
+    if saved.get("autonomous_agent") is True and start_worker_on_boot is not None:
+        try:
+            start_worker_on_boot()
+        except Exception:
+            pass
+    return {"ok": True, "saved": saved}
+
+
+_WAKE_EVENTS: list[dict] = []
+
+
+@app.post("/api/wakeword/trigger")
+def wakeword_trigger_ep(req: SwitchersRequest):
+    phrase = str((req.switchers or {}).get("phrase") or "").strip()[:120]
+    if not _feature_enabled("wake_word"):
+        return {"ok": False, "error": "Wake word is turned off. Turn it on in Settings, then Feature Controls."}
+    if not STATE.permissions.get("voice_audio", False):
+        return {"ok": False, "error": "Microphone is turned off — allow it in Settings, then Permissions"}
+    _WAKE_EVENTS.append({"ts": time.monotonic(), "phrase": phrase or "hey mirai"})
+    del _WAKE_EVENTS[:-50]
+    return {"ok": True, "events": len(_WAKE_EVENTS)}
+
+
+@app.get("/api/wakeword/events")
+def wakeword_events_ep():
+    if not _feature_enabled("wake_word"):
+        return {"ok": True, "events": []}
+    return {"ok": True, "events": list(_WAKE_EVENTS)}
+
+
 @app.get("/api/settings/switchers")
 def get_switchers():
     import db_schema
@@ -1257,6 +1334,9 @@ class ChatBackupRequest(BaseModel):
 
 @app.post("/api/chat/backup")
 def chat_backup_ep(req: ChatBackupRequest):
+    gate = _feature_gate("obsidian_second_brain", "Obsidian Second Brain")
+    if gate:
+        return gate
     from mirai_obsidian import index_vault_file, internal_log, write_chat_backup
 
     result = write_chat_backup(req.title, req.messages, provider=req.provider, model=req.model)
@@ -1281,6 +1361,9 @@ def knowledge_items_ep():
 
 @app.post("/api/knowledge/dump")
 def knowledge_dump_ep(req: KnowledgeDumpRequest):
+    gate = _feature_gate("obsidian_second_brain", "Obsidian Second Brain")
+    if gate:
+        return gate
     from mirai_obsidian import index_vault_file, internal_log, save_knowledge_dump
 
     if not req.text.strip():
@@ -1295,6 +1378,9 @@ def knowledge_dump_ep(req: KnowledgeDumpRequest):
 @app.post("/api/knowledge/synthesize")
 async def knowledge_synthesize_ep(req: KnowledgeDumpRequest):
     """Gemma 4 synthesis: AI Studio primary → OpenRouter :free failover."""
+    gate = _feature_gate("gemma4_knowledge", "Gemma 4 Knowledge Hub")
+    if gate:
+        return gate
     import httpx
 
     from mirai_obsidian import index_vault_file, internal_log, save_knowledge_dump

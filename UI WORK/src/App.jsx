@@ -361,6 +361,8 @@ export default function App() {
   });
   const [modelStatus, setModelStatus] = useState('');
   const [sysLogs, setSysLogs] = useState([]);
+  const [features, setFeatures] = useState({});
+  const [wakePhrase, setWakePhrase] = useState('hey mirai');
   const [knowledgeTitle, setKnowledgeTitle] = useState('');
   const [knowledgeText, setKnowledgeText] = useState('');
   const [knowledgeUrl, setKnowledgeUrl] = useState('');
@@ -1302,6 +1304,101 @@ export default function App() {
     [backendUrl, selectedProvider]
   );
 
+  const loadFeatures = useCallback(async () => {
+    try {
+      const res = await fetch(`${backendUrl}/api/settings/features`, { signal: AbortSignal.timeout(4000) });
+      const data = await res.json().catch(() => null);
+      if (data?.ok) {
+        setFeatures(data.features || {});
+        if (data.wake_phrase) setWakePhrase(data.wake_phrase);
+      }
+    } catch {}
+  }, [backendUrl]);
+
+  const toggleFeature = useCallback(
+    async (key, on) => {
+      setFeatures((prev) => ({ ...prev, [key]: on }));
+      try {
+        await fetch(`${backendUrl}/api/settings/features`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ switchers: { [key]: on } }),
+        });
+      } catch {}
+    },
+    [backendUrl]
+  );
+
+  const saveWakePhrase = useCallback(async () => {
+    try {
+      await fetch(`${backendUrl}/api/settings/features`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ switchers: { wake_phrase: wakePhrase } }),
+      });
+      showToast('Wake phrase saved');
+    } catch {}
+  }, [backendUrl, wakePhrase]);
+
+  // Wake word (best-effort browser SpeechRecognition; only when feature + mic on)
+  useEffect(() => {
+    if (!features.wake_word || !backendPerms.voice_audio) return undefined;
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Ctor) return undefined;
+    let stopped = false;
+    let recog = null;
+    let restartTimer = 0;
+    const phrase = (wakePhrase || 'hey mirai').toLowerCase().trim();
+    const start = () => {
+      if (stopped) return;
+      try {
+        recog = new Ctor();
+        recog.lang = 'en-US';
+        recog.continuous = true;
+        recog.interimResults = true;
+        recog.onresult = (event) => {
+          let heard = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            heard += `${event.results[i]?.[0]?.transcript || ''} `;
+          }
+          if (phrase && heard.toLowerCase().includes(phrase)) {
+            fetch(`${backendUrl}/api/wakeword/trigger`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ switchers: { phrase } }),
+            }).catch(() => null);
+            try { recog.stop(); } catch {}
+            stopAudio();
+            setMiraiConvOpen(true);
+          }
+        };
+        recog.onend = () => {
+          if (!stopped) restartTimer = setTimeout(start, 1200);
+        };
+        recog.onerror = () => {
+          if (!stopped) restartTimer = setTimeout(start, 2000);
+        };
+        recog.start();
+      } catch {
+        if (!stopped) restartTimer = setTimeout(start, 2000);
+      }
+    };
+    start();
+    return () => {
+      stopped = true;
+      if (restartTimer) clearTimeout(restartTimer);
+      try { recog?.abort(); } catch {}
+    };
+  }, [features.wake_word, backendPerms.voice_audio, wakePhrase, backendUrl]);
+
+  useEffect(() => {
+    loadFeatures();
+  }, [loadFeatures]);
+
+  useEffect(() => {
+    if (settingsOpen) loadFeatures();
+  }, [settingsOpen, loadFeatures]);
+
   const loadSysLogs = useCallback(async () => {
     try {
       const res = await fetch(`${backendUrl}/api/settings/logs?limit=100`);
@@ -1967,6 +2064,7 @@ export default function App() {
               <span>RIYA</span>
               <span className="mirai-mode-sub">Voice</span>
             </button>
+            {features.obsidian_second_brain && (
             <button
               type="button"
               className="presetup-chip"
@@ -1994,6 +2092,7 @@ export default function App() {
             >
               💾 Backup .md
             </button>
+            )}
             <button
               type="button"
               className="icon-btn approval-btn"
@@ -3302,6 +3401,44 @@ export default function App() {
                       {modelStatus && <div className="fusion-maker-note" role="status">{modelStatus}</div>}
                       <div className="model-switcher" style={{ marginTop: 8 }}>
                         <div className="fusion-maker-head">
+                          <span className="fusion-maker-title">Feature Controls (all OFF by default)</span>
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10 }}>
+                          {[
+                            ['wake_word', 'Wake word (“Wake Up MIRAI”)'],
+                            ['autonomous_agent', 'Autonomous agent worker'],
+                            ['mcp_hub', 'MCP tool hub'],
+                            ['auto_write_5s', '5-second auto-write countdown'],
+                            ['obsidian_second_brain', 'Obsidian second brain + backups'],
+                            ['self_improvement', 'Self-improvement reflection'],
+                            ['gemma4_knowledge', 'Gemma 4 knowledge hub'],
+                            ['skill_creator', 'Skill creator (/skill)'],
+                            ['git_analyst', 'Git analyst (/git)'],
+                            ['multi_device', 'Multi-device pairing'],
+                          ].map(([key, label]) => (
+                            <label key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="install-hint">
+                              <span>{label}</span>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(features[key])}
+                                onChange={(e) => toggleFeature(key, e.target.checked)}
+                                aria-label={label}
+                              />
+                            </label>
+                          ))}
+                          <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                            <input
+                              className="cloud-field"
+                              style={{ flex: 1 }}
+                              value={wakePhrase}
+                              onChange={(e) => setWakePhrase(e.target.value)}
+                              aria-label="Wake phrase"
+                              placeholder="Wake phrase"
+                            />
+                            <button type="button" className="presetup-chip" onClick={saveWakePhrase}>Save phrase</button>
+                          </div>
+                        </div>
+                        <div className="fusion-maker-head">
                           <span className="fusion-maker-title">My Knowledge</span>
                         </div>
                         <input
@@ -3340,9 +3477,11 @@ export default function App() {
                             ))}
                           </div>
                         )}
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                          <button type="button" className="presetup-chip" onClick={runReflectionNow}>🔁 Run Reflection Now</button>
-                        </div>
+                        {features.self_improvement && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                            <button type="button" className="presetup-chip" onClick={runReflectionNow}>🔁 Run Reflection Now</button>
+                          </div>
+                        )}
                         <details style={{ marginTop: 8 }}>
                           <summary className="install-hint" onClick={() => loadSysLogs()}>Hidden System Logs</summary>
                           <div className="install-hint" style={{ maxHeight: 160, overflowY: 'auto', marginTop: 6 }}>

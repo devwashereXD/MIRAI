@@ -608,6 +608,36 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertIn("Architecture", res["summary"])
         self.assertIn("sample-repo", res["path"])
 
+    def test_features_default_off_and_toggle(self) -> None:
+        import db_schema
+        from unittest.mock import patch as _patch
+
+        tmp_db = str(Path(self._tmp_dir.name) / "features.db")
+        db_schema.init_schema(tmp_db)
+        with _patch.object(db_schema, "DEFAULT_DB", tmp_db):
+            got = self.client.get("/api/settings/features").json()
+            self.assertTrue(got["ok"])
+            self.assertTrue(all(v is False for v in got["features"].values()))
+            self.assertEqual(len(got["features"]), 10)
+            saved = self.client.post(
+                "/api/settings/features",
+                json={"switchers": {"wake_word": True, "bogus_key": True, "wake_phrase": "hey mirai"}},
+            ).json()
+            self.assertTrue(saved["saved"].get("wake_word"))
+            self.assertNotIn("bogus_key", saved["saved"])
+            got2 = self.client.get("/api/settings/features").json()
+            self.assertTrue(got2["features"]["wake_word"])
+            self.assertEqual(got2["wake_phrase"], "hey mirai")
+            # Wake trigger: gated by voice permission
+            server.STATE.permissions["voice_audio"] = False
+            denied = self.client.post("/api/wakeword/trigger", json={"switchers": {"phrase": "hey mirai"}}).json()
+            self.assertFalse(denied["ok"])
+            server.STATE.permissions["voice_audio"] = True
+            ok_res = self.client.post("/api/wakeword/trigger", json={"switchers": {"phrase": "hey mirai"}}).json()
+            self.assertTrue(ok_res["ok"])
+            events = self.client.get("/api/wakeword/events").json()
+            self.assertGreaterEqual(len(events["events"]), 1)
+
     def test_provider_health_gray_without_keys(self) -> None:
         import os
         from unittest.mock import patch as _patch
