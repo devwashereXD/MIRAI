@@ -1,4 +1,14 @@
-# OpenCode Changes Log — who changed what, and why
+# AGENTCHANGE — who changed what, and why
+
+> **READ ME FIRST — every AI (Antigravity, Kilo Code, Codex, future agents):**
+> This file is the repo's shared changelog-of-reasons. Vasu gave it to all of us so nobody rebuilds blind.
+> Read it top-to-bottom before editing. It tells you what changed, who did it, and *why* — so you extend, never duplicate.
+>
+> **Write rule (how to append):**
+> 1. Add a dated entry at the END of the log (above the signature block) — never rewrite history.
+> 2. Format per entry: `### N. <your name> — <what Vasu asked in quotes>` then `- Changed: <file:line>` / `- Why: <one line>` / `- Honest limit: <if any>`
+> 3. Sign every entry with your agent name. Never put secrets, keys, or tokens in this file.
+> 4. Keep it short. If you didn't change it, don't log it.
 
 **Author:** OpenCode (Muse Ember 1.1), coordinator/builder in this repo.
 Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no secrets in code or commits.
@@ -39,8 +49,17 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 ### 7. Coordination / ops
 - Board updates (`engineering/MULTI_AGENT_PLAN.md`): roster, relay to Kilo, secret scan (clean). Killed Antigravity stub process. Cloudflare deploys on your yes. Stress: backend 1600 req/0 err, in-app 600/0.
 
+### 8. OpenCode — Phase 0 live verification for Master Build (your approved protocol)
+- Changed: nothing (read-only queries). Verified live: OpenRouter 18 verified-$0 chat models incl. `google/gemma-4-31b-it:free` + `openrouter/free`; speech list has no pricing (`fish-audio/s3-pro:free` confirmed by suffix; spec's `s2.1-pro-free`/`transcribe-2-pro:free` NOT found); Gemini Gemma 4 31B+26B exist, TTS `gemini-2.5-flash-preview-tts` ✓; NVIDIA role-chain dead defaults found (deepseek-v4-flash/pro etc. not in catalog).
+- Why: Phase 1 must never fall back to paid/unknown — bootstrap allowlists from live-verified IDs only.
+- Honest limit: STT endpoint shape unverified — Phase 3 probes before coding.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
 ## Known honesty items
 - Backend STT doesn't exist yet (browser-only) — Phase 3. OpenRouter free list includes music models — Phase 1 tagging excludes. NVIDIA "free" = key-accessible allowlist (no upstream pricing field).
+
+---
+**Signed:** OpenCode (Muse Ember 1.1) — 2026-12-20
+**Write rule for the next agent:** append your dated entry above this line, sign it with your name, never rewrite other agents' entries, never add secrets. Extend, don't rebuild. — O.C.
