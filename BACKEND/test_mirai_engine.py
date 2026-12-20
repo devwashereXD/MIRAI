@@ -372,6 +372,90 @@ class MiraiHarnessTests(unittest.TestCase):
         providers = tts_providers_available()
         self.assertTrue(providers["edge"])  # Edge TTS stays the default
 
+    def test_openrouter_free_filter_zero_cost_only(self) -> None:
+        fake = [
+            {"id": "google/gemma-4-31b-it:free", "pricing": {"prompt": "0", "completion": "0"},
+             "architecture": {"modality": "text+image+video->text"}, "context_length": 262144,
+             "supported_parameters": ["tools"]},
+            {"id": "vendor/paid-model", "pricing": {"prompt": "0.000001", "completion": "0.000002"},
+             "architecture": {"modality": "text->text"}},
+            {"id": "vendor/sentinel", "pricing": {"prompt": "-1", "completion": "-1"},
+             "architecture": {"modality": "text->text"}},
+            {"id": "google/lyria-4", "pricing": {"prompt": "0", "completion": "0"},
+             "architecture": {"modality": "text+audio->text+audio"}},
+            {"id": "openrouter/free", "pricing": {"prompt": "0", "completion": "0"},
+             "architecture": {"modality": "text+image->text"}},
+        ]
+        entries = server._openrouter_free_entries(fake)
+        ids = [e["id"] for e in entries]
+        self.assertEqual(ids, ["google/gemma-4-31b-it:free", "openrouter/free"])
+        self.assertTrue(entries[0]["supports_tools"])
+        self.assertTrue(entries[0]["supports_vision"])
+        self.assertEqual(entries[0]["context_window"], 262144)
+
+    def test_led_mapping(self) -> None:
+        self.assertEqual(server._led_for_status(200, True), "green")
+        self.assertEqual(server._led_for_status(429, True), "amber")
+        self.assertEqual(server._led_for_status(401, True), "red")
+        self.assertEqual(server._led_for_status(403, True), "red")
+        self.assertEqual(server._led_for_status(200, False), "gray")
+        self.assertEqual(server._led_for_status(0, True), "gray")
+
+    def test_gateway_auto_attempts_order(self) -> None:
+        import os
+        from unittest.mock import patch as _patch
+
+        from mirai_nim import NvidiaNimGateway
+
+        gw = NvidiaNimGateway()
+        gw.set_manual_model("auto:free", "auto")
+        self.assertTrue(gw._is_auto_free())
+        env = {
+            "NVIDIA_API_KEY": "nv-key",
+            "GEMINI_API_KEY": "gem-key",
+            "OPENROUTER_API_KEY": "or-key",
+        }
+        discovered = {
+            "nvidia": ["m/n1", "m/n2", "m/n3", "m/n4"],
+            "gemini": ["g1", "g2", "g3"],
+            "openrouter_free": ["google/gemma-4-31b-it:free"],
+        }
+        with _patch.dict(os.environ, env):
+            attempts = gw._auto_attempts(discovered)
+        providers = [a[0] for a in attempts]
+        self.assertEqual(providers[:3], ["nvidia", "nvidia", "nvidia"])
+        self.assertEqual(providers[3:5], ["gemini", "gemini"])
+        self.assertEqual(attempts[-1][0], "openrouter")
+        self.assertEqual(attempts[-1][3], "openrouter/free")
+        with self.assertRaises(ValueError):
+            gw.set_manual_model("some/model", "auto")
+
+    def test_switchers_roundtrip(self) -> None:
+        import db_schema
+        from unittest.mock import patch as _patch
+
+        tmp_db = str(Path(self._tmp_dir.name) / "switchers.db")
+        db_schema.init_schema(tmp_db)
+        payload = {"switchers": {"chat": {"provider": "auto", "model": "auto:free"}, "starred": ["openrouter/free"]}}
+        with _patch.object(db_schema, "DEFAULT_DB", tmp_db):
+            saved = self.client.post("/api/settings/switchers", json=payload).json()
+            self.assertTrue(saved["ok"])
+            got = self.client.get("/api/settings/switchers").json()
+        self.assertEqual(got["switchers"]["chat"], {"provider": "auto", "model": "auto:free"})
+        self.assertEqual(got["switchers"]["starred"], ["openrouter/free"])
+        self.assertEqual(got["switchers"]["tts"], {})
+
+    def test_provider_health_gray_without_keys(self) -> None:
+        import os
+        from unittest.mock import patch as _patch
+
+        env = {k: v for k, v in os.environ.items() if k not in ("NVIDIA_API_KEY", "NVIDIA_NIM_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY")}
+        with _patch.dict(os.environ, env, clear=True):
+            res = self.client.post("/api/providers/health/check").json()
+        self.assertTrue(res["ok"])
+        for prov in ("nvidia", "openrouter", "gemini"):
+            self.assertEqual(res["providers"][prov]["led"], "gray", prov)
+
     def test_memory_store_list_delete_roundtrip(self) -> None:
         stored = self.client.post(
             "/api/memory/store",

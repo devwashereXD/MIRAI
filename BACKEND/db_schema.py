@@ -67,6 +67,16 @@ DEFAULT_PROVIDERS = [
         "is_default": 0,
         "enabled": 1 if _env_enabled("ENABLE_OPENROUTER") else 0,
     },
+    {
+        "id": "p_gemini",
+        "name": "gemini",
+        "kind": "openai-compatible",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+        "api_key_env": "GEMINI_API_KEY",
+        "is_default": 0,
+        "enabled": 1 if _env_enabled("ENABLE_GEMINI") else 0,
+    },
 ]
 
 

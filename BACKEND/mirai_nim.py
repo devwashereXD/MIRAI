@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any, Optional
@@ -39,6 +40,53 @@ def get_nim_api_key() -> str:
         os.getenv("NVIDIA_API_KEY", "")
         or os.getenv("NVIDIA_NIM_API_KEY", "")
     ).strip()
+
+
+# ── Provider health hooks (server.py registers LED updates here) ─────────────
+PROVIDER_HEALTH_HOOKS: list = []
+
+
+def report_provider_result(provider: str, status_code: int) -> None:
+    for hook in list(PROVIDER_HEALTH_HOOKS):
+        try:
+            hook(provider, status_code)
+        except Exception:
+            pass
+
+
+# ── Zero-cost allowlists (env-configurable; NEVER infer "free" by listing) ───
+# Bootstrap defaults verified live 2026-12-20 against each provider's /models.
+NVIDIA_FREE_ALLOWLIST_DEFAULT = [
+    "google/gemma-3-12b-it",
+    "qwen/qwen4-35b-a3b",
+    "moonshotai/kimi-k3.1-pro",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+]
+GEMINI_FREE_CHAT_ALLOWLIST_DEFAULT = [
+    "gemma-4-31b-it",
+    "gemma-4-26b-a4b-it",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
+]
+
+
+def _env_csv(name: str) -> Optional[list[str]]:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+def nvidia_free_allowlist() -> list[str]:
+    return _env_csv("NVIDIA_FREE_MODELS_ALLOWLIST") or list(NVIDIA_FREE_ALLOWLIST_DEFAULT)
+
+
+def gemini_free_chat_allowlist() -> list[str]:
+    return _env_csv("GEMINI_FREE_CHAT_ALLOWLIST") or list(GEMINI_FREE_CHAT_ALLOWLIST_DEFAULT)
 
 
 _SAFE_MODEL_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$")
@@ -154,7 +202,7 @@ def clean_model_output(text: str) -> str:
 class NvidiaNimGateway:
     """Async OpenAI-compatible NVIDIA NIM client with automatic model fallback."""
 
-    _MANUAL_PROVIDERS = ("nvidia", "openrouter", "gemini")
+    _MANUAL_PROVIDERS = ("nvidia", "openrouter", "gemini", "auto")
     _PROVIDER_KEY_ENVS = {
         "nvidia": ("NVIDIA_API_KEY", "NVIDIA_NIM_API_KEY"),
         "openrouter": ("OPENROUTER_API_KEY",),
@@ -172,6 +220,8 @@ class NvidiaNimGateway:
         self._response_cache: TTLCache = TTLCache(maxsize=128, ttl=300)
         self._cache_hits: int = 0
         self._cache_tokens_saved: int = 0
+        self._discovery_cache: dict[str, Any] = {"at": 0.0, "nvidia": [], "gemini": [], "openrouter_free": [], "ctx": {}}
+        self._last_stream_meta: dict[str, Any] = {}
 
     def _get_client(self) -> httpx.AsyncClient:
         loop_id = id(asyncio.get_running_loop())
@@ -205,6 +255,8 @@ class NvidiaNimGateway:
             self._manual_model = ""
             self._manual_provider = "nvidia"
             return ""
+        if prov == "auto" and clean != "auto:free":
+            raise ValueError("Auto mode requires model 'auto:free'.")
         if not _SAFE_MODEL_ID_RE.match(clean):
             raise ValueError("Invalid model identifier.")
         self._manual_model = clean
@@ -236,10 +288,105 @@ class NvidiaNimGateway:
 
     def _active_route(self) -> tuple[str, str]:
         """(base_url, api_key) for an explicit non-NVIDIA manual selection."""
-        if not self._manual_model or self._manual_provider == "nvidia":
+        if not self._manual_model or self._manual_provider in ("nvidia", "auto"):
             return "", ""
         prov = self._manual_provider
         return self._provider_base(prov), self._provider_key(prov)
+
+    def _is_auto_free(self) -> bool:
+        return self._manual_provider == "auto" and self._manual_model == "auto:free"
+
+    @staticmethod
+    def _zero_price(value) -> bool:
+        try:
+            return float(value) == 0.0
+        except (TypeError, ValueError):
+            return str(value).strip() in {"0", "0.0", ""}
+
+    @staticmethod
+    def openrouter_free_chat_models(data: list) -> list[str]:
+        """Zero-priced, text-output OpenRouter models only (music/audio-out excluded)."""
+        out: list[str] = []
+        for item in data or []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            pricing = item.get("pricing") or {}
+            if not (NvidiaNimGateway._zero_price(pricing.get("prompt")) and NvidiaNimGateway._zero_price(pricing.get("completion"))):
+                continue
+            modality = str((item.get("architecture") or {}).get("modality") or "")
+            output = modality.split("->")[-1] if "->" in modality else modality
+            if "audio" in output:
+                continue
+            out.append(str(item["id"]))
+        return out
+
+    async def _discover_free(self) -> dict[str, Any]:
+        """Cached (10 min) zero-cost candidates per provider. Never returns keys."""
+        import time as _time
+
+        cache = self._discovery_cache
+        if cache["nvidia"] or cache["gemini"] or cache["openrouter_free"]:
+            if _time.monotonic() - cache["at"] < 600:
+                return cache
+        nvidia_free: list[str] = []
+        gemini_free: list[str] = []
+        or_free: list[str] = []
+        ctx: dict[str, int] = {}
+        n_key = get_nim_api_key()
+        if n_key:
+            live = await self.list_models(n_key)
+            allow = set(nvidia_free_allowlist())
+            nvidia_free = [m for m in live if m in allow]
+        g_key = self._provider_key("gemini")
+        if g_key:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    res = await client.get(
+                        "https://generativelanguage.googleapis.com/v1beta/openai/models",
+                        headers={"Authorization": f"Bearer {g_key}", "Accept": "application/json"},
+                    )
+                    if res.status_code == 200:
+                        allow_g = set(gemini_free_chat_allowlist())
+                        for item in res.json().get("data") or []:
+                            mid = str((item or {}).get("id") or "").removeprefix("models/")
+                            if mid in allow_g:
+                                gemini_free.append(mid)
+            except Exception:
+                gemini_free = []
+        or_key = self._provider_key("openrouter")
+        or_base = self._provider_base("openrouter")
+        try:
+            headers = {"Accept": "application/json"}
+            if or_key:
+                headers["Authorization"] = f"Bearer {or_key}"
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.get(f"{or_base}/models", headers=headers)
+                if res.status_code == 200:
+                    data = res.json().get("data") or []
+                    or_free = self.openrouter_free_chat_models(data)
+                    for item in data:
+                        if isinstance(item, dict) and item.get("id") and item.get("context_length"):
+                            ctx[str(item["id"])] = int(item["context_length"])
+        except Exception:
+            or_free = []
+        cache.update({"at": _time.monotonic(), "nvidia": nvidia_free, "gemini": gemini_free, "openrouter_free": or_free, "ctx": ctx})
+        return cache
+
+    def _auto_attempts(self, discovered: dict[str, Any]) -> list[tuple[str, str, str, str]]:
+        """Ordered (provider, base_url, api_key, model) zero-cost attempts."""
+        attempts: list[tuple[str, str, str, str]] = []
+        n_key = self._provider_key("nvidia")
+        if n_key:
+            for m in (discovered.get("nvidia") or [])[:3]:
+                attempts.append(("nvidia", self.base_url, n_key, m))
+        g_key = self._provider_key("gemini")
+        if g_key:
+            for m in (discovered.get("gemini") or [])[:2]:
+                attempts.append(("gemini", self._provider_base("gemini"), g_key, m))
+        or_key = self._provider_key("openrouter")
+        if or_key:
+            attempts.append(("openrouter", self._provider_base("openrouter"), or_key, "openrouter/free"))
+        return attempts
 
     def _candidate_models(self, role: str) -> list[str]:
         candidates = get_role_model_chain(role)
@@ -273,6 +420,81 @@ class NvidiaNimGateway:
         except Exception:
             return []
 
+    async def _chat_completion_auto(
+        self,
+        *,
+        role: str,
+        messages: list[dict[str, Any]],
+        tools: Optional[list[dict[str, Any]]] = None,
+        temperature: float = 0.4,
+        max_tokens: int = 2048,
+        timeout_s: float = 30.0,
+    ) -> Optional[dict[str, Any]]:
+        """auto:free — NVIDIA Free → Gemini Free → openrouter/free (allow_fallbacks:false).
+
+        Every candidate is allowlist-verified or explicit-$0; nothing paid or
+        unknown-pricing is ever attempted. Reports provider health per attempt.
+        """
+        discovered = await self._discover_free()
+        attempts = self._auto_attempts(discovered)
+        if not attempts:
+            return None
+        optimized_messages, token_meta = optimize_messages(messages)
+        client = self._get_client()
+        failover_from: Optional[str] = None
+        _t_start = time.monotonic()
+        for provider, base, key, model_id in attempts:
+            payload: dict[str, Any] = {
+                "model": model_id,
+                "messages": optimized_messages,
+                "temperature": temperature,
+                "top_p": 0.9,
+                "max_tokens": max_tokens,
+                "stream": False,
+            }
+            if tools:
+                payload["tools"] = tools
+                payload["tool_choice"] = "auto"
+            if provider == "openrouter":
+                payload["allow_fallbacks"] = False
+            try:
+                res = await client.post(
+                    f"{base}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                    },
+                    json=payload,
+                    timeout=timeout_s,
+                )
+            except Exception:
+                report_provider_result(provider, 0)
+                failover_from = failover_from or provider
+                continue
+            report_provider_result(provider, res.status_code)
+            if res.status_code != 200:
+                failover_from = failover_from or provider
+                continue
+            data = _orjson.loads(res.content) if _orjson is not None else res.json()
+            choice = (data.get("choices") or [{}])[0]
+            msg = choice.get("message") or {}
+            actual_model = str(data.get("model") or model_id)
+            self._preferred_role_model[role] = actual_model
+            return {
+                "model": actual_model,
+                "content": clean_model_output(msg.get("content") or ""),
+                "tool_calls": msg.get("tool_calls") or [],
+                "raw_message": msg,
+                "usage": data.get("usage") or {},
+                "token_optimization": token_meta,
+                "provider_used": provider,
+                "failover_from": failover_from,
+                "latency_ms": int((time.monotonic() - _t_start) * 1000),
+                "context_window": (discovered.get("ctx") or {}).get(model_id),
+            }
+        return None
+
     async def chat_completion(
         self,
         *,
@@ -290,11 +512,18 @@ class NvidiaNimGateway:
         routes that single model to its own OpenAI-compatible endpoint with
         its server-side env key; Auto/NVIDIA behavior is unchanged.
         """
+        if self._is_auto_free():
+            return await self._chat_completion_auto(
+                role=role, messages=messages, tools=tools,
+                temperature=temperature, max_tokens=max_tokens, timeout_s=timeout_s,
+            )
         route_base, route_key = self._active_route()
         eff_key = route_key or api_key
         if not eff_key:
             return None
         eff_base = route_base or self.base_url
+        eff_provider = self._manual_provider if route_base else "nvidia"
+        _t_start = time.monotonic()
 
         optimized_messages, token_meta = optimize_messages(messages)
         if self._manual_model and self._manual_provider != "nvidia":
@@ -344,6 +573,7 @@ class NvidiaNimGateway:
                 self._model_failures[model_id] = self._model_failures.get(model_id, 0) + 1
                 continue
 
+            report_provider_result(eff_provider, res.status_code)
             if res.status_code in {401, 403}:
                 return {"error": f"Model provider authentication rejected ({res.status_code})."}
 
@@ -368,6 +598,10 @@ class NvidiaNimGateway:
                 "raw_message": msg,
                 "usage": data.get("usage") or {},
                 "token_optimization": token_meta,
+                "provider_used": eff_provider,
+                "failover_from": None,
+                "latency_ms": int((time.monotonic() - _t_start) * 1000),
+                "context_window": (self._discovery_cache.get("ctx") or {}).get(model_id),
             }
             if ckey and result["content"] and not result["tool_calls"]:
                 self._response_cache[ckey] = dict(result)
@@ -382,21 +616,35 @@ class NvidiaNimGateway:
         question: str = "Describe what you see briefly, including any people or main objects.",
         timeout_s: float = 25.0,
     ) -> dict[str, Any]:
-        """Analyze a user-captured camera or screen JPEG via NVIDIA VL models."""
-        if not api_key:
-            return {"ok": False, "error": "No vision API key configured on backend."}
+        """Analyze an image: Gemini Free Vision → NVIDIA Free VL → OpenRouter :free Vision."""
         if not image_data_url.startswith("data:image/"):
             return {"ok": False, "error": "Expected a valid data:image/* payload."}
-
-        vl_models = [
-            "nvidia/nemotron-3.5-super-vl-120b-a12b",
-            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-        ]
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
+        discovered = await self._discover_free()
+        attempts: list[tuple[str, str, str, str]] = []  # (provider, base, key, model)
+        g_key = self._provider_key("gemini")
+        if g_key:
+            g_live = set(discovered.get("gemini") or [])
+            for m in ("gemini-2.5-flash", "gemma-4-31b-it", "gemini-flash-latest"):
+                if not g_live or m in g_live:
+                    attempts.append(("gemini", self._provider_base("gemini"), g_key, m))
+                    break
+        n_key = self._provider_key("nvidia") or api_key
+        if n_key:
+            for m in (
+                "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            ):
+                attempts.append(("nvidia", self.base_url, n_key, m))
+        or_key = self._provider_key("openrouter")
+        if or_key:
+            or_vision = [
+                m for m in (discovered.get("openrouter_free") or [])
+                if any(k in m for k in ("super-vl", "nano-omni", "gemma-4"))
+            ][:2] or ["openrouter/free"]
+            for m in or_vision:
+                attempts.append(("openrouter", self._provider_base("openrouter"), or_key, m))
+        if not attempts:
+            return {"ok": False, "error": "No vision API key configured on backend."}
         messages = [
             {
                 "role": "user",
@@ -408,29 +656,38 @@ class NvidiaNimGateway:
         ]
         client = self._get_client()
         last_err = "Vision model unavailable right now."
-        for model_id in vl_models:
+        for provider, base, key, model_id in attempts:
+            payload: dict[str, Any] = {
+                "model": model_id,
+                "messages": messages,
+                "temperature": 0.2,
+                "max_tokens": 360,
+                "stream": False,
+            }
+            if provider == "openrouter":
+                payload["allow_fallbacks"] = False
             try:
                 res = await client.post(
-                    f"{self.base_url}/chat/completions",
-                    headers=headers,
-                    json={
-                        "model": model_id,
-                        "messages": messages,
-                        "temperature": 0.2,
-                        "max_tokens": 360,
-                        "stream": False,
+                    f"{base}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
                     },
+                    json=payload,
                     timeout=timeout_s,
                 )
             except Exception as exc:
+                report_provider_result(provider, 0)
                 last_err = f"{model_id} request failed: {type(exc).__name__}"
                 continue
+            report_provider_result(provider, res.status_code)
             if res.status_code == 200:
                 data = _orjson.loads(res.content) if _orjson is not None else res.json()
                 txt = clean_model_output((((data.get("choices") or [{}])[0].get("message") or {}).get("content")) or "")
                 if txt:
-                    return {"ok": True, "model": model_id, "description": txt}
-            elif res.status_code == 503:
+                    return {"ok": True, "model": str(data.get("model") or model_id), "provider_used": provider, "description": txt}
+            elif res.status_code == 503 and provider == "nvidia":
                 last_err = "Vision safety screening on NVIDIA NIM is temporarily unavailable (503). Local face/person reticle is still active."
             else:
                 last_err = f"Vision API returned HTTP {res.status_code}."
@@ -447,23 +704,27 @@ class NvidiaNimGateway:
         timeout_s: float = 60.0,
     ) -> AsyncGenerator[str, None]:
         """Yield content deltas from a NIM SSE stream. Tools are not supported here."""
-        route_base, route_key = self._active_route()
-        eff_key = route_key or api_key
-        if not eff_key:
-            return
-        eff_base = route_base or self.base_url
-        optimized_messages, _token_meta = optimize_messages(messages)
-        if self._manual_model and self._manual_provider != "nvidia":
-            candidates = [self._manual_model]
+        _t0 = time.monotonic()
+        if self._is_auto_free():
+            attempts = self._auto_attempts(await self._discover_free())
         else:
-            candidates = self._candidate_models(role)
-        headers = {
-            "Authorization": f"Bearer {eff_key}",
-            "Content-Type": "application/json",
-            "Accept": "text/event-stream",
-        }
+            route_base, route_key = self._active_route()
+            eff_key = route_key or api_key
+            if not eff_key:
+                return
+            eff_base = route_base or self.base_url
+            eff_provider = self._manual_provider if route_base else "nvidia"
+            if self._manual_model and self._manual_provider != "nvidia":
+                cand = [self._manual_model]
+            else:
+                cand = self._candidate_models(role)
+            attempts = [(eff_provider, eff_base, eff_key, m) for m in cand]
+        if not attempts:
+            return
+        optimized_messages, _token_meta = optimize_messages(messages)
+        failover_from: Optional[str] = None
         async with httpx.AsyncClient(timeout=timeout_s) as client:
-            for model_id in candidates:
+            for provider, base, key, model_id in attempts:
                 payload: dict[str, Any] = {
                     "model": model_id,
                     "messages": optimized_messages,
@@ -472,15 +733,28 @@ class NvidiaNimGateway:
                     "max_tokens": max_tokens,
                     "stream": True,
                 }
+                if provider == "openrouter":
+                    payload["allow_fallbacks"] = False
+                headers = {
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                }
                 try:
                     async with client.stream(
-                        "POST", f"{eff_base}/chat/completions", headers=headers, json=payload
+                        "POST", f"{base}/chat/completions", headers=headers, json=payload
                     ) as res:
-                        if res.status_code in {401, 403}:
-                            return
+                        report_provider_result(provider, res.status_code)
                         if res.status_code != 200:
+                            failover_from = failover_from or provider
                             continue
                         self._preferred_role_model[role] = model_id
+                        self._last_stream_meta = {
+                            "provider_used": provider,
+                            "model": model_id,
+                            "failover_from": failover_from,
+                            "latency_ms": int((time.monotonic() - _t0) * 1000),
+                        }
                         async for line in res.aiter_lines():
                             if not line.startswith("data:"):
                                 continue

@@ -31,7 +31,14 @@ from mirai_intelligence import (
     search_live_news,
     search_wikipedia,
 )
-from mirai_nim import get_nim_api_key, get_nim_base_url, get_role_model_chain
+from mirai_nim import (
+    PROVIDER_HEALTH_HOOKS,
+    gemini_free_chat_allowlist,
+    get_nim_api_key,
+    get_nim_base_url,
+    get_role_model_chain,
+    nvidia_free_allowlist,
+)
 from mirai_token_optimizer import get_token_stats
 from mirai_tts import DEFAULT_TTS_PROVIDER, synthesize_speech, tts_providers_available
 from mirai_brain_store import MiraiBrainStore
@@ -376,6 +383,61 @@ NVIDIA_API_KEY = get_nim_api_key()
 NIM_BASE_URL = get_nim_base_url()
 
 STATE = MiraiStateStore()
+
+# ── Live provider key health (LEDs) — updated by gateway hooks + probes ─────
+_PROVIDER_HEALTH_ENV = {
+    "nvidia": "NVIDIA_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+}
+_PROVIDER_HEALTH: dict[str, dict] = {
+    p: {"led": "gray", "http_status": None, "detail": "Not checked yet.", "updated_at": 0.0}
+    for p in _PROVIDER_HEALTH_ENV
+}
+_PROVIDER_HEALTH_LOCK = threading.Lock()
+
+
+def _led_for_status(status_code, has_key: bool) -> str:
+    if not has_key:
+        return "gray"
+    if status_code == 200:
+        return "green"
+    if status_code == 429:
+        return "amber"
+    if status_code in {401, 403}:
+        return "red"
+    if status_code:
+        return "amber"
+    return "gray"
+
+
+def _note_provider_result(provider: str, status_code: int) -> None:
+    prov = (provider or "").strip().lower()
+    if prov not in _PROVIDER_HEALTH_ENV:
+        return
+    env_name = _PROVIDER_HEALTH_ENV[prov]
+    has_key = bool(os.getenv(env_name, "").strip())
+    led = _led_for_status(status_code, has_key)
+    if led == "red":
+        detail = f"Expired/Invalid — replace {env_name} in BACKEND/.env"
+    elif led == "amber":
+        detail = "Rate-limited — auto-failover may be active."
+    elif led == "green":
+        detail = "Key OK."
+    elif led == "gray":
+        detail = f"Add {env_name} on the server to enable."
+    else:
+        detail = "Not checked yet."
+    with _PROVIDER_HEALTH_LOCK:
+        _PROVIDER_HEALTH[prov] = {
+            "led": led,
+            "http_status": status_code or None,
+            "detail": detail,
+            "updated_at": time.monotonic(),
+        }
+
+
+PROVIDER_HEALTH_HOOKS.append(_note_provider_result)
 APP_TRACKER = AppTracker()
 WAKE_WORD = WakeWordService()
 _brain = MiraiBrainStore()
@@ -431,8 +493,12 @@ class BrainSwitchRequest(BaseModel):
 
 class ModelSelectRequest(BaseModel):
     model: str = Field(default="", max_length=120)
-    # nvidia (default) | openrouter | gemini — server resolves base URL + key.
+    # nvidia (default) | openrouter | gemini | auto — server resolves base URL + key.
     provider: str = Field(default="nvidia", max_length=40)
+
+
+class SwitchersRequest(BaseModel):
+    switchers: dict = Field(default_factory=dict)
 
 
 class KillSwitchRequest(BaseModel):
@@ -570,6 +636,11 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
         **result,
         "requested_effort": req.effort,
         "lite": req.lite,
+        "usage": result.get("usage") or {},
+        "context_window": result.get("context_window"),
+        "latency_ms": result.get("latency_ms"),
+        "provider_used": result.get("provider_used") or STATE.nim.get_manual_provider(),
+        "failover_from": result.get("failover_from"),
     }
 
 
@@ -720,7 +791,13 @@ def obsidian_export_zip_ep():
     )
 
 
-_MODEL_DISCOVERY_CACHE: dict = {"at": 0.0, "openrouter_free": [], "gemini_models": []}
+_MODEL_DISCOVERY_CACHE: dict = {
+    "at": 0.0,
+    "openrouter_free": [],
+    "gemini_models": [],
+    "openrouter_rich": [],
+    "gemini_ctx": {},
+}
 
 
 def _is_zero_price(value) -> bool:
@@ -730,7 +807,38 @@ def _is_zero_price(value) -> bool:
         return str(value).strip() in {"0", "0.0", ""}
 
 
-async def _discover_provider_models() -> dict:
+def _openrouter_free_entries(data: list) -> list[dict]:
+    """Rich zero-priced chat entries from an OpenRouter /models payload.
+
+    Excludes paid, sentinel (-1), unknown-pricing, and non-text-output
+    (e.g. music) models. Pure function — unit-tested without network.
+    """
+    out: list[dict] = []
+    for item in data or []:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        pricing = item.get("pricing") or {}
+        if not (_is_zero_price(pricing.get("prompt")) and _is_zero_price(pricing.get("completion"))):
+            continue
+        modality = str((item.get("architecture") or {}).get("modality") or "")
+        output = modality.split("->")[-1] if "->" in modality else modality
+        if "audio" in output:
+            continue
+        supported = item.get("supported_parameters") or []
+        out.append(
+            {
+                "id": str(item["id"]),
+                "context_window": item.get("context_length"),
+                "supports_vision": "image" in modality,
+                "supports_tools": "tools" in supported,
+            }
+        )
+        if len(out) >= 50:
+            break
+    return out
+
+
+async def _discover_provider_models(force: bool = False) -> dict:
     """Automatic model discovery (cached 10 min, never exposes keys).
 
     OpenRouter: only models whose pricing is exactly zero are reported.
@@ -738,11 +846,13 @@ async def _discover_provider_models() -> dict:
     NVIDIA NIM has no pricing field, so its models are listed as key-access.
     """
     now = time.monotonic()
-    if _MODEL_DISCOVERY_CACHE["openrouter_free"] or _MODEL_DISCOVERY_CACHE["gemini_models"]:
+    if not force and (_MODEL_DISCOVERY_CACHE["openrouter_free"] or _MODEL_DISCOVERY_CACHE["gemini_models"]):
         if now - _MODEL_DISCOVERY_CACHE["at"] < 600:
             return _MODEL_DISCOVERY_CACHE
     openrouter_free: list[str] = []
+    openrouter_rich: list[dict] = []
     gemini_models: list[str] = []
+    gemini_ctx: dict = {}
     try:
         import httpx
 
@@ -754,16 +864,11 @@ async def _discover_provider_models() -> dict:
         async with httpx.AsyncClient(timeout=10.0) as client:
             res = await client.get(f"{or_base}/models", headers=headers)
             if res.status_code == 200:
-                for item in res.json().get("data") or []:
-                    if not isinstance(item, dict) or not item.get("id"):
-                        continue
-                    pricing = item.get("pricing") or {}
-                    if _is_zero_price(pricing.get("prompt")) and _is_zero_price(pricing.get("completion")):
-                        openrouter_free.append(str(item["id"]))
-                    if len(openrouter_free) >= 50:
-                        break
+                openrouter_rich = _openrouter_free_entries(res.json().get("data") or [])
+                openrouter_free = [e["id"] for e in openrouter_rich]
     except Exception:
         openrouter_free = []
+        openrouter_rich = []
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:
         try:
@@ -782,15 +887,88 @@ async def _discover_provider_models() -> dict:
                         low = mid.lower()
                         if any(skip in low for skip in ("embedding", "tts", "image", "audio", "aqa")):
                             continue
-                        gemini_models.append(mid.removeprefix("models/"))
+                        clean_id = mid.removeprefix("models/")
+                        gemini_models.append(clean_id)
+                        ctx_val = (item or {}).get("context_length") or (item or {}).get("inputTokenLimit")
+                        if ctx_val:
+                            gemini_ctx[clean_id] = int(ctx_val)
                         if len(gemini_models) >= 50:
                             break
         except Exception:
             gemini_models = []
     _MODEL_DISCOVERY_CACHE.update(
-        {"at": now, "openrouter_free": openrouter_free, "gemini_models": gemini_models}
+        {
+            "at": now,
+            "openrouter_free": openrouter_free,
+            "gemini_models": gemini_models,
+            "openrouter_rich": openrouter_rich,
+            "gemini_ctx": gemini_ctx,
+        }
     )
     return _MODEL_DISCOVERY_CACHE
+
+
+def _rich_model(mid: str, provider: str, cost_tier: str, ctx=None, vision=False, tools=True, available=True) -> dict:
+    return {
+        "id": mid,
+        "provider": provider,
+        "capability": ["chat", "vision"] if vision else ["chat"],
+        "cost_tier": cost_tier,
+        "context_window": ctx,
+        "supports_tools": bool(tools),
+        "supports_vision": bool(vision),
+        "available": bool(available),
+    }
+
+
+def _build_providers_payload(live: list, discovered: dict) -> list[dict]:
+    nv_allow = set(nvidia_free_allowlist())
+    g_allow = set(gemini_free_chat_allowlist())
+    nv_models = [
+        _rich_model(
+            m, "nvidia",
+            "verified_free" if m in nv_allow else "unknown",
+            vision=("vl" in m.lower() or "vision" in m.lower()),
+        )
+        for m in live[:50]
+    ]
+    live_set = set(live)
+    for m in sorted(nv_allow):
+        if m not in live_set:
+            nv_models.append(_rich_model(m, "nvidia", "verified_free", vision=("vl" in m.lower()), available=False))
+    or_rich = {
+        e["id"]: e
+        for e in (discovered.get("openrouter_rich") or [])
+        if isinstance(e, dict) and e.get("id")
+    }
+    or_models = [
+        _rich_model(
+            e["id"], "openrouter", "verified_free",
+            ctx=e.get("context_window"), vision=bool(e.get("supports_vision")),
+            tools=bool(e.get("supports_tools")),
+        )
+        for e in or_rich.values()
+    ]
+    if not or_models:
+        or_models = [
+            _rich_model(m, "openrouter", "verified_free")
+            for m in (discovered.get("openrouter_free") or [])
+        ]
+    gem_ctx = discovered.get("gemini_ctx") or {}
+    gemini_models = discovered.get("gemini_models") or []
+    g_models = [
+        _rich_model(
+            m, "gemini",
+            "verified_free" if m in g_allow else "unknown",
+            ctx=gem_ctx.get(m), vision=True,
+        )
+        for m in gemini_models
+    ]
+    return [
+        {"id": "nvidia", "label": "NVIDIA NIM", "active": bool(live), "models_count": len(live), "models": nv_models},
+        {"id": "openrouter", "label": "OpenRouter (Free)", "active": bool(os.getenv("OPENROUTER_API_KEY", "").strip()), "models_count": len(or_models), "models": or_models},
+        {"id": "gemini", "label": "Google Gemini", "active": bool(os.getenv("GEMINI_API_KEY", "").strip()), "models_count": len(gemini_models), "models": g_models},
+    ]
 
 
 @app.get("/api/nim/models")
@@ -813,29 +991,7 @@ async def list_nim_models(
         "tts_providers": tts_providers_available(),
         "gemini_configured": gemini_ready,
         "openrouter_configured": openrouter_ready,
-        "providers": [
-            {
-                "id": "nvidia",
-                "label": "NVIDIA NIM",
-                "active": bool(key),
-                "models_count": len(live),
-                "models": [{"id": m, "free": False} for m in live[:50]],
-            },
-            {
-                "id": "openrouter",
-                "label": "OpenRouter (Free)",
-                "active": openrouter_ready,
-                "models_count": len(free_models),
-                "models": [{"id": m, "free": True} for m in free_models],
-            },
-            {
-                "id": "gemini",
-                "label": "Google Gemini",
-                "active": gemini_ready,
-                "models_count": len(gemini_models),
-                "models": [{"id": m, "free": False} for m in gemini_models],
-            },
-        ],
+        "providers": _build_providers_payload(live, discovered),
         "role_chains": {
             role: get_role_model_chain(role)
             for role in ("astra", "nano", "fable", "ultra", "critic")
@@ -860,6 +1016,106 @@ def select_nim_model(req: ModelSelectRequest):
         "selected_model": selected,
         "mode": "manual" if selected else "auto",
     }
+
+
+@app.post("/api/nim/models/refresh")
+async def refresh_nim_models():
+    before = set(_MODEL_DISCOVERY_CACHE.get("openrouter_free") or []) | set(
+        _MODEL_DISCOVERY_CACHE.get("gemini_models") or []
+    )
+    discovered = await _discover_provider_models(force=True)
+    after = set(discovered.get("openrouter_free") or []) | set(discovered.get("gemini_models") or [])
+    return {
+        "ok": True,
+        "added_free": sorted(after - before),
+        "removed_free": sorted(before - after),
+        "free_count": len(after),
+    }
+
+
+_PROVIDER_HEALTH_LAST: dict = {"at": 0.0}
+
+
+async def _probe_provider_health(force: bool = False) -> dict:
+    import httpx
+
+    if not force and time.monotonic() - _PROVIDER_HEALTH_LAST["at"] < 300 and _PROVIDER_HEALTH_LAST["at"] > 0:
+        return {"ok": True, "providers": dict(_PROVIDER_HEALTH), "cached": True}
+    probes: list[tuple[str, str, dict]] = []
+    nv_key = get_nim_api_key()
+    if nv_key:
+        probes.append(("nvidia", f"{NIM_BASE_URL}/models", {"Authorization": f"Bearer {nv_key}"}))
+    else:
+        _note_provider_result("nvidia", 0)
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if or_key:
+        or_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+        probes.append(("openrouter", f"{or_base}/key", {"Authorization": f"Bearer {or_key}"}))
+    else:
+        _note_provider_result("openrouter", 0)
+    g_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if g_key:
+        probes.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/models", {"x-goog-api-key": g_key}))
+    else:
+        _note_provider_result("gemini", 0)
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        for prov, url, headers in probes:
+            try:
+                res = await client.get(url, headers={**headers, "Accept": "application/json"})
+                _note_provider_result(prov, res.status_code)
+            except Exception:
+                _note_provider_result(prov, 0)
+    _PROVIDER_HEALTH_LAST["at"] = time.monotonic()
+    with _PROVIDER_HEALTH_LOCK:
+        snapshot = dict(_PROVIDER_HEALTH)
+    return {"ok": True, "providers": snapshot, "cached": False}
+
+
+@app.get("/api/providers/health")
+async def get_provider_health():
+    return await _probe_provider_health(force=False)
+
+
+@app.post("/api/providers/health/check")
+async def check_provider_health():
+    return await _probe_provider_health(force=True)
+
+
+_SWITCHER_KEYS = ("chat", "vision", "tts", "stt", "starred")
+
+
+@app.get("/api/settings/switchers")
+def get_switchers():
+    import db_schema
+
+    out: dict = {}
+    for part in _SWITCHER_KEYS:
+        raw = db_schema.get_setting(f"switcher.{part}", db_path=db_schema.DEFAULT_DB)
+        default = [] if part == "starred" else {}
+        if raw is None:
+            out[part] = default
+            continue
+        try:
+            out[part] = json.loads(raw)
+        except Exception:
+            out[part] = default
+    return {"ok": True, "switchers": out}
+
+
+@app.post("/api/settings/switchers")
+def set_switchers(req: SwitchersRequest):
+    import db_schema
+
+    saved: dict = {}
+    for part, value in (req.switchers or {}).items():
+        if part not in _SWITCHER_KEYS:
+            continue
+        text = json.dumps(value)
+        if len(text) > 8000:
+            continue
+        db_schema.set_setting(f"switcher.{part}", text, db_path=db_schema.DEFAULT_DB)
+        saved[part] = value
+    return {"ok": True, "saved": saved}
 
 
 @app.get("/api/prompt")

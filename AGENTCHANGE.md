@@ -64,6 +64,14 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: STT endpoint shape unverified — Phase 3 probes before coding.
 - Conclusion: Phase 0 done; free IDs + NVIDIA bootstrap allowlist locked for Phase 1.
 
+### 9. OpenCode — Phase 1: discovery v2, zero-cost failover, health LEDs, switcher settings (your "start the phases" + 7h autonomous run)
+- Changed `BACKEND/mirai_nim.py`: `auto:free` routing (NVIDIA allowlist → Gemini allowlist → `openrouter/free` with `allow_fallbacks:false`), allowlists env-configurable with live-verified bootstrap defaults, vision failover order Gemini→NVIDIA→OpenRouter-free, `report_provider_result` health hooks, result enrichment (`provider_used/failover_from/latency_ms/context_window`).
+- Changed `BACKEND/server.py`: rich model tags (capability/cost_tier/context/tools/vision/available, dead allowlist entries shown unavailable), `POST /api/nim/models/refresh` (added/removed free diff), `GET/POST /api/providers/health[/check]` (real probes: OR `/key`, NVIDIA `/models`, Gemini header auth; 5-min cache), `GET/POST /api/settings/switchers` (mirai.db settings), chat responses carry usage/telemetry fields.
+- Changed `BACKEND/db_schema.py`: `gemini` provider seeded (env toggles). `mirai_intelligence.py`: gateway meta captured into chat result.
+- Why: never fall back to paid/unknown — every candidate is allowlist-verified or explicit-$0; keys stay server-side.
+- Honest limit: OpenRouter `openrouter/free` actual model is read from response `model` field for telemetry; NVIDIA "free" = allowlisted key-access (upstream has no pricing).
+- Conclusion: Phase 1 complete — 41 unittest + 18 pytest pass, all 3 keys green live, discovery counts NVIDIA 33 / OpenRouter 15 chat-free / Gemini 50.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

@@ -1685,7 +1685,15 @@ async def _run_nim_agent_loop(
     seen_tool_calls: set[tuple[str, str]] = set()
     tool_call_count = 0
     used_model = ""
+    gw_meta: dict[str, Any] = {}
     final_text = ""
+
+    def _capture_meta(res: Optional[dict[str, Any]]) -> None:
+        if not res:
+            return
+        for _k in ("provider_used", "failover_from", "latency_ms", "context_window", "usage"):
+            if res.get(_k) is not None:
+                gw_meta[_k] = res.get(_k)
 
     async def _synthesize_streaming(final_messages: list[dict[str, Any]]) -> tuple[str, str]:
         """Final answer synthesis: true token streaming when a sink is attached."""
@@ -1705,6 +1713,9 @@ async def _run_nim_agent_loop(
                 model = ""
                 try:
                     model = state.nim._preferred_role_model.get(role, "")
+                    _capture_meta(getattr(state.nim, "_last_stream_meta", None))
+                    if _capture_meta and state.nim._last_stream_meta.get("model"):
+                        model = state.nim._last_stream_meta["model"]
                 except Exception:
                     model = ""
                 return text, model
@@ -1712,6 +1723,7 @@ async def _run_nim_agent_loop(
             api_key=api_key, role=role, messages=final_messages, tools=None,
             temperature=0.35, max_tokens=2048,
         )
+        _capture_meta(res)
         return ((res or {}).get("content") or ""), ((res or {}).get("model") or "")
 
     task_max_tokens = 1536 if role in {"fable", "ultra"} else 768
@@ -1729,6 +1741,7 @@ async def _run_nim_agent_loop(
         if not res or res.get("error"):
             break
 
+        _capture_meta(res)
         used_model = res.get("model") or used_model
         tool_calls = res.get("tool_calls") or []
         if not isinstance(tool_calls, list):
@@ -1826,6 +1839,11 @@ async def _run_nim_agent_loop(
         "model": used_model,
         "items": collected_items,
         "evidence_notes": evidence_notes,
+        "provider_used": gw_meta.get("provider_used"),
+        "failover_from": gw_meta.get("failover_from"),
+        "latency_ms": gw_meta.get("latency_ms"),
+        "context_window": gw_meta.get("context_window"),
+        "usage": gw_meta.get("usage") or {},
     }
 
 
@@ -2396,6 +2414,11 @@ async def run_mirai_intelligence(
                 },
                 "highlights": [],
                 "pending_confirmation": None,
+                "provider_used": nim_run.get("provider_used"),
+                "failover_from": nim_run.get("failover_from"),
+                "latency_ms": nim_run.get("latency_ms"),
+                "context_window": nim_run.get("context_window"),
+                "usage": nim_run.get("usage") or {},
             }
 
     # 6. Deterministic Parallel Grounded Pipeline (runs cleanly with zero NIM key)
