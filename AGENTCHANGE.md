@@ -79,6 +79,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: rolling summary is extractive (zero LLM cost, approved default) — quality lower than model-written summaries.
 - Conclusion: Phase 2 complete — 43 unittest + 18 pytest pass; summarizer proven by unit test with tiny context window.
 
+### 11. OpenCode — Phase 3 backend: free TTS chain + STT endpoint (autonomous run)
+- Changed `BACKEND/mirai_tts.py`: `auto:free-tts` chain Fish Audio Free (OpenRouter `:free` models only, zero-cost guard) → Gemini → Edge; explicit `fish`/`gemini` fall back to Edge; provider health reported per call.
+- Changed `BACKEND/server.py`: `POST /api/voice/transcribe` — voice_audio-gated; OpenRouter free STT (explicit `:free` from transcriptions list) → Gemini audio (allowlisted Flash) → `{"fallback":"browser_stt"}`.
+- Why: voice never breaks and never silently spends — every failure lands on free Edge/browser paths.
+- Honest limit: Fish chain verified by live 200 + size, not by listening; STT hardware path untested (no mic on this PC).
+- Conclusion: Phase 3 backend complete — 45 unittest + 18 pytest pass; auto-TTS and STT gate verified live.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

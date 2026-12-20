@@ -93,6 +93,8 @@ def tts_providers_available() -> dict[str, bool]:
     return {
         "edge": True,
         "gemini": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+        "openrouter": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
+        "fish": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
     }
 
 
@@ -143,6 +145,12 @@ async def synthesize_gemini_speech(
                     },
                 },
             )
+        try:
+            from mirai_nim import report_provider_result
+
+            report_provider_result("gemini", res.status_code)
+        except Exception:
+            pass
         if res.status_code != 200:
             return None
         parts = (
@@ -164,6 +172,46 @@ async def synthesize_gemini_speech(
     return None
 
 
+FISH_TTS_MODEL = os.getenv("OPENROUTER_FISH_TTS_MODEL", "fish-audio/s3-pro:free")
+
+
+async def synthesize_fish_speech(text: str, voice: Optional[str] = None) -> Optional[bytes]:
+    """OpenRouter Fish Audio free TTS. Zero-cost guard: only `:free` models."""
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    model = (FISH_TTS_MODEL or "").strip()
+    if not api_key or not model.endswith(":free"):
+        return None
+    spoken = prepare_spoken_text(text)
+    if not spoken:
+        return None
+    base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+    body: dict = {"model": model, "input": spoken}
+    chosen = (voice or "").strip()
+    if chosen and "-" not in chosen:
+        body["voice"] = chosen
+    try:
+        from mirai_nim import report_provider_result
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await client.post(
+                f"{base}/audio/speech",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json=body,
+            )
+        report_provider_result("openrouter", res.status_code)
+        if res.status_code == 200 and res.content:
+            return res.content
+    except Exception:
+        try:
+            from mirai_nim import report_provider_result
+
+            report_provider_result("openrouter", 0)
+        except Exception:
+            pass
+        return None
+    return None
+
+
 async def synthesize_speech(
     text: str,
     provider: Optional[str] = None,
@@ -171,13 +219,29 @@ async def synthesize_speech(
     rate: str = "+4%",
     pitch: str = "+2Hz",
 ) -> tuple[Optional[bytes], str]:
-    """Dispatch to the selected TTS provider. Returns (audio, media_type).
+    """Dispatch TTS. Returns (audio, media_type).
 
-    Default is Edge TTS; Gemini is used only when requested/configured,
-    and any Gemini failure falls back to Edge so speech never breaks.
+    Default is Edge TTS. `auto:free-tts` chain: Fish Audio Free (OpenRouter)
+    → Gemini Free → Edge. Explicit `gemini`/`fish` fall back to Edge so
+    speech never breaks; paid/unknown models are never attempted.
     """
     wanted = (provider or DEFAULT_TTS_PROVIDER or "edge").strip().lower()
-    if wanted == "gemini" and tts_providers_available()["gemini"]:
+    avail = tts_providers_available()
+    if wanted in ("auto", "auto:free-tts"):
+        if avail.get("fish"):
+            audio = await synthesize_fish_speech(text, voice=voice)
+            if audio:
+                return audio, "audio/mpeg"
+        if avail.get("gemini"):
+            wav_bytes = await synthesize_gemini_speech(text, voice=voice)
+            if wav_bytes:
+                return wav_bytes, "audio/wav"
+    elif wanted == "fish":
+        if avail.get("fish"):
+            audio = await synthesize_fish_speech(text, voice=voice)
+            if audio:
+                return audio, "audio/mpeg"
+    elif wanted == "gemini" and avail.get("gemini"):
         wav_bytes = await synthesize_gemini_speech(text, voice=voice)
         if wav_bytes:
             return wav_bytes, "audio/wav"

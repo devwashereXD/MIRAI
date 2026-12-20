@@ -483,6 +483,31 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertEqual(optimized[0]["role"], "system")
         self.assertEqual(optimized[-1]["role"], "assistant")
 
+    def test_tts_auto_free_chain_falls_back_safely(self) -> None:
+        import asyncio as _asyncio
+
+        from mirai_tts import synthesize_speech
+
+        async def _run():
+            # No OpenRouter key in test env -> auto chain must still yield Edge audio.
+            with patch.dict("os.environ", {"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": ""}, clear=False):
+                with patch(
+                    "mirai_tts.synthesize_speech_mp3",
+                    new=AsyncMock(return_value=b"ID3EDGE"),
+                ):
+                    audio, media = await synthesize_speech("hello", provider="auto:free-tts")
+            return audio, media
+
+        audio, media = _asyncio.run(_run())
+        self.assertEqual(audio, b"ID3EDGE")
+        self.assertEqual(media, "audio/mpeg")
+
+    def test_transcribe_gated_fallback_without_mic_permission(self) -> None:
+        server.STATE.permissions["voice_audio"] = False
+        res = self.client.post("/api/voice/transcribe", json={"audio_b64": "AAAA"}).json()
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("fallback"), "browser_stt")
+
     def test_provider_health_gray_without_keys(self) -> None:
         import os
         from unittest.mock import patch as _patch

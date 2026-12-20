@@ -1661,6 +1661,111 @@ def voice_status_ep():
     return {"ok": True, "wake": WAKE_WORD.status(), "push_to_talk": True, "default_mode": "no-mic"}
 
 
+class TranscribeRequest(BaseModel):
+    audio_b64: str = Field(default="", max_length=400_000)
+    mime_type: str = Field(default="audio/webm", max_length=60)
+
+
+@app.post("/api/voice/transcribe")
+async def transcribe_voice_ep(req: TranscribeRequest):
+    """Server STT (auto:free-stt): OpenRouter free → Gemini audio → browser fallback.
+
+    Gated by the same voice_audio permission as the mic itself. On any
+    failure returns {"fallback": "browser_stt"} so the frontend instantly
+    uses browser SpeechRecognition instead of dead air.
+    """
+    import base64
+
+    if not STATE.permissions.get("voice_audio", False):
+        return {
+            "ok": False,
+            "fallback": "browser_stt",
+            "error": "Microphone is turned off — allow it in Settings, then Permissions",
+        }
+    if not req.audio_b64:
+        return {"ok": False, "fallback": "browser_stt", "error": "No audio received."}
+    try:
+        audio_bytes = base64.b64decode(req.audio_b64, validate=True)
+    except Exception:
+        return {"ok": False, "fallback": "browser_stt", "error": "Audio could not be read."}
+    if not audio_bytes or len(audio_bytes) > 300_000:
+        return {"ok": False, "fallback": "browser_stt", "error": "Audio was empty or too long."}
+    mime = req.mime_type if req.mime_type.startswith("audio/") else "audio/webm"
+
+    # 1) OpenRouter free STT model (explicit :free suffix only — zero-cost guard)
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if or_key:
+        try:
+            import httpx
+
+            or_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+            headers = {"Authorization": f"Bearer {or_key}"}
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                lst = await client.get(f"{or_base}/audio/transcriptions/models", headers=headers)
+                free_stt = []
+                if lst.status_code == 200:
+                    for item in lst.json().get("data") or lst.json().get("models") or []:
+                        mid = str((item or {}).get("id") or "")
+                        if mid.endswith(":free"):
+                            free_stt.append(mid)
+                for model_id in free_stt[:1]:
+                    res = await client.post(
+                        f"{or_base}/audio/transcriptions",
+                        headers=headers,
+                        files={"file": ("audio.webm", audio_bytes, mime)},
+                        data={"model": model_id},
+                        timeout=60.0,
+                    )
+                    _note_provider_result("openrouter", res.status_code)
+                    if res.status_code == 200:
+                        text = str(res.json().get("text") or "").strip()
+                        if text:
+                            return {"ok": True, "text": text, "provider": "openrouter", "model": model_id}
+        except Exception:
+            pass
+
+    # 2) Gemini multimodal audio transcription (free-allowlisted models only)
+    g_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if g_key:
+        try:
+            import httpx
+
+            from mirai_nim import gemini_free_chat_allowlist
+
+            allow = [m for m in gemini_free_chat_allowlist() if "flash" in m] or ["gemini-2.5-flash"]
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                res = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{allow[0]}:generateContent",
+                    headers={"x-goog-api-key": g_key, "Content-Type": "application/json"},
+                    json={
+                        "contents": [
+                            {
+                                "parts": [
+                                    {"text": "Transcribe this audio exactly. Reply with the transcript only."},
+                                    {"inline_data": {"mime_type": mime, "data": req.audio_b64}},
+                                ]
+                            }
+                        ]
+                    },
+                )
+            _note_provider_result("gemini", res.status_code)
+            if res.status_code == 200:
+                parts = (
+                    res.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                )
+                text = "".join(str((p or {}).get("text") or "") for p in parts).strip()
+                if text:
+                    return {"ok": True, "text": text, "provider": "gemini", "model": allow[0]}
+        except Exception:
+            pass
+
+    return {
+        "ok": False,
+        "fallback": "browser_stt",
+        "error": "Server transcription is unavailable right now — your browser will listen instead.",
+    }
+
+
 @app.post("/api/voice/wake/start")
 def wake_start_ep():
     if not STATE.permissions.get("voice_audio", False):
