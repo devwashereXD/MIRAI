@@ -508,6 +508,106 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertEqual(res.get("fallback"), "browser_stt")
 
+    def test_chat_backup_never_overwrites(self) -> None:
+        from pathlib import Path as _P
+
+        from mirai_obsidian import write_chat_backup
+
+        vault = _P(self._tmp_dir.name) / "vault"
+        msgs = [{"role": "user", "text": "hello"}, {"role": "assistant", "body": "hi there"}]
+        first = write_chat_backup("My Chat", msgs, provider="nvidia", model="m1", root=vault)
+        second = write_chat_backup("My Chat", msgs, provider="nvidia", model="m1", root=vault)
+        self.assertTrue(first["ok"])
+        self.assertTrue(second["ok"])
+        self.assertNotEqual(first["filename"], second["filename"])
+        self.assertTrue((vault / first["path"]).exists())
+        self.assertTrue((vault / second["path"]).exists())
+        content = (vault / first["path"]).read_text(encoding="utf-8")
+        self.assertIn("chat-backup", content)
+        self.assertIn("## You", content)
+
+    def test_knowledge_dump_list_and_log_archive(self) -> None:
+        from pathlib import Path as _P
+
+        import mirai_obsidian as _obs
+
+        vault = _P(self._tmp_dir.name) / "vault2"
+        saved = _obs.save_knowledge_dump("My Framework", "Use first principles.", root=vault)
+        self.assertTrue(saved["ok"])
+        items = _obs.list_knowledge_items(root=vault)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["title"], "My Framework")
+
+        log_file = _P(self._tmp_dir.name) / "logs" / "mirai_internal.jsonl"
+        log_dir = log_file.parent
+        with patch.object(_obs, "LOG_FILE", log_file), patch.object(_obs, "LOG_DIR", log_dir):
+            _obs.internal_log("test_event", "hello")
+            archived = _obs.archive_internal_logs()
+            self.assertTrue(archived["ok"])
+            self.assertIsNotNone(archived["archived"])
+            self.assertTrue((log_dir / archived["archived"]).exists())
+            self.assertFalse(log_file.exists())
+
+    def test_skill_slash_commands_gated(self) -> None:
+        import db_schema
+
+        # Feature OFF by default: slash text goes to normal intelligence (no key -> offline path, no skill file)
+        res_off = self.client.post("/api/agent", json={"prompt": "/skill unit-probe-skill does probe things"}).json()
+        self.assertNotIn("created and saved", str(res_off.get("body") or ""))
+        db_schema.set_setting("feature.skill_creator", "true")
+        try:
+            created = self.client.post(
+                "/api/agent", json={"prompt": "/skill unit-probe-skill does probe things"}
+            ).json()
+            self.assertIn("created and saved", created.get("body") or "")
+            listed = self.client.post("/api/agent", json={"prompt": "/skills"}).json()
+            self.assertIn("unit-probe-skill", listed.get("body") or "")
+            ran = self.client.post(
+                "/api/agent", json={"prompt": "/run-skill unit-probe-skill hello input"}
+            ).json()
+            self.assertIn("hello input", ran.get("body") or "")
+            deleted = self.client.post("/api/agent", json={"prompt": "/delete-skill unit-probe-skill"}).json()
+            self.assertIn("Deleted", deleted.get("body") or "")
+        finally:
+            db_schema.set_setting("feature.skill_creator", "false")
+
+    def test_git_analyze_local_repo(self) -> None:
+        import subprocess
+
+        import db_schema
+
+        repo = Path(self._tmp_dir.name) / "sample-repo"
+        repo.mkdir()
+        (repo / "README.md").write_text("# Sample\nA tiny demo project.\n", encoding="utf-8")
+        (repo / "main.py").write_text("print('hello')\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.com"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Tester"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "-c", "commit.gpgsign=false", "commit", "-qm", "init"],
+            check=True,
+        )
+        db_schema.set_setting("feature.git_analyst", "true")
+        captured: dict = {}
+
+        async def _fake_chat(**kwargs):
+            captured.update(kwargs)
+            return {"content": "# Architecture\nDemo app.\n## Plan\n- ship it", "model": "fake-model", "provider_used": "nvidia"}
+
+        try:
+            with patch.object(server.STATE.nim, "chat_completion", new=AsyncMock(side_effect=_fake_chat)):
+                res = self.client.post(
+                    "/api/git/analyze", json={"target": str(repo), "task": "review it"}
+                ).json()
+        finally:
+            db_schema.set_setting("feature.git_analyst", "false")
+            for md in (Path(__file__).resolve().parent.parent / "obsidian_vault" / "Brain" / "Repos").glob("sample-repo*.md"):
+                md.unlink(missing_ok=True)
+        self.assertTrue(res["ok"], res)
+        self.assertIn("Architecture", res["summary"])
+        self.assertIn("sample-repo", res["path"])
+
     def test_provider_health_gray_without_keys(self) -> None:
         import os
         from unittest.mock import patch as _patch

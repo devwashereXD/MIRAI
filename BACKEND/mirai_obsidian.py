@@ -40,6 +40,9 @@ def redact_secrets(text: str) -> str:
     return out
 
 
+VAULT_EXT_DIRS = ("Chats", "Brain", "Knowledge", "Skills", "Self")
+
+
 def _ensure_vault(root: Path = DEFAULT_VAULT_ROOT) -> dict[str, Path]:
     today = dt.date.today().isoformat()
     dirs = {
@@ -49,6 +52,11 @@ def _ensure_vault(root: Path = DEFAULT_VAULT_ROOT) -> dict[str, Path]:
         "decisions": root / "decisions",
         "daily": root / "daily",
         "personal": root / "personal",
+        "chats": root / "Chats",
+        "brain": root / "Brain",
+        "knowledge": root / "Knowledge",
+        "skills": root / "Skills",
+        "self": root / "Self",
     }
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
@@ -120,7 +128,202 @@ def _ensure_vault(root: Path = DEFAULT_VAULT_ROOT) -> dict[str, Path]:
             encoding="utf-8",
         )
 
+    # Self-improvement docs (seeded once; updated atomically by reflection)
+    for doc_name, heading in (
+        ("USER_POV.md", "How Vasu thinks, decides, and prefers things explained."),
+        ("SELF_IMPROVE.md", "Lessons MIRAI has learned about serving Vasu better."),
+    ):
+        p = dirs["self"] / doc_name
+        if not p.exists():
+            p.write_text(
+                "---\ntype: self\nstatus: active\n"
+                f"date: {today}\ntags: [self, mirai]\n---\n\n"
+                f"# {doc_name[:-3].replace('_', ' ')}\n\n{heading}\n",
+                encoding="utf-8",
+            )
+
     return {**dirs, "index": index_path, "workspace": ws_path, "memorized": mem_path, "daily_note": daily_path}
+
+
+def vault_slug(text: str, fallback: str = "untitled") -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
+    return (slug[:60].strip("-") or fallback)
+
+
+def _unique_md_path(folder: Path, base: str) -> Path:
+    candidate = folder / f"{base}.md"
+    n = 2
+    while candidate.exists():
+        candidate = folder / f"{base}-{n}.md"
+        n += 1
+    return candidate
+
+
+def atomic_write_text(path: Path, content: str) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    tmp.replace(path)
+
+
+def read_self_doc(name: str, root: Path = DEFAULT_VAULT_ROOT) -> str:
+    safe = Path(str(name or "")).name
+    if safe not in {"USER_POV.md", "SELF_IMPROVE.md"}:
+        return ""
+    paths = _ensure_vault(root)
+    try:
+        return redact_secrets((paths["self"] / safe).read_text(encoding="utf-8", errors="ignore"))
+    except OSError:
+        return ""
+
+
+def write_chat_backup(
+    title: str,
+    messages: list[dict[str, Any]],
+    provider: str = "",
+    model: str = "",
+    root: Path = DEFAULT_VAULT_ROOT,
+) -> dict[str, Any]:
+    """Write one full conversation to vault/Chats/{YYYY-MM-DD}_{slug}.md (never overwrites)."""
+    paths = _ensure_vault(root)
+    today = dt.date.today().isoformat()
+    slug = vault_slug(title or "chat")
+    target = _unique_md_path(paths["chats"], f"{today}_{slug}")
+    lines = [
+        "---",
+        f"date: {today}",
+        f"title: {redact_secrets(str(title or 'Chat'))[:120]}",
+        f"model: {redact_secrets(str(model or ''))[:120]}",
+        f"provider: {redact_secrets(str(provider or ''))[:60]}",
+        "tags: [mirai, chat-backup]",
+        "---",
+        "",
+        f"# {redact_secrets(str(title or 'Chat'))[:160]}",
+        "",
+    ]
+    for m in messages or []:
+        role = str((m or {}).get("role") or "user")
+        who = "You" if role == "user" else "MIRAI"
+        body = redact_secrets(str((m or {}).get("text") or (m or {}).get("body") or "")).strip()
+        if body:
+            lines.append(f"## {who}\n\n{body}\n")
+    atomic_write_text(target, "\n".join(lines))
+    return {"ok": True, "path": str(target.relative_to(root)), "filename": target.name}
+
+
+def save_knowledge_dump(
+    title: str,
+    text: str,
+    source_url: str = "",
+    root: Path = DEFAULT_VAULT_ROOT,
+) -> dict[str, Any]:
+    paths = _ensure_vault(root)
+    today = dt.date.today().isoformat()
+    slug = vault_slug(title or "knowledge")
+    target = _unique_md_path(paths["knowledge"], f"{today}_{slug}")
+    body = redact_secrets(str(text or "")).strip()
+    front = [
+        "---",
+        "type: knowledge",
+        f"date: {today}",
+        f"title: {redact_secrets(str(title or 'Knowledge'))[:120]}",
+    ]
+    if source_url:
+        front.append(f"source: {redact_secrets(str(source_url))[:300]}")
+    front += ["tags: [knowledge, dump]", "---", "", f"# {redact_secrets(str(title or 'Knowledge'))[:160]}", ""]
+    atomic_write_text(target, "\n".join(front) + body + "\n")
+    return {"ok": True, "path": str(target.relative_to(root)), "filename": target.name}
+
+
+def list_knowledge_items(root: Path = DEFAULT_VAULT_ROOT) -> list[dict[str, Any]]:
+    paths = _ensure_vault(root)
+    items: list[dict[str, Any]] = []
+    for md in sorted(paths["knowledge"].glob("*.md"), reverse=True):
+        try:
+            head = md.read_text(encoding="utf-8", errors="ignore")[:600]
+        except OSError:
+            continue
+        title = md.stem
+        for line in head.splitlines():
+            if line.startswith("title:"):
+                title = line.split(":", 1)[1].strip()
+                break
+        items.append({"filename": md.name, "title": title, "path": f"Knowledge/{md.name}"})
+    return items[:50]
+
+
+def index_vault_file(rel_path: str, title: str, body: str, kind: str = "note", root: Path = DEFAULT_VAULT_ROOT) -> bool:
+    """Best-effort index into mirai.db nodes/nodes_fts. Returns True on success."""
+    try:
+        import vault_db
+
+        node_id = vault_slug(rel_path.replace("/", "-"))[:80] or "vault-note"
+        vault_db.upsert_node(
+            vault_db.DEFAULT_DB,
+            {
+                "id": node_id,
+                "kind": kind,
+                "title": (title or rel_path)[:160],
+                "path": rel_path,
+                "body": redact_secrets(str(body or ""))[:12000],
+            },
+            tags=["vault", kind],
+        )
+        return True
+    except Exception:
+        return False
+
+
+# ── Hidden internal log (never shown in main chat) ───────────────────────────
+LOG_DIR = Path(__file__).resolve().parent / "logs"
+LOG_FILE = LOG_DIR / "mirai_internal.jsonl"
+
+
+def internal_log(event: str, detail: str = "") -> None:
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "ts": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "event": str(event)[:60],
+            "detail": redact_secrets(str(detail or ""))[:600],
+        }
+        with LOG_FILE.open("a", encoding="utf-8") as fh:
+            fh.write(json_line(entry) + "\n")
+    except Exception:
+        pass
+
+
+def json_line(obj: dict) -> str:
+    import json as _json
+
+    return _json.dumps(obj, ensure_ascii=False)
+
+
+def read_internal_logs(limit: int = 200) -> list[dict[str, Any]]:
+    if not LOG_FILE.exists():
+        return []
+    try:
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="ignore").splitlines()[-max(1, min(1000, limit)):]
+    except OSError:
+        return []
+    out: list[dict[str, Any]] = []
+    for line in lines:
+        try:
+            import json as _json
+
+            out.append(_json.loads(line))
+        except Exception:
+            continue
+    return out
+
+
+def archive_internal_logs() -> dict[str, Any]:
+    """Rotate (never wipe) the internal log: rename with timestamp, start fresh."""
+    if not LOG_FILE.exists():
+        return {"ok": True, "archived": None}
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = LOG_DIR / f"mirai_internal-{stamp}.jsonl"
+    LOG_FILE.replace(dest)
+    return {"ok": True, "archived": dest.name}
 
 
 def memorize_to_obsidian(

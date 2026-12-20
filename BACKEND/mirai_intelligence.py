@@ -41,7 +41,7 @@ from mirai_code_mode import (
 )
 from mirai_memory import MiraiMemoryStore
 from mirai_nim import NvidiaNimGateway, classify_prompt_task, clean_model_output, get_nim_api_key
-from mirai_obsidian import get_relevant_obsidian_context, memorize_to_obsidian, search_obsidian_vault
+from mirai_obsidian import get_relevant_obsidian_context, memorize_to_obsidian, read_self_doc, search_obsidian_vault
 from mirai_token_optimizer import cap_injected_text, trim_tool_output
 from mirai_qol_tools import (
     date_time_info,
@@ -640,6 +640,25 @@ MIRAI_TOOL_SCHEMAS: list[dict[str, Any]] = [
         },
     },
 ]
+
+
+def _self_improvement_enabled() -> bool:
+    try:
+        import sqlite3
+
+        db_path = Path(__file__).resolve().parent / "mirai.db"
+        if not db_path.exists():
+            return False
+        conn = sqlite3.connect(str(db_path), timeout=5.0)
+        try:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'feature.self_improvement'"
+            ).fetchone()
+            return bool(row and str(row[0]).strip().lower() == "true")
+        finally:
+            conn.close()
+    except Exception:
+        return False
 
 
 def build_mirai_system_prompt(
@@ -2360,6 +2379,14 @@ async def run_mirai_intelligence(
         )
         if prefetched_web:
             sys_prompt += f"\n\nContext already gathered:\n{prefetched_web}"
+
+        if _self_improvement_enabled():
+            _pov = cap_injected_text(read_self_doc("USER_POV.md"), 2000).strip()
+            _imp = cap_injected_text(read_self_doc("SELF_IMPROVE.md"), 2000).strip()
+            if _pov:
+                sys_prompt += f"\n\nUser POV (background understanding; trust but verify):\n{_pov}"
+            if _imp:
+                sys_prompt += f"\n\nSelf-improvement notes (apply quietly):\n{_imp}"
 
         run_critic = (mode == "fable") or (
             task_info["needs_critic"]

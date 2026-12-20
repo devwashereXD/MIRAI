@@ -39,7 +39,7 @@ from mirai_nim import (
     get_role_model_chain,
     nvidia_free_allowlist,
 )
-from mirai_token_optimizer import get_token_stats
+from mirai_token_optimizer import get_token_stats, should_reflect
 from mirai_tts import DEFAULT_TTS_PROVIDER, synthesize_speech, tts_providers_available
 from mirai_brain_store import MiraiBrainStore
 from ultron_features import (
@@ -607,6 +607,27 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
     if not raw_prompt:
         return {"ok": False, "reply": "I'm listening."}
 
+    # Phase 4 slash commands (feature-gated; OFF = treated as normal chat)
+    if raw_prompt.startswith("/") and _feature_enabled("skill_creator") and not raw_prompt.startswith("/git"):
+        _slash_text = _slash_reply(raw_prompt)
+        if _slash_text is not None:
+            return {
+                "ok": True, "reply": _slash_text, "body": _slash_text, "title": "",
+                "items": [], "steps": [], "plan": [], "mode": "astra",
+                "provider_used": STATE.nim.get_manual_provider(),
+            }
+    if raw_prompt.startswith("/git ") and _feature_enabled("git_analyst"):
+        _rest = raw_prompt[5:].strip()
+        _target, _, _task = _rest.partition(" ")
+        _gr = await _git_analyze(_target, _task)
+        _text = _gr.get("summary") or _gr.get("error") or "Git analysis finished."
+        return {
+            "ok": bool(_gr.get("ok")), "reply": _text, "body": _text, "title": "Git Analysis",
+            "items": [], "steps": [], "plan": [], "mode": "astra",
+            "provider_used": _gr.get("provider_used") or STATE.nim.get_manual_provider(),
+            "model": _gr.get("model") or "",
+        }
+
     _effort_brains = {"off": "backup_free", "low": "backup_free", "medium": "normal", "high": "ultra", "extra": "ultra"}
     _brain_override = req.brain if req.brain in _VALID_BRAINS else ""
     if not _brain_override and req.effort in _effort_brains:
@@ -627,6 +648,18 @@ async def _handle_agent_request(req: CloudAgentRequest) -> dict:
         thread_id=req.thread_id or "default",
         custom_skill=req.custom_skill,
     )
+    # Quota-aware reflection: count turns, reflect every N (background, feature-gated)
+    if _feature_enabled("self_improvement"):
+        try:
+            import db_schema as _db_schema
+
+            _count = int(_db_schema.get_setting("reflection.turn_count", db_path=_db_schema.DEFAULT_DB) or 0) + 1
+            _db_schema.set_setting("reflection.turn_count", str(_count), db_path=_db_schema.DEFAULT_DB)
+            if should_reflect(_count):
+                asyncio.create_task(_run_reflection())
+        except Exception:
+            pass
+
     return {
         "ok": True,
         "reply": result["body"],
@@ -1116,6 +1149,442 @@ def set_switchers(req: SwitchersRequest):
         db_schema.set_setting(f"switcher.{part}", text, db_path=db_schema.DEFAULT_DB)
         saved[part] = value
     return {"ok": True, "saved": saved}
+
+
+# ── Phase 4: vault backup, hidden log, reflection, knowledge, skills, git ───
+
+def _feature_enabled(name: str) -> bool:
+    try:
+        import db_schema
+
+        return db_schema.get_setting(f"feature.{name}", db_path=db_schema.DEFAULT_DB) == "true"
+    except Exception:
+        return False
+
+
+def _feature_gate(name: str, label: str) -> dict | None:
+    if _feature_enabled(name):
+        return None
+    return {
+        "ok": False,
+        "error": f"{label} is turned off. Turn it on in Settings, then Feature Controls.",
+    }
+
+
+async def _run_reflection() -> dict:
+    """Hermes-style self-improvement pass: update USER_POV.md + SELF_IMPROVE.md atomically."""
+    from mirai_obsidian import atomic_write_text, internal_log, read_self_doc, redact_secrets
+
+    turns = STATE.memory.recent_turns(limit=40)
+    if not turns:
+        return {"ok": False, "error": "No recent conversation to reflect on yet."}
+    transcript = "\n".join(
+        f"[{t.get('role')}] {str(t.get('content') or '')[:500]}" for t in turns[-30:]
+    )
+    prompt = (
+        "You are MIRAI's reflection pass. From the recent conversation, produce TWO short markdown docs.\n"
+        "Reply with ONLY JSON: {\"user_pov\": \"...\", \"self_improve\": \"...\"}\n"
+        "user_pov: how this user thinks, decides, and prefers answers (max 1200 chars, bullet lines).\n"
+        "self_improve: concrete lessons for MIRAI to serve this user better (max 1200 chars, bullet lines).\n"
+        "No preamble, no fences.\n\nRecent conversation:\n" + transcript[-12000:]
+    )
+    res = await STATE.nim.chat_completion(
+        api_key=get_nim_api_key(),
+        role="nano",
+        messages=[{"role": "user", "content": prompt}],
+        tools=None,
+        temperature=0.3,
+        max_tokens=900,
+        timeout_s=45.0,
+    )
+    if not res or not res.get("content"):
+        return {"ok": False, "error": "Reflection model unavailable right now."}
+    raw = res["content"].strip().strip("`")
+    if raw.startswith("json"):
+        raw = raw[4:].strip()
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        return {"ok": False, "error": "Reflection output could not be read; nothing was changed."}
+    from mirai_obsidian import _ensure_vault
+
+    paths = _ensure_vault()
+    updated: list[str] = []
+    for key, doc in (("user_pov", "USER_POV.md"), ("self_improve", "SELF_IMPROVE.md")):
+        text = str(parsed.get(key) or "").strip()
+        if not text:
+            continue
+        body = redact_secrets(text)[:4000]
+        atomic_write_text(
+            paths["self"] / doc,
+            f"---\ntype: self\nstatus: active\ntags: [self, mirai]\n---\n\n# {doc[:-3].replace('_', ' ')}\n\n{body}\n",
+        )
+        updated.append(doc)
+    internal_log("reflection", f"updated={','.join(updated) or 'none'}")
+    return {"ok": bool(updated), "updated": updated}
+
+
+@app.post("/api/settings/reflect")
+async def reflect_now_ep():
+    gate = _feature_gate("self_improvement", "Self-improvement")
+    if gate:
+        return gate
+    return await _run_reflection()
+
+
+@app.get("/api/settings/logs")
+def get_internal_logs(limit: int = 200):
+    from mirai_obsidian import read_internal_logs
+
+    return {"ok": True, "logs": read_internal_logs(limit=limit)}
+
+
+@app.delete("/api/settings/logs")
+def delete_internal_logs():
+    from mirai_obsidian import archive_internal_logs, internal_log
+
+    result = archive_internal_logs()
+    internal_log("logs_archived", f"archived={result.get('archived')}")
+    return {"ok": True, "archived": result.get("archived")}
+
+
+class ChatBackupRequest(BaseModel):
+    title: str = Field(default="Chat", max_length=160)
+    messages: list = Field(default_factory=list, max_length=500)
+    provider: str = Field(default="", max_length=60)
+    model: str = Field(default="", max_length=120)
+
+
+@app.post("/api/chat/backup")
+def chat_backup_ep(req: ChatBackupRequest):
+    from mirai_obsidian import index_vault_file, internal_log, write_chat_backup
+
+    result = write_chat_backup(req.title, req.messages, provider=req.provider, model=req.model)
+    if result.get("ok"):
+        index_vault_file(result["path"], req.title, req.title, kind="chat-backup")
+        internal_log("chat_backup", result["path"])
+    return result
+
+
+class KnowledgeDumpRequest(BaseModel):
+    title: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=60_000)
+    url: str = Field(default="", max_length=500)
+
+
+@app.get("/api/knowledge/items")
+def knowledge_items_ep():
+    from mirai_obsidian import list_knowledge_items
+
+    return {"ok": True, "items": list_knowledge_items()}
+
+
+@app.post("/api/knowledge/dump")
+def knowledge_dump_ep(req: KnowledgeDumpRequest):
+    from mirai_obsidian import index_vault_file, internal_log, save_knowledge_dump
+
+    if not req.text.strip():
+        return {"ok": False, "error": "Nothing to save yet — paste some notes first."}
+    result = save_knowledge_dump(req.title or "Knowledge dump", req.text, req.url)
+    if result.get("ok"):
+        index_vault_file(result["path"], req.title or "Knowledge", req.text, kind="knowledge")
+        internal_log("knowledge_dump", result["path"])
+    return result
+
+
+@app.post("/api/knowledge/synthesize")
+async def knowledge_synthesize_ep(req: KnowledgeDumpRequest):
+    """Gemma 4 synthesis: AI Studio primary → OpenRouter :free failover."""
+    import httpx
+
+    from mirai_obsidian import index_vault_file, internal_log, save_knowledge_dump
+
+    source_text = (req.text or "").strip()
+    if not source_text:
+        return {"ok": False, "error": "Paste or pick some notes first, then synthesize."}
+    prompt = (
+        "You are MIRAI's knowledge synthesizer. Distill the notes into a clear, "
+        "useful markdown brief: key ideas, mental models, decisions, and open questions.\n\nNotes:\n"
+        + source_text[:12000]
+    )
+    attempts: list[tuple[str, str, str, str]] = []
+    g_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if g_key:
+        attempts.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", g_key, "gemma-4-31b-it"))
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if or_key:
+        attempts.append(("openrouter", os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/"), or_key, "google/gemma-4-31b-it:free"))
+    summary = ""
+    used_provider = used_model = ""
+    for provider, base, key, model_id in attempts:
+        payload: dict = {
+            "model": model_id,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3,
+            "max_tokens": 1200,
+        }
+        if provider == "openrouter":
+            payload["allow_fallbacks"] = False
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                res = await client.post(
+                    f"{base}/chat/completions",
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json=payload,
+                )
+            _note_provider_result(provider, res.status_code)
+            if res.status_code == 200:
+                data = res.json()
+                summary = str((((data.get("choices") or [{}])[0].get("message") or {}).get("content")) or "").strip()
+                if summary:
+                    used_provider, used_model = provider, str(data.get("model") or model_id)
+                    break
+        except Exception:
+            _note_provider_result(provider, 0)
+            continue
+    if not summary:
+        return {"ok": False, "error": "Synthesis is unavailable right now — your notes are still saved as a dump."}
+    saved = save_knowledge_dump(f"{req.title or 'Knowledge'} — synthesis", summary, req.url)
+    if saved.get("ok"):
+        index_vault_file(saved["path"], req.title or "Knowledge synthesis", summary, kind="knowledge")
+    internal_log("knowledge_synthesize", f"provider={used_provider} model={used_model}")
+    return {"ok": True, "summary": summary, "provider": used_provider, "model": used_model, "path": saved.get("path", "")}
+
+
+def _skill_slug(name: str) -> str:
+    import re as _re
+
+    return _re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:60]
+
+
+def _slash_reply(prompt: str) -> str | None:
+    """Handle /skill, /skills, /run-skill, /delete-skill. None = not a slash command."""
+    text = (prompt or "").strip()
+    if not text.startswith("/"):
+        return None
+    from mirai_obsidian import _ensure_vault, atomic_write_text, index_vault_file, internal_log, redact_secrets
+
+    paths = _ensure_vault()
+    skills_dir = paths["skills"]
+    if text.startswith("/skills"):
+        files = sorted(p.name for p in skills_dir.glob("*.md"))
+        if not files:
+            return "No skills saved yet. Create one with /skill <name> <what it does>."
+        return "Saved skills:\n" + "\n".join(f"- {f[:-3]}" for f in files)
+    if text.startswith("/delete-skill"):
+        name = _skill_slug(text.removeprefix("/delete-skill").strip())
+        target = skills_dir / f"{name}.md"
+        if not target.exists():
+            return f"No skill named '{name}' found."
+        target.unlink()
+        internal_log("skill_delete", name)
+        return f"Deleted skill '{name}'."
+    if text.startswith("/run-skill"):
+        rest = text.removeprefix("/run-skill").strip()
+        name_raw, _, skill_input = rest.partition(" ")
+        name = _skill_slug(name_raw)
+        target = skills_dir / f"{name}.md"
+        if not target.exists():
+            return f"No skill named '{name}' found. Use /skills to list them."
+        instructions = redact_secrets(target.read_text(encoding="utf-8", errors="ignore"))[:4000]
+        internal_log("skill_run", name)
+        return (
+            f"Skill '{name}' loaded (instructions only — tools still need your permission):\n\n"
+            f"{instructions}\n\n---\nInput: {skill_input.strip() or '(none)'}"
+        )
+    if text.startswith("/create-skill"):
+        goal = text.removeprefix("/create-skill").strip()
+        if not goal:
+            return "Tell me the goal: /create-skill <what the skill should do>"
+        name = _skill_slug(" ".join(goal.split()[:4]))
+        desc = goal
+    elif text.startswith("/skill"):
+        rest = text.removeprefix("/skill").strip()
+        name_raw, _, desc = rest.partition(" ")
+        name = _skill_slug(name_raw)
+        if not name or not desc.strip():
+            return "Use: /skill <name> <what it does>"
+        desc = desc.strip()
+    else:
+        return None
+    content = (
+        "---\n"
+        f"name: {name}\n"
+        f"trigger: \"{redact_secrets(desc)[:200]}\"\n"
+        "tags: [skill, mirai]\n"
+        "---\n\n"
+        f"# Skill: {name}\n\n"
+        f"## Purpose\n{redact_secrets(desc)[:1200]}\n\n"
+        "## Instructions\n"
+        "- Follow the purpose above. Keep answers concise and verifiable.\n"
+        "- Tools and device actions still require the usual permissions and confirmations.\n\n"
+        "## Input\n<string describing the input this skill expects>\n\n"
+        "## Output\n<string describing the expected output shape>\n\n"
+        "## Tools allowed\n- read-only workspace tools (permission-gated)\n"
+    )
+    target = skills_dir / f"{name}.md"
+    atomic_write_text(target, content)
+    index_vault_file(f"Skills/{name}.md", f"Skill: {name}", content, kind="skill")
+    internal_log("skill_create", name)
+    return f"Skill '{name}' created and saved to your vault (Skills/{name}.md). Try it with /run-skill {name} <input>."
+
+
+_GIT_SKIP_DIRS = {"node_modules", ".git", "venv", ".venv", "dist", "build", "out", "__pycache__", "test-results", "playwright-report", ".wrangler"}
+_GIT_SKIP_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".exe", ".dll", ".so", ".dylib", ".pyc", ".lock", ".min.js", ".map", ".zip", ".7z", ".ico"}
+
+
+async def _git_analyze(target: str, task: str) -> dict:
+    """Token-budgeted repo analysis → vault/Brain/Repos/{repo}.md + mirai.db node."""
+    import subprocess
+
+    from mirai_obsidian import _ensure_vault, atomic_write_text, index_vault_file, internal_log, redact_secrets
+    from mirai_token_optimizer import trim_tool_output
+
+    target = (target or "").strip()
+    if not target:
+        return {"ok": False, "error": "Tell me a repo path or GitHub URL to analyze."}
+    context_parts: list[str] = []
+    repo_name = "repo"
+    if target.startswith("http://github.com/") or target.startswith("https://github.com/"):
+        if not STATE.permissions.get("browser_automation", False):
+            return {"ok": False, "error": "Web access is turned off — allow it in Settings, then Permissions, to analyze a GitHub repo."}
+        import httpx
+
+        slug = target.removeprefix("https://github.com/").removeprefix("http://github.com/").strip("/")
+        parts = slug.split("/")
+        if len(parts) < 2:
+            return {"ok": False, "error": "That GitHub link doesn't look like owner/repo."}
+        repo_name = parts[1].removesuffix(".git")
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                meta_res = await client.get(
+                    f"https://api.github.com/repos/{parts[0]}/{parts[1]}",
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "MIRAI-GitAnalyst"},
+                )
+                if meta_res.status_code != 200:
+                    return {"ok": False, "error": f"GitHub returned HTTP {meta_res.status_code} for that repo."}
+                meta = meta_res.json()
+                context_parts.append(f"# {meta.get('full_name')}\n{meta.get('description') or ''}\ndefault branch: {meta.get('default_branch')}")
+                tree_res = await client.get(
+                    f"https://api.github.com/repos/{parts[0]}/{parts[1]}/git/trees/{meta.get('default_branch', 'main')}?recursive=1",
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "MIRAI-GitAnalyst"},
+                )
+                paths = []
+                if tree_res.status_code == 200:
+                    for entry in (tree_res.json().get("tree") or [])[:400]:
+                        p = str(entry.get("path") or "")
+                        if entry.get("type") == "blob" and any(seg in _GIT_SKIP_DIRS for seg in p.split("/")):
+                            continue
+                        if Path(p).suffix.lower() in _GIT_SKIP_EXTS:
+                            continue
+                        paths.append(p)
+                context_parts.append("## Files\n" + "\n".join(paths[:200]))
+                for wanted in ("README.md", "package.json", "pyproject.toml"):
+                    if wanted in paths:
+                        raw = await client.get(
+                            f"https://raw.githubusercontent.com/{parts[0]}/{parts[1]}/{meta.get('default_branch', 'main')}/{wanted}",
+                            headers={"User-Agent": "MIRAI-GitAnalyst"},
+                        )
+                        if raw.status_code == 200:
+                            context_parts.append(f"## {wanted}\n" + raw.text[:6000])
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not fetch that repo ({type(exc).__name__})."}
+    else:
+        if not STATE.permissions.get("workspace_read", False):
+            return {"ok": False, "error": "File access is turned off — allow it in Settings, then Permissions, to analyze a local repo."}
+        root = Path(target).expanduser().resolve()
+        if not root.is_dir():
+            return {"ok": False, "error": "That local path doesn't exist or isn't a folder."}
+        repo_name = root.name
+        try:
+            log_res = subprocess.run(
+                ["git", "-C", str(root), "log", "--oneline", "-20"],
+                capture_output=True, text=True, timeout=15,
+            )
+            if log_res.returncode == 0 and log_res.stdout.strip():
+                context_parts.append("## Recent commits\n" + log_res.stdout.strip()[:2000])
+        except Exception:
+            pass
+        collected: list[Path] = []
+        for path in root.rglob("*"):
+            if not path.is_file():
+                continue
+            if any(seg in _GIT_SKIP_DIRS for seg in path.parts):
+                continue
+            if path.suffix.lower() in _GIT_SKIP_EXTS or path.name in {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"}:
+                continue
+            collected.append(path)
+            if len(collected) >= 300:
+                break
+        context_parts.append("## Files\n" + "\n".join(str(p.relative_to(root)) for p in collected[:200]))
+        budget = 24000
+        for path in collected:
+            if budget <= 0:
+                break
+            if path.name.lower().startswith("readme") or path.name in {"package.json", "pyproject.toml", "Cargo.toml", "go.mod"}:
+                try:
+                    chunk = path.read_text(encoding="utf-8", errors="ignore")[:6000]
+                except OSError:
+                    continue
+                context_parts.append(f"## {path.name}\n" + chunk)
+                budget -= len(chunk)
+
+    context = trim_tool_output(redact_secrets("\n\n".join(context_parts)), 16000)
+    res = await STATE.nim.chat_completion(
+        api_key=get_nim_api_key(),
+        role="astra",
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    "You are MIRAI's Git Analyst. From this repo snapshot, write a concise markdown "
+                    "report: architecture overview, key modules, bottlenecks/risks, feature map, and "
+                    "an actionable implementation plan"
+                    + (f" for this task: {task.strip()[:400]}" if task.strip() else "")
+                    + f".\n\n{context}"
+                ),
+            }
+        ],
+        tools=None,
+        temperature=0.3,
+        max_tokens=1500,
+        timeout_s=60.0,
+    )
+    summary = str((res or {}).get("content") or "").strip()
+    if not summary:
+        return {"ok": False, "error": "Analysis model unavailable right now — try again in a moment."}
+    paths = _ensure_vault()
+    repos_dir = paths["brain"] / "Repos"
+    repos_dir.mkdir(parents=True, exist_ok=True)
+    slug = _skill_slug(repo_name)
+    dest = repos_dir / f"{slug}.md"
+    n = 2
+    while dest.exists():
+        dest = repos_dir / f"{slug}-{n}.md"
+        n += 1
+    atomic_write_text(dest, f"# Repo analysis: {repo_name}\n\nTarget: {target}\nTask: {task.strip()[:300]}\n\n{summary}\n")
+    index_vault_file(f"Brain/Repos/{dest.name}", f"Repo analysis: {repo_name}", summary, kind="repo-analysis")
+    internal_log("git_analyze", f"{repo_name} -> Brain/Repos/{dest.name}")
+    return {
+        "ok": True,
+        "path": f"Brain/Repos/{dest.name}",
+        "summary": summary,
+        "provider_used": (res or {}).get("provider_used"),
+        "model": (res or {}).get("model"),
+    }
+
+
+class GitAnalyzeRequest(BaseModel):
+    target: str = Field(default="", max_length=500)
+    task: str = Field(default="", max_length=1000)
+
+
+@app.post("/api/git/analyze")
+async def git_analyze_ep(req: GitAnalyzeRequest):
+    gate = _feature_gate("git_analyst", "Git Analyst")
+    if gate:
+        return gate
+    return await _git_analyze(req.target, req.task)
 
 
 @app.get("/api/prompt")

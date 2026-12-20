@@ -342,6 +342,16 @@ class MiraiMemoryStore:
                 ((thread_id or "default")[:64], role[:24], clean[:4000], mode[:24], now),
             )
 
+    def recent_turns(self, limit: int = 40) -> list[dict[str, Any]]:
+        """Most recent conversation turns (oldest-first) for reflection passes."""
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT thread_id, role, content, mode, created_at FROM conversation_turns "
+                "ORDER BY id DESC LIMIT ?",
+                (max(1, min(200, limit)),),
+            ).fetchall()
+        return [dict(r) for r in reversed(rows)]
+
     def count_memories(self) -> int:
         with self._session() as conn:
             row = conn.execute("SELECT COUNT(*) AS cnt FROM memories").fetchone()

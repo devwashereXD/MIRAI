@@ -360,6 +360,11 @@ export default function App() {
     try { return localStorage.getItem('mirai_selected_provider') || 'nvidia'; } catch { return 'nvidia'; }
   });
   const [modelStatus, setModelStatus] = useState('');
+  const [sysLogs, setSysLogs] = useState([]);
+  const [knowledgeTitle, setKnowledgeTitle] = useState('');
+  const [knowledgeText, setKnowledgeText] = useState('');
+  const [knowledgeUrl, setKnowledgeUrl] = useState('');
+  const [knowledgeItems, setKnowledgeItems] = useState([]);
   const [killSwitch, setKillSwitch] = useState(false);
 
   const shellRef = useRef(null);
@@ -1297,6 +1302,73 @@ export default function App() {
     [backendUrl, selectedProvider]
   );
 
+  const loadSysLogs = useCallback(async () => {
+    try {
+      const res = await fetch(`${backendUrl}/api/settings/logs?limit=100`);
+      const data = await res.json().catch(() => null);
+      if (data?.ok) setSysLogs(Array.isArray(data.logs) ? data.logs : []);
+    } catch {}
+  }, [backendUrl]);
+
+  const runReflectionNow = useCallback(async () => {
+    try {
+      const res = await fetch(`${backendUrl}/api/settings/reflect`, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      showToast(data?.ok ? `Reflection saved: ${(data.updated || []).join(', ') || 'no changes'}` : data?.error || 'Reflection unavailable.');
+    } catch {
+      showToast('Reflection failed — is the local backend running?');
+    }
+  }, [backendUrl]);
+
+  const loadKnowledgeItems = useCallback(async () => {
+    try {
+      const res = await fetch(`${backendUrl}/api/knowledge/items`);
+      const data = await res.json().catch(() => null);
+      if (data?.ok) setKnowledgeItems(Array.isArray(data.items) ? data.items : []);
+    } catch {}
+  }, [backendUrl]);
+
+  const dumpKnowledge = useCallback(async () => {
+    if (!knowledgeText.trim()) {
+      showToast('Paste some notes first.');
+      return;
+    }
+    try {
+      const res = await fetch(`${backendUrl}/api/knowledge/dump`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: knowledgeTitle, text: knowledgeText, url: knowledgeUrl }),
+      });
+      const data = await res.json().catch(() => null);
+      showToast(data?.ok ? 'Saved to My Knowledge ✓' : data?.error || 'Could not save.');
+      if (data?.ok) {
+        setKnowledgeText('');
+        loadKnowledgeItems();
+      }
+    } catch {
+      showToast('Save failed — is the local backend running?');
+    }
+  }, [backendUrl, knowledgeTitle, knowledgeText, knowledgeUrl, loadKnowledgeItems]);
+
+  const synthesizeKnowledge = useCallback(async () => {
+    if (!knowledgeText.trim()) {
+      showToast('Paste some notes first, then synthesize.');
+      return;
+    }
+    try {
+      const res = await fetch(`${backendUrl}/api/knowledge/synthesize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: knowledgeTitle, text: knowledgeText, url: knowledgeUrl }),
+      });
+      const data = await res.json().catch(() => null);
+      showToast(data?.ok ? `Synthesis saved ✓ (${data.provider || ''})` : data?.error || 'Synthesis unavailable.');
+      if (data?.ok) loadKnowledgeItems();
+    } catch {
+      showToast('Synthesis failed — is the local backend running?');
+    }
+  }, [backendUrl, knowledgeTitle, knowledgeText, knowledgeUrl, loadKnowledgeItems]);
+
   useEffect(() => {
     if (settingsOpen) {
       fetchNimModels();
@@ -1894,6 +1966,33 @@ export default function App() {
               <Radio size={14} />
               <span>RIYA</span>
               <span className="mirai-mode-sub">Voice</span>
+            </button>
+            <button
+              type="button"
+              className="presetup-chip"
+              onClick={async () => {
+                try {
+                  const msgs = activeThread.messages || [];
+                  const last = [...msgs].reverse().find((m) => m.providerUsed || m.modelUsed);
+                  const res = await fetch(`${backendUrl}/api/chat/backup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      title: activeThread.title || 'Chat',
+                      messages: msgs.map((m) => ({ role: m.role, text: m.text || m.body || '' })),
+                      provider: last?.providerUsed || '',
+                      model: last?.modelUsed || '',
+                    }),
+                  });
+                  const data = await res.json().catch(() => null);
+                  showToast(data?.ok ? `Saved to Obsidian Vault ✓ (${data.filename || ''})` : data?.error || 'Backup could not be saved.');
+                } catch {
+                  showToast('Backup failed — is the local backend running?');
+                }
+              }}
+              title="Save this chat to your Obsidian vault as .md"
+            >
+              💾 Backup .md
             </button>
             <button
               type="button"
@@ -3201,6 +3300,58 @@ export default function App() {
                         </button>
                       </div>
                       {modelStatus && <div className="fusion-maker-note" role="status">{modelStatus}</div>}
+                      <div className="model-switcher" style={{ marginTop: 8 }}>
+                        <div className="fusion-maker-head">
+                          <span className="fusion-maker-title">My Knowledge</span>
+                        </div>
+                        <input
+                          className="cloud-field"
+                          style={{ width: '100%', marginBottom: 6 }}
+                          placeholder="Title (e.g. My startup framework)"
+                          value={knowledgeTitle}
+                          onChange={(e) => setKnowledgeTitle(e.target.value)}
+                          aria-label="Knowledge title"
+                        />
+                        <textarea
+                          className="cloud-field"
+                          style={{ width: '100%', minHeight: 70, marginBottom: 6 }}
+                          placeholder="Dump raw notes, beliefs, frameworks, links…"
+                          value={knowledgeText}
+                          onChange={(e) => setKnowledgeText(e.target.value)}
+                          aria-label="Knowledge notes"
+                        />
+                        <input
+                          className="cloud-field"
+                          style={{ width: '100%', marginBottom: 6 }}
+                          placeholder="Source URL (optional)"
+                          value={knowledgeUrl}
+                          onChange={(e) => setKnowledgeUrl(e.target.value)}
+                          aria-label="Knowledge source URL"
+                        />
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button type="button" className="presetup-chip" onClick={dumpKnowledge}>💾 Save Dump</button>
+                          <button type="button" className="presetup-chip" onClick={synthesizeKnowledge} title="Summarize with Gemma 4 (free)">🧠 Synthesize with Gemma 4</button>
+                          <button type="button" className="presetup-chip" onClick={loadKnowledgeItems}>☰ My Items</button>
+                        </div>
+                        {knowledgeItems.length > 0 && (
+                          <div className="install-hint" style={{ marginTop: 6 }}>
+                            {knowledgeItems.slice(0, 8).map((it) => (
+                              <div key={it.filename}>• {it.title}</div>
+                            ))}
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                          <button type="button" className="presetup-chip" onClick={runReflectionNow}>🔁 Run Reflection Now</button>
+                        </div>
+                        <details style={{ marginTop: 8 }}>
+                          <summary className="install-hint" onClick={() => loadSysLogs()}>Hidden System Logs</summary>
+                          <div className="install-hint" style={{ maxHeight: 160, overflowY: 'auto', marginTop: 6 }}>
+                            {sysLogs.length === 0 ? 'No log entries yet.' : sysLogs.slice(-30).map((l, i) => (
+                              <div key={i}>[{l.event}] {l.detail}</div>
+                            ))}
+                          </div>
+                        </details>
+                      </div>
                     </div>
                     </>
                     )}

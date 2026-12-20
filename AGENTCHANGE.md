@@ -95,6 +95,16 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: STT recording path logic-verified only (no mic on this PC); browser fallback covers failures.
 - Conclusion: Phase 3 complete — lint/build green, Playwright Chromium 15/15 (after tab-label test fix).
 
+### 13. OpenCode — Phase 4: vault, hidden log, reflection, backup, knowledge hub, skills, git analyst (autonomous run)
+- Changed `BACKEND/mirai_obsidian.py`: unified vault folders (Chats/Brain/Knowledge/Skills/Self) inside existing root `obsidian_vault/`; seeded USER_POV/SELF_IMPROVE; chat backup (non-overwriting, frontmatter), knowledge dumps, FTS indexing via `vault_db.upsert_node`, hidden JSONL log with archive-on-delete.
+- Changed `BACKEND/server.py`: `/api/chat/backup`, `/api/knowledge/*` (dump/items/Gemma-4 synthesize with OpenRouter-free failover), `/api/settings/logs` GET/DELETE (archive), `/api/settings/reflect`, `/api/git/analyze` (+`/git` slash), slash skills (`/skill`, `/skills`, `/run-skill`, `/delete-skill`) — all feature-gated, default OFF.
+- Changed `BACKEND/mirai_intelligence.py`: Self docs injected (capped 2,000 chars each) only when `feature.self_improvement` is ON.
+- Changed `BACKEND/mirai_memory.py`: `recent_turns()` read API for reflection (schema untouched).
+- Changed `UI WORK/src/App.jsx`: Backup .md header button, My Knowledge card, Run ReflectionNow, Hidden System Logs viewer (Settings).
+- Why: extend existing obsidian stack under the one vault Vasu chose; every new power tool is flag-gated OFF by default.
+- Honest limit: reflection/knowledge synthesis quality depends on free-model output; git remote fetch is unauthenticated-rate-limited.
+- Conclusion: Phase 4 complete — 49 unittest + 18 pytest pass, backup/knowledge verified live, smoke files cleaned.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
