@@ -5,9 +5,12 @@ import { Mic, MicOff } from 'lucide-react';
 // - No-Mic (default): Voice Input permission off -> disabled mic-off button.
 // - Mic-On: permission on -> push-to-talk dictation via Web Speech API;
 //   transcript fills the prompt box (typed prompts and TTS replies unchanged).
-export default function MicButton({ enabled, onTranscript, onInterim, onListeningChange }) {
+export default function MicButton({ enabled, onTranscript, onInterim, onListeningChange, sttMode = 'browser', apiBase = '' }) {
   const [listening, setListening] = useState(false);
   const recogRef = useRef(null);
+  const recorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const recorderTimerRef = useRef(0);
   const streamRef = useRef(null);
   const rafRef = useRef(0);
   const ctxRef = useRef(null);
@@ -61,6 +64,12 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
       } catch {
         /* noop */
       }
+      try {
+        if (recorderRef.current?.state !== 'inactive') recorderRef.current?.stop();
+      } catch {
+        /* noop */
+      }
+      if (recorderTimerRef.current) clearTimeout(recorderTimerRef.current);
       stopLevelMeter();
     },
     []
@@ -86,15 +95,10 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
     if (!v) stopLevelMeter();
   };
 
-  const toggle = () => {
+  const startRecognition = () => {
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Ctor) return;
-    if (listening) {
-      try {
-        recogRef.current?.stop();
-      } catch {
-        /* noop */
-      }
+    if (!Ctor) {
+      setListen(false);
       return;
     }
     const recog = new Ctor();
@@ -127,6 +131,79 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
     }
   };
 
+  // Auto STT: record audio, transcribe on the server (free chain), and fall
+  // back to browser SpeechRecognition on any failure — never dead air.
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => window.MediaRecorder.isTypeSupported(m)) || '';
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      recorderRef.current = rec;
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data?.size) chunksRef.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        setListen(false);
+        if (!blob.size) return;
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          const b64 = String(dataUrl).split(',')[1] || '';
+          const res = await fetch(`${apiBase}/api/voice/transcribe`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audio_b64: b64, mime_type: blob.type || 'audio/webm' }),
+          });
+          const data = await res.json().catch(() => null);
+          if (data?.ok && data.text) {
+            onInterim?.('');
+            onTranscript(data.text);
+            return;
+          }
+        } catch {
+          /* fall through to browser recognition */
+        }
+        startRecognition();
+      };
+      setListen(true);
+      startLevelMeter();
+      rec.start();
+      recorderTimerRef.current = setTimeout(() => {
+        try {
+          if (rec.state !== 'inactive') rec.stop();
+        } catch {
+          /* noop */
+        }
+      }, 20000);
+    } catch {
+      startRecognition();
+    }
+  };
+
+  const toggle = () => {
+    if (listening) {
+      try {
+        if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+        else recogRef.current?.stop();
+      } catch {
+        /* noop */
+      }
+      return;
+    }
+    if (sttMode === 'auto' && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
+      startRecording();
+      return;
+    }
+    startRecognition();
+  };
+
   return (
     <button
       type="button"
@@ -134,11 +211,11 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
       onClick={toggle}
       aria-label={listening ? 'Stop voice input' : 'Voice input'}
       title={
-        window.SpeechRecognition || window.webkitSpeechRecognition
+        window.SpeechRecognition || window.webkitSpeechRecognition || (sttMode === 'auto' && window.MediaRecorder)
           ? listening
             ? 'Listening… click to stop'
             : 'Voice input — push to talk'
-          : 'Speech recognition is not supported in this browser'
+          : 'Voice input is not supported in this browser'
       }
     >
       <Mic size={16} />

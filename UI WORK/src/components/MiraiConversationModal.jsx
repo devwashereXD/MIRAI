@@ -6,6 +6,8 @@ import OrbPersonaController from './OrbPersonaController';
 import MiraiConversationMotionField from './MiraiConversationMotionField';
 import { getPersona, PERSONA_ORDER, PERSONAS } from '../services/miraiPersonas';
 import MicButton from './MicButton';
+import ModelSwitcher from './ModelSwitcher';
+import { resolveBackendBase } from '../services/miraiApiBase';
 
 const VOICE_RING_DOTS = Array.from({ length: 48 }, (_, index) => {
   const angle = (index / 48) * Math.PI * 2 - Math.PI / 2;
@@ -43,6 +45,8 @@ export default function MiraiConversationModal({
   onStopSpeech,
   onClose,
   micEnabled = false,
+  ttsProvider = 'edge',
+  onTtsProviderChange,
 }) {
   const reduceMotion = useReducedMotion();
   const [convPhase, setConvPhase] = useState('idle'); // 'idle' | 'thinking' | 'speaking'
@@ -59,6 +63,10 @@ export default function MiraiConversationModal({
   const [liveTranscript, setLiveTranscript] = useState('');
   const [listening, setListening] = useState(false);
   const [micPerm, setMicPerm] = useState('unknown');
+  const [sttMode, setSttMode] = useState(() => {
+    try { return localStorage.getItem('mirai_stt_mode') || 'auto'; } catch { return 'auto'; }
+  });
+  const switcherApiBase = resolveBackendBase();
 
   const mountedRef = useRef(true);
   const abortRef = useRef(null);
@@ -577,6 +585,16 @@ export default function MiraiConversationModal({
             </button>
           )}
 
+          <ModelSwitcher apiBase={switcherApiBase} kind="tts" value={ttsProvider} onTtsChange={onTtsProviderChange} />
+          <ModelSwitcher
+            apiBase={switcherApiBase}
+            kind="stt"
+            sttMode={sttMode}
+            onSttChange={(v) => {
+              setSttMode(v);
+              try { localStorage.setItem('mirai_stt_mode', v); } catch {}
+            }}
+          />
           <MicButton
             enabled={micEnabled}
             onTranscript={(text) => {
@@ -585,6 +603,8 @@ export default function MiraiConversationModal({
             }}
             onInterim={(text) => setLiveTranscript(text)}
             onListeningChange={handleMicListening}
+            sttMode={sttMode}
+            apiBase={switcherApiBase}
           />
           <span className="install-hint" role="status">
             {!micEnabled

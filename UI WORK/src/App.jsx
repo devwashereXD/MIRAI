@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+﻿import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowUp,
@@ -46,6 +46,7 @@ import { MeshGradient } from '@paper-design/shaders-react';
 import MiraiOrb from './components/MiraiOrb';
 import NeuralGraph from './components/NeuralGraph';
 import MiraiConversationModal from './components/MiraiConversationModal';
+import ModelSwitcher from './components/ModelSwitcher';
 import MiraiBootSplash from './components/MiraiBootSplash';
 import WelcomeTour from './components/WelcomeTour';
 import OrbPersonaController from './components/OrbPersonaController';
@@ -469,6 +470,39 @@ export default function App() {
 
   const hasMessages = activeThread.messages.length > 0;
 
+  const ctxMeter = useMemo(() => {
+    const msgs = activeThread.messages || [];
+    const lastUsage = [...msgs].reverse().find((m) => m.usage)?.usage;
+    const est = Math.ceil(msgs.reduce((s, m) => s + String(m.body || m.text || '').length, 0) / 4);
+    const used = Number(lastUsage?.total_tokens) > 0 ? Number(lastUsage.total_tokens) : est;
+    const selCtx = (modelProviders || [])
+      .flatMap((p) => p.models || [])
+      .find((m) => (typeof m === 'string' ? m : m.id) === selectedModel)?.context_window;
+    const win = Number(selCtx) > 0 ? Number(selCtx) : 128000;
+    return {
+      used,
+      win,
+      pct: Math.min(100, Math.round((used / win) * 100)),
+      estimated: !(Number(lastUsage?.total_tokens) > 0),
+    };
+  }, [activeThread, modelProviders, selectedModel]);
+
+  const clearContext = () => {
+    if (!activeThread || activeThread.id === 'empty') return;
+    if (activeRef.type === 'project') {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === activeRef.projectId
+            ? { ...p, chats: p.chats.map((c) => (c.id === activeRef.chatId ? { ...c, messages: [] } : c)) }
+            : p
+        )
+      );
+    } else {
+      setChats((prev) => prev.map((c) => (c.id === activeRef.chatId ? { ...c, messages: [] } : c)));
+    }
+    showToast('Context cleared');
+  };
+
   // Ultron ApprovalBell (MIRAI style): pending device confirmations across chats.
   const firstPending = useMemo(() => {
     const findIn = (msgs) => (msgs || []).find((m) => m.pendingConfirmation);
@@ -493,7 +527,7 @@ export default function App() {
   }, [chats, projects]);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Deep links: ?go=hub|vision|agents|pilot|vault|memory|routines|permissions|stats|palette|…
+  // Deep links: ?go=hub|vision|agents|pilot|vault|memory|routines|permissions|stats|palette|â€¦
   useEffect(() => {
     try {
       const go = new URLSearchParams(window.location.search).get('go');
@@ -573,7 +607,7 @@ export default function App() {
 
   const handleSaveFusionSlot = useCallback(() => {
     if (savedFusions.length >= CUSTOM_FUSION_MAX_SLOTS) {
-      setFusionNote(`All ${CUSTOM_FUSION_MAX_SLOTS} slots are full — delete one to save another.`);
+      setFusionNote(`All ${CUSTOM_FUSION_MAX_SLOTS} slots are full â€” delete one to save another.`);
       return;
     }
     const spec = encodeCustomFusion(fusionColorA, fusionColorB);
@@ -1155,6 +1189,12 @@ export default function App() {
           highlights: [],
           pendingConfirmation: result.pendingConfirmation || null,
           effort: result.effort || '',
+          providerUsed: result.provider_used || '',
+          modelUsed: result.model || '',
+          failoverFrom: result.failover_from || null,
+          latencyMs: result.latency_ms || null,
+          usage: result.usage || null,
+          contextWindow: result.context_window || null,
         };
         if (streamMsgId) {
           updateMessage(target, streamMsgId, reply);
@@ -1162,6 +1202,7 @@ export default function App() {
           appendMessage(target, reply);
         }
         setPhase('results');
+        if (result.failover_from) showToast('Switched to a free backup model');
         // Do not speak infrastructure/configuration errors as if they were an answer.
         if (!['unavailable', 'configuration-required'].includes(result.transport)) {
           speakText(result.body);
@@ -1221,7 +1262,7 @@ export default function App() {
           : 'Using default role routing (offline or no key).'
       );
     } catch {
-      setModelStatus('Local backend offline — start backend to browse live models.');
+      setModelStatus('Local backend offline â€” start backend to browse live models.');
     }
   }, [backendUrl, cloudConfig.mode]);
 
@@ -1571,7 +1612,7 @@ export default function App() {
             </div>
 
             <div className="thread-list">
-              <div className="sidebar-section-label">Projects · Shared Memory</div>
+              <div className="sidebar-section-label">Projects Â· Shared Memory</div>
               {projects.map((p) => (
                 <div key={p.id} className="project-group">
                   <div className="project-header-row">
@@ -1631,7 +1672,7 @@ export default function App() {
               ))}
 
               <div className="sidebar-section-label" style={{ marginTop: 10 }}>
-                Chats · Individual Memory
+                Chats Â· Individual Memory
               </div>
               {chats.map((c) => {
                 const isAct = activeRef.type === 'chat' && activeRef.chatId === c.id;
@@ -1732,7 +1773,7 @@ export default function App() {
               >
                 <span className="greeting-dot" aria-hidden="true" />
                 <span>{getPersona(persona).label}</span>
-                <span className="hud-mode-sep">·</span>
+                <span className="hud-mode-sep">Â·</span>
                 <span>{BRAINS.find((b) => b.id === activeBrain)?.label || 'Normal'}</span>
               </button>
             )}
@@ -1847,7 +1888,7 @@ export default function App() {
                 stopAudio();
                 setMiraiConvOpen(true);
               }}
-              aria-label="Open MIRAI Conversation Mode · RIYA"
+              aria-label="Open MIRAI Conversation Mode Â· RIYA"
               title="Open RIYA (MIRAI Voice Conversation)"
             >
               <Radio size={14} />
@@ -1918,11 +1959,11 @@ export default function App() {
             { id: 'hub-skill-studio', group: 'Workspace Hub', label: 'Skill Studio (Shape MIRAI)', hint: 'Custom rules', onSelect: () => openHub('skill_studio') },
             { id: 'hub-obsidian-dl', group: 'Workspace Hub', label: 'Obsidian MD / ZIP Downloader', hint: 'Export vault', onSelect: () => openHub('vault') },
             { id: 'agent-cursor-toggle', group: 'Appearance', label: agentCursorEnabled ? 'Disable Agentic Cursor' : 'Enable Agentic Cursor', hint: agentCursorEnabled ? 'ON' : 'OFF', onSelect: toggleAgentCursor },
-            { id: 'conversation', group: 'Actions', label: 'Open RIYA · Voice Conversation', hint: 'MIRAI Voice', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
+            { id: 'conversation', group: 'Actions', label: 'Open RIYA Â· Voice Conversation', hint: 'MIRAI Voice', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
             { id: 'brief', group: 'Actions', label: 'Morning Brief', hint: 'Instant', onSelect: () => { void sendPrompt('morning brief'); } },
             { id: 'time', group: 'Actions', label: 'What time is it?', hint: 'Instant', onSelect: () => { void sendPrompt('what time is it'); } },
-            { id: 'lock', group: 'Actions', label: 'Lock this PC', hint: 'Instant · gated', onSelect: () => { void sendPrompt('lock my pc'); } },
-            { id: 'hub-overview', group: 'Workspace Hub', label: 'Workspace Hub · Stats & Channels', hint: 'Overview', onSelect: () => openHub('overview') },
+            { id: 'lock', group: 'Actions', label: 'Lock this PC', hint: 'Instant Â· gated', onSelect: () => { void sendPrompt('lock my pc'); } },
+            { id: 'hub-overview', group: 'Workspace Hub', label: 'Workspace Hub Â· Stats & Channels', hint: 'Overview', onSelect: () => openHub('overview') },
             { id: 'hub-vision', group: 'Workspace Hub', label: 'Screen Vision Capture', hint: 'Camera', onSelect: () => openHub('vision') },
             { id: 'hub-agents', group: 'Workspace Hub', label: 'Agents, Queue & Approvals', hint: 'Autonomy', onSelect: () => openHub('agents') },
             { id: 'hub-device', group: 'Workspace Hub', label: 'Pilot UIA, Browser & Wake Word', hint: 'Device', onSelect: () => openHub('device') },
@@ -2051,7 +2092,7 @@ export default function App() {
                 Hi, I&apos;m <AuroraText colors={activeTheme.aurora}>Mirai</AuroraText>.
               </h1>
               <p className="presetup-tagline">
-                I live in your workspace, help with your work and keep you on track. Setup takes about a minute — then, what should I call you?
+                I live in your workspace, help with your work and keep you on track. Setup takes about a minute â€” then, what should I call you?
               </p>
             </div>
 
@@ -2237,7 +2278,7 @@ export default function App() {
                     ) : isVoiceActive ? (
                       <>Speaking to <span className="inline-user-accent">{userName}</span>...</>
                     ) : (
-                      <>Online · <span className="inline-user-accent">{userName}</span></>
+                      <>Online Â· <span className="inline-user-accent">{userName}</span></>
                     )}
                   </span>
                 </div>
@@ -2330,6 +2371,12 @@ export default function App() {
                           <span className="msg-mode-tag">{m.highlights[0]}</span>
                         )}
                       </div>
+                      {(m.providerUsed || m.modelUsed || m.latencyMs) && (
+                        <div className="install-hint" style={{ margin: '2px 0 4px' }}>
+                          {[m.providerUsed, m.modelUsed, m.latencyMs ? `${m.latencyMs}ms` : null].filter(Boolean).join(' • ')}
+                          {m.failoverFrom ? ' • failover' : ''}
+                        </div>
+                      )}
 
                       {m.title && (
                         <div className="editorial-header">
@@ -2532,7 +2579,7 @@ export default function App() {
                 title="Stop speaking (Esc)"
               >
                 <Square size={10} fill="currentColor" />
-                <span>Stop speaking · Esc</span>
+                <span>Stop speaking Â· Esc</span>
               </button>
             </>
           )}
@@ -2550,6 +2597,30 @@ export default function App() {
                   </button>
                 </span>
               ))}
+            </div>
+          )}
+          {hasMessages && (
+            <div style={{ marginBottom: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="install-hint">
+                  {(ctxMeter.used >= 1000 ? `${(ctxMeter.used / 1000).toFixed(1)}k` : ctxMeter.used)} / {(ctxMeter.win / 1000).toFixed(0)}k • {ctxMeter.pct}%{ctxMeter.estimated ? ' ~est' : ''}
+                </span>
+                {ctxMeter.pct >= 80 && (
+                  <button type="button" className="presetup-chip" onClick={clearContext}>
+                    Clear Context
+                  </button>
+                )}
+              </div>
+              <div style={{ height: 2, background: 'rgba(255,255,255,0.12)', borderRadius: 2, marginTop: 3 }}>
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${ctxMeter.pct}%`,
+                    background: ctxMeter.pct < 70 ? '#38bdf8' : ctxMeter.pct < 90 ? '#f59e0b' : '#dc2626',
+                    borderRadius: 2,
+                  }}
+                />
+              </div>
             </div>
           )}
           <div className="chat-input-wrap">
@@ -2679,7 +2750,7 @@ export default function App() {
           </div>
           <div className="input-qol-hints" aria-hidden="true">
             <span><kbd>/</kbd> Focus</span>
-            <span><kbd>↑</kbd> Recall</span>
+            <span><kbd>â†‘</kbd> Recall</span>
             <span><kbd>Ctrl+K</kbd> Commands</span>
             <span><kbd>Ctrl+B</kbd> Sidebar</span>
           </div>
@@ -3088,20 +3159,12 @@ export default function App() {
                           {selectedModel ? 'Manual' : 'Auto'}
                         </span>
                       </div>
-                      <div className="model-provider-pills">
-                        {(modelProviders.length > 0
-                          ? modelProviders
-                          : [
-                              { id: 'nvidia', label: 'NVIDIA NIM', active: true },
-                              { id: 'gemini', label: 'Google Gemini', active: geminiConfigured },
-                            ]
-                        ).map((p) => (
-                          <span key={p.id} className={`model-status-chip ${p.active ? 'active' : 'standby'}`}>
-                            {p.label}{p.active ? '' : ' · Add key'}
-                          </span>
-                        ))}
-                        <span className="model-status-chip active">Voice · {ttsProvider === 'gemini' ? 'Gemini' : ttsEngine === 'edge-tts' ? 'Edge-TTS' : ttsEngine}</span>
-                      </div>
+                      <ModelSwitcher
+                        apiBase={backendUrl}
+                        kind="chat"
+                        value={selectedModel ? (selectedProvider && selectedProvider !== 'nvidia' ? `${selectedProvider}|${selectedModel}` : selectedModel) : ''}
+                        onChange={(provider, model) => switchModel(!model ? '' : provider === 'nvidia' ? model : `${provider}|${model}`)}
+                      />
                       <div className="model-provider-pills" role="group" aria-label="Voice provider">
                         <button
                           type="button"
@@ -3111,7 +3174,7 @@ export default function App() {
                             try { localStorage.setItem('mirai_tts_provider', 'edge'); } catch {}
                           }}
                         >
-                          🎙️ Edge TTS (Default)
+                          ðŸŽ™ï¸ Edge TTS (Default)
                         </button>
                         <button
                           type="button"
@@ -3123,46 +3186,18 @@ export default function App() {
                             try { localStorage.setItem('mirai_tts_provider', 'gemini'); } catch {}
                           }}
                         >
-                          🎙️ Gemini Voice
+                          ðŸŽ™ï¸ Gemini Voice
                         </button>
-                      </div>
-                      <div className="model-select-row">
-                        <select
-                          className="cloud-field model-select"
-                          aria-label="Select AI model"
-                          value={selectedModel ? (selectedProvider && selectedProvider !== 'nvidia' ? `${selectedProvider}|${selectedModel}` : selectedModel) : ''}
-                          onChange={(e) => switchModel(e.target.value)}
-                        >
-                          <option value="">Auto (Best model per task)</option>
-                          {selectedModel && !nimModels.includes(selectedModel) && !(modelProviders || []).some((p) => (p.models || []).some((m) => (typeof m === 'string' ? m : m.id) === selectedModel)) && (
-                            <option value={selectedProvider && selectedProvider !== 'nvidia' ? `${selectedProvider}|${selectedModel}` : selectedModel}>{selectedModel}</option>
-                          )}
-                          {modelProviders.length > 0
-                            ? modelProviders.map((p) => (
-                                <optgroup key={p.id} label={p.label}>
-                                  {(p.models || []).map((m) => {
-                                    const mid = typeof m === 'string' ? m : m.id;
-                                    const val = p.id === 'nvidia' ? mid : `${p.id}|${mid}`;
-                                    return (
-                                      <option key={val} value={val}>
-                                        {mid}{m && typeof m === 'object' && m.free ? ' · Free' : ''}
-                                      </option>
-                                    );
-                                  })}
-                                </optgroup>
-                              ))
-                            : nimModels.map((mId) => (
-                                <option key={mId} value={mId}>
-                                  {mId}
-                                </option>
-                              ))}
-                        </select>
                         <button
                           type="button"
-                          className="presetup-chip"
-                          onClick={() => fetchNimModels()}
+                          className={`presetup-chip ${ttsProvider === 'auto:free-tts' ? 'active' : ''}`}
+                          onClick={() => {
+                            setTtsProvider('auto:free-tts');
+                            try { localStorage.setItem('mirai_tts_provider', 'auto:free-tts'); } catch {}
+                          }}
+                          title="Free chain: Fish Audio → Gemini → Edge"
                         >
-                          Load Models
+                          🎙️ Auto (Free)
                         </button>
                       </div>
                       {modelStatus && <div className="fusion-maker-note" role="status">{modelStatus}</div>}
@@ -3393,8 +3428,8 @@ export default function App() {
                   <span>
                     {cloudConfig.mode === 'cloud'
                       ? 'NVIDIA NIM Cloud Mode Active'
-                      : `NVIDIA NIM Core · ${infisicalProtected ? 'Protected' : 'Ready'}`}
-                    {telemetry ? ` · RAM ${telemetry.ram_percent ?? '--'}%` : ''}
+                      : `NVIDIA NIM Core Â· ${infisicalProtected ? 'Protected' : 'Ready'}`}
+                    {telemetry ? ` Â· RAM ${telemetry.ram_percent ?? '--'}%` : ''}
                   </span>
                 </div>
                 </section>
@@ -3449,8 +3484,8 @@ export default function App() {
                   Allow MIRAI to access local info, task alerts, and device control when you choose:
                 </p>
                 <div className="gateway-panel">
-                  <div className="gateway-row"><span>Location · Local weather &amp; info</span><span className="gateway-pill granted">Context</span></div>
-                  <div className="gateway-row"><span>Notifications · Job completion alerts</span><span className="gateway-pill granted">Alerts</span></div>
+                  <div className="gateway-row"><span>Location Â· Local weather &amp; info</span><span className="gateway-pill granted">Context</span></div>
+                  <div className="gateway-row"><span>Notifications Â· Job completion alerts</span><span className="gateway-pill granted">Alerts</span></div>
                   <div className="gateway-row"><span>Accessibility &amp; Device Control</span><span className="gateway-pill granted">Control</span></div>
                 </div>
                 <button
@@ -3515,6 +3550,11 @@ export default function App() {
             onStopSpeech={stopAudio}
             onClose={closeMiraiConv}
             micEnabled={Boolean(backendPerms.voice_audio)}
+            ttsProvider={ttsProvider}
+            onTtsProviderChange={(v) => {
+              setTtsProvider(v);
+              try { localStorage.setItem('mirai_tts_provider', v); } catch {}
+            }}
           />
         )}
       </AnimatePresence>

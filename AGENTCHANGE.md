@@ -86,6 +86,15 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: Fish chain verified by live 200 + size, not by listening; STT hardware path untested (no mic on this PC).
 - Conclusion: Phase 3 backend complete — 45 unittest + 18 pytest pass; auto-TTS and STT gate verified live.
 
+### 12. OpenCode — Phase 3 frontend: ModelSwitcher, context meter, Riya voice/STT mounts (autonomous run)
+- Changed `UI WORK/src/components/ModelSwitcher.jsx` (new): dark searchable switcher with provider LED strip (live health), Test Keys/Refresh, grouped models with Free tags, info tooltips, star pins synced to `/api/settings/switchers`; tts/stt chip variants.
+- Changed `App.jsx`: Settings card now uses ModelSwitcher (replacing pills+select), Auto (Free) voice chip, assistant telemetry footer (`provider • model • latency • failover`), context meter above composer (`used/win • %`, blue→amber→crimson, Clear Context ≥80%), failover toast, Riya receives TTS provider props.
+- Changed `MiraiConversationModal.jsx`: mounts TTS + STT switchers in footer; `MicButton.jsx`: Auto STT mode records via MediaRecorder → `POST /api/voice/transcribe` → browser-STT fallback.
+- Changed `tests/mirai.spec.js`: Hub tab expectation updated to "Overview" (beginner label).
+- Why: one switcher component for chat + Riya; switcher state server-synced so every device agrees.
+- Honest limit: STT recording path logic-verified only (no mic on this PC); browser fallback covers failures.
+- Conclusion: Phase 3 complete — lint/build green, Playwright Chromium 15/15 (after tab-label test fix).
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

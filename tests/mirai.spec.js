@@ -344,7 +344,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.getByRole('button', { name: 'Open workspace hub' }).click()
     const hubDialog = page.getByRole('dialog', { name: 'Workspace Hub' })
     await expect(hubDialog).toBeVisible()
-    for (const tabLabel of ['Stats & Channels', 'Screen Vision', 'Agents & Autonomy', 'Pilot, Web & Mic', 'Skills & Vault']) {
+    for (const tabLabel of ['Overview', 'Screen Vision', 'Agents & Autonomy', 'Pilot, Web & Mic', 'Skills & Vault']) {
       await hubDialog.getByRole('button', { name: tabLabel }).click()
     }
     await page.getByRole('button', { name: 'Close workspace hub' }).click()
