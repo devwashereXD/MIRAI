@@ -105,6 +105,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: reflection/knowledge synthesis quality depends on free-model output; git remote fetch is unauthenticated-rate-limited.
 - Conclusion: Phase 4 complete — 49 unittest + 18 pytest pass, backup/knowledge verified live, smoke files cleaned.
 
+### 14. OpenCode — Phase 5: Cloudflare failover mirror (autonomous run)
+- Changed `UI WORK/functions/api/agent.js`: same zero-cost chain NVIDIA → Gemini → `openrouter/free` (`allow_fallbacks:false`); Turnstile/body/origin limits untouched; response gains `provider_used/model/failover_from`.
+- Set Pages secrets `GEMINI_API_KEY` + `OPENROUTER_API_KEY` via wrangler from `BACKEND/.env` (values never printed); existing NVIDIA + Turnstile secrets verified present.
+- Deployed: https://mirai-81b.pages.dev (deployment 92b01f96), `/app` 200 verified.
+- Conclusion: hosted path mirrors local zero-cost routing; no paid fallback anywhere.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

@@ -75,10 +75,12 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: false, body: 'Please shorten that message and try again.' }, 413, headers);
     }
 
-    const apiKey = String(env?.NVIDIA_API_KEY || '').trim();
-    const baseUrl = String(env?.NVIDIA_NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '');
+    const nvidiaKey = String(env?.NVIDIA_API_KEY || '').trim();
+    const geminiKey = String(env?.GEMINI_API_KEY || '').trim();
+    const openrouterKey = String(env?.OPENROUTER_API_KEY || '').trim();
+    const hasAnyKey = Boolean(nvidiaKey || geminiKey || openrouterKey);
 
-    if (apiKey) {
+    if (hasAnyKey) {
       const turnstileSecret = String(env?.TURNSTILE_SECRET_KEY || '').trim();
       if (!turnstileSecret) {
         return jsonResponse({ ok: false, body: 'Hosted MIRAI is waiting for Cloudflare Turnstile security keys. Add TURNSTILE_SECRET_KEY and VITE_TURNSTILE_SITE_KEY, then redeploy.' }, 503, headers);
@@ -115,16 +117,37 @@ export async function onRequestPost(context) {
         return jsonResponse({ ok: false, body: 'The security check expired. Please try again.' }, 403, headers);
       }
 
-      try {
-        const llmRes = await fetch(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            model: env?.MIRAI_NIM_ASTRA_MODEL || 'deepseek-ai/deepseek-v4-flash',
+      // Zero-cost failover: NVIDIA → Gemini → openrouter/free (never paid).
+      const attempts = [];
+      if (nvidiaKey) {
+        attempts.push({
+          provider: 'nvidia',
+          url: `${String(env?.NVIDIA_NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, '')}/chat/completions`,
+          key: nvidiaKey,
+          model: String(env?.MIRAI_NIM_ASTRA_MODEL || 'deepseek-ai/deepseek-v4-flash').trim(),
+        });
+      }
+      if (geminiKey) {
+        attempts.push({
+          provider: 'gemini',
+          url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+          key: geminiKey,
+          model: String(env?.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+        });
+      }
+      if (openrouterKey) {
+        attempts.push({
+          provider: 'openrouter',
+          url: `${String(env?.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, '')}/chat/completions`,
+          key: openrouterKey,
+          model: 'openrouter/free',
+        });
+      }
+      let failoverFrom = null;
+      for (const attempt of attempts) {
+        try {
+          const payload = {
+            model: attempt.model,
             messages: [
               {
                 role: 'system',
@@ -135,19 +158,45 @@ export async function onRequestPost(context) {
             temperature: 0.6,
             max_tokens: 900,
             stream: false,
-          }),
-          signal: AbortSignal.timeout(20_000),
-        });
-        if (!llmRes.ok) {
-          return jsonResponse({ ok: false, body: 'MIRAI could not reach its AI service. Please try again soon.' }, 503, headers);
+          };
+          if (attempt.provider === 'openrouter') payload.allow_fallbacks = false;
+          const llmRes = await fetch(attempt.url, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${attempt.key}`,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(20_000),
+          });
+          if (!llmRes.ok) {
+            failoverFrom = failoverFrom || attempt.provider;
+            continue;
+          }
+          const data = await llmRes.json();
+          const text = data?.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          if (!text) continue;
+          return jsonResponse(
+            {
+              ok: true,
+              title: '',
+              body: text,
+              items: [],
+              persona,
+              provider_used: attempt.provider,
+              model: String(data?.model || attempt.model),
+              failover_from: failoverFrom,
+            },
+            200,
+            headers
+          );
+        } catch {
+          failoverFrom = failoverFrom || attempt.provider;
+          continue;
         }
-        const data = await llmRes.json();
-        const text = data?.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-        if (!text) return jsonResponse({ ok: false, body: 'MIRAI received an empty response. Please try again.' }, 502, headers);
-        return jsonResponse({ ok: true, title: '', body: text, items: [], persona }, 200, headers);
-      } catch {
-        return jsonResponse({ ok: false, body: 'MIRAI could not reach its AI service. Please try again soon.' }, 503, headers);
       }
+      return jsonResponse({ ok: false, body: 'MIRAI could not reach its AI service. Please try again soon.' }, 503, headers);
     }
 
     if (/^(hi|hello|hey|good morning|good afternoon|good evening|yo|sup)[!.? ]*$/i.test(prompt)) {
