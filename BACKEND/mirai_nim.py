@@ -442,6 +442,7 @@ class NvidiaNimGateway:
         optimized_messages, token_meta = optimize_messages(messages)
         client = self._get_client()
         failover_from: Optional[str] = None
+        # ctx-aware budgeting happens per-attempt via discovery cache in stream/completion paths
         _t_start = time.monotonic()
         for provider, base, key, model_id in attempts:
             payload: dict[str, Any] = {
@@ -525,11 +526,12 @@ class NvidiaNimGateway:
         eff_provider = self._manual_provider if route_base else "nvidia"
         _t_start = time.monotonic()
 
-        optimized_messages, token_meta = optimize_messages(messages)
         if self._manual_model and self._manual_provider != "nvidia":
             candidates = [self._manual_model]
         else:
             candidates = self._candidate_models(role)
+        _ctx_hint = (self._discovery_cache.get("ctx") or {}).get(self._manual_model or (candidates[0] if candidates else ""))
+        optimized_messages, token_meta = optimize_messages(messages, context_window=_ctx_hint)
 
         # Serve identical non-tool, low-temp requests straight from TTL cache (0 LLM tokens).
         use_cache = (not tools) and temperature <= 0.45 and len(optimized_messages) <= 6
@@ -721,7 +723,8 @@ class NvidiaNimGateway:
             attempts = [(eff_provider, eff_base, eff_key, m) for m in cand]
         if not attempts:
             return
-        optimized_messages, _token_meta = optimize_messages(messages)
+        _ctx_hint = (self._discovery_cache.get("ctx") or {}).get(self._manual_model or "")
+        optimized_messages, _token_meta = optimize_messages(messages, context_window=_ctx_hint)
         failover_from: Optional[str] = None
         async with httpx.AsyncClient(timeout=timeout_s) as client:
             for provider, base, key, model_id in attempts:

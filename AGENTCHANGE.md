@@ -72,6 +72,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: OpenRouter `openrouter/free` actual model is read from response `model` field for telemetry; NVIDIA "free" = allowlisted key-access (upstream has no pricing).
 - Conclusion: Phase 1 complete — 41 unittest + 18 pytest pass, all 3 keys green live, discovery counts NVIDIA 33 / OpenRouter 15 chat-free / Gemini 50.
 
+### 10. OpenCode — Phase 2: token optimization extensions (autonomous run, Vasu away)
+- Changed `BACKEND/mirai_token_optimizer.py`: context-aware sliding window + extractive rolling summary (trigger >50% of known context window, summaries never dropped by trimmer), `trim_tool_output` head+tail for tool/git outputs, `cap_injected_text` bounded injection (2,000 chars), `should_reflect` quota gate (`MIRAI_REFLECT_EVERY`, default 10).
+- Changed `BACKEND/mirai_nim.py` + `mirai_intelligence.py`: gateway passes known context windows into optimizer; obsidian/memory injection capped at 2,000 chars; tool results trimmed head+tail instead of blind slices.
+- Why: extend existing optimizer (no rebuild); summaries stored in-prompt only, `mirai_memory.db` schema untouched.
+- Honest limit: rolling summary is extractive (zero LLM cost, approved default) — quality lower than model-written summaries.
+- Conclusion: Phase 2 complete — 43 unittest + 18 pytest pass; summarizer proven by unit test with tiny context window.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

@@ -445,6 +445,44 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertEqual(got["switchers"]["starred"], ["openrouter/free"])
         self.assertEqual(got["switchers"]["tts"], {})
 
+    def test_token_trimming_and_reflection_gate(self) -> None:
+        import os
+        from unittest.mock import patch as _patch
+
+        from mirai_token_optimizer import (
+            cap_injected_text,
+            should_reflect,
+            trim_tool_output,
+        )
+
+        long_text = "A" * 3000
+        trimmed = trim_tool_output(long_text, 1200)
+        self.assertLessEqual(len(trimmed), 1230)
+        self.assertIn("truncated", trimmed)
+        self.assertTrue(trimmed.startswith("AAA"))
+        capped = cap_injected_text("x" * 5000, 2000)
+        self.assertTrue(capped.endswith("…[capped]"))
+        self.assertLessEqual(len(capped), 2012)
+        with _patch.dict(os.environ, {"MIRAI_REFLECT_EVERY": "10"}):
+            self.assertFalse(should_reflect(9))
+            self.assertTrue(should_reflect(10))
+            self.assertTrue(should_reflect(20))
+            self.assertFalse(should_reflect(0))
+
+    def test_optimizer_sliding_window_summary(self) -> None:
+        from mirai_token_optimizer import optimize_messages
+
+        msgs = [{"role": "system", "content": "You are MIRAI."}]
+        for i in range(20):
+            msgs.append({"role": "user", "content": f"question {i} " + ("word " * 60)})
+            msgs.append({"role": "assistant", "content": f"answer {i} " + ("reply " * 60)})
+        optimized, meta = optimize_messages(msgs, context_window=600)
+        joined = " ".join(str(m.get("content") or "") for m in optimized)
+        self.assertIn("Rolling summary of earlier conversation", joined)
+        self.assertLess(meta["tokens_after"], meta["tokens_before"])
+        self.assertEqual(optimized[0]["role"], "system")
+        self.assertEqual(optimized[-1]["role"], "assistant")
+
     def test_provider_health_gray_without_keys(self) -> None:
         import os
         from unittest.mock import patch as _patch

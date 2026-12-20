@@ -7,6 +7,7 @@ overhead before dispatching requests to NVIDIA NIM.
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
@@ -29,6 +30,7 @@ _STATS: dict[str, int] = {
     "tokens_after": 0,
     "tokens_saved": 0,
     "history_compacted": 0,
+    "summaries_created": 0,
 }
 
 
@@ -90,11 +92,67 @@ def select_relevant_chunks(query: str, chunks: list[str], top_k: int = 4) -> lis
         return clean_chunks[:top_k]
 
 
+def trim_tool_output(text: str, limit: int = 1200) -> str:
+    """Head+tail truncation for oversized tool/git outputs fed back to the LLM."""
+    s = str(text or "")
+    if len(s) <= limit:
+        return s
+    head_len = (limit * 2) // 3
+    tail_len = max(0, limit - head_len)
+    dropped = len(s) - limit
+    tail = s[-tail_len:] if tail_len else ""
+    return f"{s[:head_len]} …[truncated {dropped} chars]… {tail}".strip()
+
+
+def cap_injected_text(text: str, cap: int = 2000) -> str:
+    """Bound injected context blocks (Obsidian snippets, USER_POV, SELF_IMPROVE)."""
+    s = str(text or "")
+    if len(s) <= cap:
+        return s
+    return s[:cap].rstrip() + " …[capped]"
+
+
+def should_reflect(turn_count: int) -> bool:
+    """Quota-aware reflection gating: every MIRAI_REFLECT_EVERY turns (default 10)."""
+    try:
+        every = int(os.getenv("MIRAI_REFLECT_EVERY", "10") or "10")
+    except ValueError:
+        every = 10
+    every = max(1, every)
+    return turn_count > 0 and turn_count % every == 0
+
+
+def summarize_messages(older: list[dict[str, Any]], cap: int = 1200) -> str:
+    """Extractive rolling summary (zero LLM cost): first line per older turn."""
+    bits: list[str] = []
+    for om in older:
+        role = str(om.get("role") or "")
+        if role == "system":
+            # Fold a prior recap message back into the rolling summary.
+            raw = compress_text(_extract_text_for_count(om.get("content")))
+            if raw.startswith("Earlier chat recap:"):
+                bits.append(raw.removeprefix("Earlier chat recap:").strip())
+            continue
+        if role not in {"user", "assistant", "tool"}:
+            continue
+        txt = compress_text(_extract_text_for_count(om.get("content")))
+        if not txt:
+            continue
+        first = txt.splitlines()[0][:110] if txt.splitlines() else txt[:110]
+        bits.append(f"{role[0].upper()}: {first}")
+    return cap_injected_text(" | ".join(bits), cap)
+
+
 def optimize_messages(
     messages: list[dict[str, Any]],
     max_input_tokens: int = 6000,
+    context_window: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Compress message contents and enforce a strict token budget."""
+    """Compress message contents and enforce a strict token budget.
+
+    Phase 2: sliding-window + rolling summary kicks in earlier when the
+    active model's context window is known (prompt > 50% of window).
+    """
     if not messages:
         return [], {"tokens_before": 0, "tokens_after": 0, "tokens_saved": 0}
 
@@ -122,20 +180,44 @@ def optimize_messages(
             if txt:
                 recap_bits.append(f"{role[0].upper()}: {txt[:90]}")
         if recap_bits:
+            recap_cap = 1200 if context_window else 420
             recap_msg = {
                 "role": "system",
-                "content": "Earlier chat recap: " + " | ".join(recap_bits)[:420],
+                "content": "Earlier chat recap: " + " | ".join(recap_bits)[:recap_cap],
             }
             compressed = [*compressed[:head_idx], recap_msg, *compressed[head_idx + middle_count :]]
             _STATS["history_compacted"] += 1
+            _STATS["summaries_created"] += 1
 
-    # Preserve system prompt (index 0) and latest message; trim oldest middle turns if over budget
+    # Preserve system prompt (index 0) and latest message; trim oldest middle turns if over budget.
+    # With a known context window, slide the window once prompt exceeds 50% of it:
+    # collapse everything except system + last 6 turns into the rolling summary.
     def total_tok(items: list[dict[str, Any]]) -> int:
         return sum(count_tokens(_extract_text_for_count(m.get("content"))) for m in items)
 
-    while len(compressed) > 2 and total_tok(compressed) > max_input_tokens:
-        # Remove the oldest non-system turn
-        drop_idx = 1 if compressed[0].get("role") == "system" else 0
+    budget = max_input_tokens
+    if context_window and context_window > 0:
+        budget = min(budget, max(200, int(context_window * 0.5)))
+        if total_tok(compressed) > budget and len(compressed) > head_idx + 6:
+            older = compressed[head_idx:-6]
+            if older:
+                summary = summarize_messages(older, cap=1200)
+                if summary:
+                    compressed = [
+                        *compressed[:head_idx],
+                        {"role": "system", "content": f"Rolling summary of earlier conversation: {summary}"},
+                        *compressed[-6:],
+                    ]
+                    _STATS["summaries_created"] += 1
+
+    while len(compressed) > 2 and total_tok(compressed) > budget:
+        # Remove the oldest non-system turn (never drop system/recap messages)
+        drop_idx = next(
+            (i for i in range(head_idx, len(compressed)) if compressed[i].get("role") != "system"),
+            None,
+        )
+        if drop_idx is None:
+            break
         compressed.pop(drop_idx)
 
     after = total_tok(compressed)
