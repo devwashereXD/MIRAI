@@ -350,6 +350,14 @@ export default function App() {
   const [nimModels, setNimModels] = useState([]);
   const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [ttsEngine, setTtsEngine] = useState('edge-tts');
+  const [ttsProvider, setTtsProvider] = useState(() => {
+    try { return localStorage.getItem('mirai_tts_provider') || 'edge'; } catch { return 'edge'; }
+  });
+  const [ttsProviders, setTtsProviders] = useState({ edge: true, gemini: false });
+  const [modelProviders, setModelProviders] = useState([]);
+  const [selectedProvider, setSelectedProvider] = useState(() => {
+    try { return localStorage.getItem('mirai_selected_provider') || 'nvidia'; } catch { return 'nvidia'; }
+  });
   const [modelStatus, setModelStatus] = useState('');
   const [killSwitch, setKillSwitch] = useState(false);
 
@@ -670,6 +678,7 @@ export default function App() {
         persona,
         rateScale: callbacks.rateScale,
         preferCloudOnly: cloudConfig.mode === 'cloud',
+        ttsProvider,
         onStart: () => {
           setIsVoiceActive(true);
           callbacks.onStart?.();
@@ -680,7 +689,7 @@ export default function App() {
         },
       });
     },
-    [cloudConfig.mode, persona]
+    [cloudConfig.mode, persona, ttsProvider]
   );
 
   useEffect(() => {
@@ -1202,6 +1211,9 @@ export default function App() {
       if (Array.isArray(data.available_models)) setNimModels(data.available_models);
       if (typeof data.selected_model === 'string') setSelectedModel(data.selected_model);
       if (typeof data.gemini_configured === 'boolean') setGeminiConfigured(data.gemini_configured);
+      if (Array.isArray(data.providers)) setModelProviders(data.providers);
+      if (data.tts_providers && typeof data.tts_providers === 'object') setTtsProviders(data.tts_providers);
+      if (typeof data.selected_provider === 'string' && data.selected_provider) setSelectedProvider(data.selected_provider);
       if (typeof data.tts_engine === 'string' && data.tts_engine) setTtsEngine(data.tts_engine);
       setModelStatus(
         data.available_count > 0
@@ -1214,18 +1226,23 @@ export default function App() {
   }, [backendUrl, cloudConfig.mode]);
 
   const switchModel = useCallback(
-    async (modelId) => {
-      const clean = String(modelId || '').trim();
+    async (encoded) => {
+      const raw = String(encoded || '').trim();
+      const sep = raw.indexOf('|');
+      const provider = sep > 0 ? raw.slice(0, sep) : selectedProvider || 'nvidia';
+      const clean = sep > 0 ? raw.slice(sep + 1) : raw;
       setSelectedModel(clean);
+      setSelectedProvider(provider);
       try {
         if (clean) localStorage.setItem('mirai_selected_model', clean);
         else localStorage.removeItem('mirai_selected_model');
+        localStorage.setItem('mirai_selected_provider', provider);
       } catch {}
       try {
         const res = await fetch(`${backendUrl}/api/nim/model`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: clean }),
+          body: JSON.stringify({ model: clean, provider }),
         });
         if (res.ok) {
           setModelStatus(clean ? `Active model: ${clean}` : 'Active model: Auto (role routing)');
@@ -1236,7 +1253,7 @@ export default function App() {
         setModelStatus('Saved preference locally; backend offline.');
       }
     },
-    [backendUrl]
+    [backendUrl, selectedProvider]
   );
 
   useEffect(() => {
@@ -2726,7 +2743,7 @@ export default function App() {
         onClose={() => setCameraOpen(false)}
         apiBase={backendUrl}
         onSpeak={(text) => {
-          void speakMiraiText(text, { persona, apiBase: backendUrl });
+          void speakMiraiText(text, { persona, apiBase: backendUrl, ttsProvider });
         }}
       />
 
@@ -3072,28 +3089,73 @@ export default function App() {
                         </span>
                       </div>
                       <div className="model-provider-pills">
-                        <span className="model-status-chip active">NVIDIA NIM</span>
-                        <span className={`model-status-chip ${geminiConfigured ? 'active' : 'standby'}`}>
-                          Gemini {geminiConfigured ? '· Ready' : '· Add key later'}
-                        </span>
-                        <span className="model-status-chip active">Voice · {ttsEngine === 'edge-tts' ? 'Edge-TTS' : ttsEngine}</span>
+                        {(modelProviders.length > 0
+                          ? modelProviders
+                          : [
+                              { id: 'nvidia', label: 'NVIDIA NIM', active: true },
+                              { id: 'gemini', label: 'Google Gemini', active: geminiConfigured },
+                            ]
+                        ).map((p) => (
+                          <span key={p.id} className={`model-status-chip ${p.active ? 'active' : 'standby'}`}>
+                            {p.label}{p.active ? '' : ' · Add key'}
+                          </span>
+                        ))}
+                        <span className="model-status-chip active">Voice · {ttsProvider === 'gemini' ? 'Gemini' : ttsEngine === 'edge-tts' ? 'Edge-TTS' : ttsEngine}</span>
+                      </div>
+                      <div className="model-provider-pills" role="group" aria-label="Voice provider">
+                        <button
+                          type="button"
+                          className={`presetup-chip ${ttsProvider === 'edge' ? 'active' : ''}`}
+                          onClick={() => {
+                            setTtsProvider('edge');
+                            try { localStorage.setItem('mirai_tts_provider', 'edge'); } catch {}
+                          }}
+                        >
+                          🎙️ Edge TTS (Default)
+                        </button>
+                        <button
+                          type="button"
+                          className={`presetup-chip ${ttsProvider === 'gemini' ? 'active' : ''}`}
+                          disabled={!ttsProviders.gemini}
+                          title={ttsProviders.gemini ? 'Use Google Gemini voices' : 'Add GEMINI_API_KEY on the server to enable Gemini voices'}
+                          onClick={() => {
+                            setTtsProvider('gemini');
+                            try { localStorage.setItem('mirai_tts_provider', 'gemini'); } catch {}
+                          }}
+                        >
+                          🎙️ Gemini Voice
+                        </button>
                       </div>
                       <div className="model-select-row">
                         <select
                           className="cloud-field model-select"
                           aria-label="Select AI model"
-                          value={selectedModel}
+                          value={selectedModel ? (selectedProvider && selectedProvider !== 'nvidia' ? `${selectedProvider}|${selectedModel}` : selectedModel) : ''}
                           onChange={(e) => switchModel(e.target.value)}
                         >
                           <option value="">Auto (Best model per task)</option>
-                          {selectedModel && !nimModels.includes(selectedModel) && (
-                            <option value={selectedModel}>{selectedModel}</option>
+                          {selectedModel && !nimModels.includes(selectedModel) && !(modelProviders || []).some((p) => (p.models || []).some((m) => (typeof m === 'string' ? m : m.id) === selectedModel)) && (
+                            <option value={selectedProvider && selectedProvider !== 'nvidia' ? `${selectedProvider}|${selectedModel}` : selectedModel}>{selectedModel}</option>
                           )}
-                          {nimModels.map((mId) => (
-                            <option key={mId} value={mId}>
-                              {mId}
-                            </option>
-                          ))}
+                          {modelProviders.length > 0
+                            ? modelProviders.map((p) => (
+                                <optgroup key={p.id} label={p.label}>
+                                  {(p.models || []).map((m) => {
+                                    const mid = typeof m === 'string' ? m : m.id;
+                                    const val = p.id === 'nvidia' ? mid : `${p.id}|${mid}`;
+                                    return (
+                                      <option key={val} value={val}>
+                                        {mid}{m && typeof m === 'object' && m.free ? ' · Free' : ''}
+                                      </option>
+                                    );
+                                  })}
+                                </optgroup>
+                              ))
+                            : nimModels.map((mId) => (
+                                <option key={mId} value={mId}>
+                                  {mId}
+                                </option>
+                              ))}
                         </select>
                         <button
                           type="button"

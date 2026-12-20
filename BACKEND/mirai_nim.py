@@ -154,10 +154,18 @@ def clean_model_output(text: str) -> str:
 class NvidiaNimGateway:
     """Async OpenAI-compatible NVIDIA NIM client with automatic model fallback."""
 
+    _MANUAL_PROVIDERS = ("nvidia", "openrouter", "gemini")
+    _PROVIDER_KEY_ENVS = {
+        "nvidia": ("NVIDIA_API_KEY", "NVIDIA_NIM_API_KEY"),
+        "openrouter": ("OPENROUTER_API_KEY",),
+        "gemini": ("GEMINI_API_KEY",),
+    }
+
     def __init__(self, base_url: Optional[str] = None) -> None:
         self.base_url = (base_url or get_nim_base_url()).rstrip("/")
         self._preferred_role_model: dict[str, str] = {}
         self._manual_model: str = ""
+        self._manual_provider: str = "nvidia"
         self._model_failures: dict[str, int] = {}
         self._http_client: Optional[httpx.AsyncClient] = None
         self._http_loop_id: Optional[int] = None
@@ -188,18 +196,50 @@ class NvidiaNimGateway:
         raw = json.dumps({"r": role, "m": model_hint, "msg": messages, "mt": max_tokens}, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
-    def set_manual_model(self, model_id: str) -> str:
+    def set_manual_model(self, model_id: str, provider: str = "nvidia") -> str:
         clean = (model_id or "").strip()
+        prov = (provider or "nvidia").strip().lower()
+        if prov not in self._MANUAL_PROVIDERS:
+            raise ValueError("Invalid provider.")
         if not clean:
             self._manual_model = ""
+            self._manual_provider = "nvidia"
             return ""
         if not _SAFE_MODEL_ID_RE.match(clean):
             raise ValueError("Invalid model identifier.")
         self._manual_model = clean
+        self._manual_provider = prov
         return clean
 
     def get_manual_model(self) -> str:
         return self._manual_model
+
+    def get_manual_provider(self) -> str:
+        return self._manual_provider or "nvidia"
+
+    def _provider_base(self, provider: str) -> str:
+        if provider == "openrouter":
+            return (
+                os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+                or "https://openrouter.ai/api/v1"
+            )
+        if provider == "gemini":
+            return "https://generativelanguage.googleapis.com/v1beta/openai"
+        return self.base_url
+
+    def _provider_key(self, provider: str) -> str:
+        for env_name in self._PROVIDER_KEY_ENVS.get(provider, ()):
+            value = os.getenv(env_name, "").strip()
+            if value:
+                return value
+        return ""
+
+    def _active_route(self) -> tuple[str, str]:
+        """(base_url, api_key) for an explicit non-NVIDIA manual selection."""
+        if not self._manual_model or self._manual_provider == "nvidia":
+            return "", ""
+        prov = self._manual_provider
+        return self._provider_base(prov), self._provider_key(prov)
 
     def _candidate_models(self, role: str) -> list[str]:
         candidates = get_role_model_chain(role)
@@ -244,16 +284,27 @@ class NvidiaNimGateway:
         max_tokens: int = 2048,
         timeout_s: float = 30.0,
     ) -> Optional[dict[str, Any]]:
-        """Execute a NIM chat completion, falling back across the role's NIM models."""
-        if not api_key:
+        """Execute a chat completion, falling back across the role's models.
+
+        An explicit manual selection on another provider (OpenRouter/Gemini)
+        routes that single model to its own OpenAI-compatible endpoint with
+        its server-side env key; Auto/NVIDIA behavior is unchanged.
+        """
+        route_base, route_key = self._active_route()
+        eff_key = route_key or api_key
+        if not eff_key:
             return None
+        eff_base = route_base or self.base_url
 
         optimized_messages, token_meta = optimize_messages(messages)
-        candidates = self._candidate_models(role)
+        if self._manual_model and self._manual_provider != "nvidia":
+            candidates = [self._manual_model]
+        else:
+            candidates = self._candidate_models(role)
 
         # Serve identical non-tool, low-temp requests straight from TTL cache (0 LLM tokens).
         use_cache = (not tools) and temperature <= 0.45 and len(optimized_messages) <= 6
-        ckey = self._cache_key(role, candidates[0] if candidates else "", optimized_messages, max_tokens) if use_cache else ""
+        ckey = self._cache_key(role, f"{eff_base}::{candidates[0] if candidates else ''}", optimized_messages, max_tokens) if use_cache else ""
         if ckey and ckey in self._response_cache:
             cached = dict(self._response_cache[ckey])
             saved_est = int(token_meta.get("tokens_after") or 0) + count_tokens(str(cached.get("content") or ""))
@@ -263,7 +314,7 @@ class NvidiaNimGateway:
             return cached
 
         headers = {
-            "Authorization": f"Bearer {api_key}",
+            "Authorization": f"Bearer {eff_key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
@@ -284,7 +335,7 @@ class NvidiaNimGateway:
 
             try:
                 res = await client.post(
-                    f"{self.base_url}/chat/completions",
+                    f"{eff_base}/chat/completions",
                     headers=headers,
                     json=payload,
                     timeout=timeout_s,
@@ -294,7 +345,7 @@ class NvidiaNimGateway:
                 continue
 
             if res.status_code in {401, 403}:
-                return {"error": f"NVIDIA NIM authentication rejected ({res.status_code})."}
+                return {"error": f"Model provider authentication rejected ({res.status_code})."}
 
             # Continue to the next documented model if this model rejects the request.
             if res.status_code in {400, 404, 422}:
@@ -396,12 +447,18 @@ class NvidiaNimGateway:
         timeout_s: float = 60.0,
     ) -> AsyncGenerator[str, None]:
         """Yield content deltas from a NIM SSE stream. Tools are not supported here."""
-        if not api_key:
+        route_base, route_key = self._active_route()
+        eff_key = route_key or api_key
+        if not eff_key:
             return
+        eff_base = route_base or self.base_url
         optimized_messages, _token_meta = optimize_messages(messages)
-        candidates = self._candidate_models(role)
+        if self._manual_model and self._manual_provider != "nvidia":
+            candidates = [self._manual_model]
+        else:
+            candidates = self._candidate_models(role)
         headers = {
-            "Authorization": f"Bearer {api_key}",
+            "Authorization": f"Bearer {eff_key}",
             "Content-Type": "application/json",
             "Accept": "text/event-stream",
         }
@@ -417,7 +474,7 @@ class NvidiaNimGateway:
                 }
                 try:
                     async with client.stream(
-                        "POST", f"{self.base_url}/chat/completions", headers=headers, json=payload
+                        "POST", f"{eff_base}/chat/completions", headers=headers, json=payload
                     ) as res:
                         if res.status_code in {401, 403}:
                             return

@@ -27,6 +27,13 @@ if _ROOT not in sys.path:
 DEFAULT_DB = os.path.join(_ROOT, "mirai.db")
 SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
 
+def _env_enabled(name: str, default: bool = True) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw not in {"false", "0", "no", "off"}
+
+
 # Empty api_key on purpose. api_key_env is the preferred source.
 DEFAULT_PROVIDERS = [
     {
@@ -37,6 +44,7 @@ DEFAULT_PROVIDERS = [
         "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
         "api_key_env": "NVIDIA_API_KEY",
         "is_default": 1,
+        "enabled": 1 if _env_enabled("ENABLE_NVIDIA_NIM") else 0,
     },
     {
         "id": "p_nvidia_nim_alt",
@@ -46,6 +54,18 @@ DEFAULT_PROVIDERS = [
         "model": "nvidia/nvidia-nemotron-nano-9b-v2",
         "api_key_env": "NVIDIA_API_KEY",
         "is_default": 0,
+        "enabled": 1 if _env_enabled("ENABLE_NVIDIA_NIM") else 0,
+    },
+    {
+        "id": "p_openrouter",
+        "name": "openrouter",
+        "kind": "openai-compatible",
+        "base_url": os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+        or "https://openrouter.ai/api/v1",
+        "model": os.getenv("OPENROUTER_MODEL", "").strip(),
+        "api_key_env": "OPENROUTER_API_KEY",
+        "is_default": 0,
+        "enabled": 1 if _env_enabled("ENABLE_OPENROUTER") else 0,
     },
 ]
 
@@ -100,7 +120,7 @@ def _seed_providers(conn: sqlite3.Connection) -> int:
         conn.execute(
             "INSERT INTO providers (id, name, kind, base_url, model, api_key,"
             " api_key_env, enabled, is_default, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,NULL,?,1,?,?,?)",
+            " VALUES (?,?,?,?,?,NULL,?,?,?,?,?)",
             (
                 spec["id"],
                 spec["name"],
@@ -108,6 +128,7 @@ def _seed_providers(conn: sqlite3.Connection) -> int:
                 spec["base_url"],
                 spec["model"],
                 spec["api_key_env"],
+                int(spec.get("enabled", 1)),
                 spec["is_default"],
                 now,
                 now,

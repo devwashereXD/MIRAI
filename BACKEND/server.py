@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -32,7 +33,7 @@ from mirai_intelligence import (
 )
 from mirai_nim import get_nim_api_key, get_nim_base_url, get_role_model_chain
 from mirai_token_optimizer import get_token_stats
-from mirai_tts import synthesize_speech_mp3
+from mirai_tts import DEFAULT_TTS_PROVIDER, synthesize_speech, tts_providers_available
 from mirai_brain_store import MiraiBrainStore
 from ultron_features import (
     AGENT_TEMPLATES,
@@ -430,6 +431,8 @@ class BrainSwitchRequest(BaseModel):
 
 class ModelSelectRequest(BaseModel):
     model: str = Field(default="", max_length=120)
+    # nvidia (default) | openrouter | gemini — server resolves base URL + key.
+    provider: str = Field(default="nvidia", max_length=40)
 
 
 class KillSwitchRequest(BaseModel):
@@ -505,6 +508,8 @@ class TtsRequest(BaseModel):
     persona: str = "casual"
     rate: str = "+4%"
     pitch: str = "+2Hz"
+    # "edge" (default) or "gemini" (needs server-side GEMINI_API_KEY).
+    provider: Optional[str] = Field(default=None, max_length=20)
 
 
 class CloudAgentRequest(BaseModel):
@@ -579,8 +584,12 @@ def health():
         "telegram_enabled": bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()),
         "active_brain": STATE.active_brain,
         "selected_model": STATE.nim.get_manual_model(),
-        "tts_engine": "edge-tts",
+        "selected_provider": STATE.nim.get_manual_provider(),
+        "tts_engine": "gemini" if DEFAULT_TTS_PROVIDER == "gemini" else "edge-tts",
+        "tts_default": DEFAULT_TTS_PROVIDER,
+        "tts_providers": tts_providers_available(),
         "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+        "openrouter_configured": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
         "kill_switch": STATE.kill_switch,
         "memory_entries": STATE.memory.count_memories(),
         "skills_count": len(INSTALLED_SKILLS_CATALOG),
@@ -711,21 +720,121 @@ def obsidian_export_zip_ep():
     )
 
 
+_MODEL_DISCOVERY_CACHE: dict = {"at": 0.0, "openrouter_free": [], "gemini_models": []}
+
+
+def _is_zero_price(value) -> bool:
+    try:
+        return float(value) == 0.0
+    except (TypeError, ValueError):
+        return str(value).strip() in {"0", "0.0", ""}
+
+
+async def _discover_provider_models() -> dict:
+    """Automatic model discovery (cached 10 min, never exposes keys).
+
+    OpenRouter: only models whose pricing is exactly zero are reported.
+    Gemini: OpenAI-compatible model list, chat models only.
+    NVIDIA NIM has no pricing field, so its models are listed as key-access.
+    """
+    now = time.monotonic()
+    if _MODEL_DISCOVERY_CACHE["openrouter_free"] or _MODEL_DISCOVERY_CACHE["gemini_models"]:
+        if now - _MODEL_DISCOVERY_CACHE["at"] < 600:
+            return _MODEL_DISCOVERY_CACHE
+    openrouter_free: list[str] = []
+    gemini_models: list[str] = []
+    try:
+        import httpx
+
+        or_base = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+        or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+        headers = {"Accept": "application/json"}
+        if or_key:
+            headers["Authorization"] = f"Bearer {or_key}"
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.get(f"{or_base}/models", headers=headers)
+            if res.status_code == 200:
+                for item in res.json().get("data") or []:
+                    if not isinstance(item, dict) or not item.get("id"):
+                        continue
+                    pricing = item.get("pricing") or {}
+                    if _is_zero_price(pricing.get("prompt")) and _is_zero_price(pricing.get("completion")):
+                        openrouter_free.append(str(item["id"]))
+                    if len(openrouter_free) >= 50:
+                        break
+    except Exception:
+        openrouter_free = []
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            import httpx
+
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.get(
+                    "https://generativelanguage.googleapis.com/v1beta/openai/models",
+                    headers={"Authorization": f"Bearer {gemini_key}", "Accept": "application/json"},
+                )
+                if res.status_code == 200:
+                    for item in res.json().get("data") or []:
+                        mid = str((item or {}).get("id") or "")
+                        if not mid:
+                            continue
+                        low = mid.lower()
+                        if any(skip in low for skip in ("embedding", "tts", "image", "audio", "aqa")):
+                            continue
+                        gemini_models.append(mid.removeprefix("models/"))
+                        if len(gemini_models) >= 50:
+                            break
+        except Exception:
+            gemini_models = []
+    _MODEL_DISCOVERY_CACHE.update(
+        {"at": now, "openrouter_free": openrouter_free, "gemini_models": gemini_models}
+    )
+    return _MODEL_DISCOVERY_CACHE
+
+
 @app.get("/api/nim/models")
 async def list_nim_models(
 ):
     key = get_nim_api_key()
     gemini_ready = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    openrouter_ready = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
     live = await STATE.nim.list_models(key) if key else []
+    discovered = await _discover_provider_models()
+    free_models = discovered.get("openrouter_free") or []
+    gemini_models = discovered.get("gemini_models") or []
     return {
         "ok": True,
         "base_url": NIM_BASE_URL,
         "selected_model": STATE.nim.get_manual_model(),
-        "tts_engine": "edge-tts",
+        "selected_provider": STATE.nim.get_manual_provider(),
+        "tts_engine": "gemini" if DEFAULT_TTS_PROVIDER == "gemini" else "edge-tts",
+        "tts_default": DEFAULT_TTS_PROVIDER,
+        "tts_providers": tts_providers_available(),
         "gemini_configured": gemini_ready,
+        "openrouter_configured": openrouter_ready,
         "providers": [
-            {"id": "nvidia_nim", "label": "NVIDIA NIM", "active": bool(key), "models_count": len(live)},
-            {"id": "gemini", "label": "Gemini (add GEMINI_API_KEY later)", "active": gemini_ready, "models_count": 0},
+            {
+                "id": "nvidia",
+                "label": "NVIDIA NIM",
+                "active": bool(key),
+                "models_count": len(live),
+                "models": [{"id": m, "free": False} for m in live[:50]],
+            },
+            {
+                "id": "openrouter",
+                "label": "OpenRouter (Free)",
+                "active": openrouter_ready,
+                "models_count": len(free_models),
+                "models": [{"id": m, "free": True} for m in free_models],
+            },
+            {
+                "id": "gemini",
+                "label": "Google Gemini",
+                "active": gemini_ready,
+                "models_count": len(gemini_models),
+                "models": [{"id": m, "free": False} for m in gemini_models],
+            },
         ],
         "role_chains": {
             role: get_role_model_chain(role)
@@ -739,7 +848,7 @@ async def list_nim_models(
 @app.post("/api/nim/model")
 def select_nim_model(req: ModelSelectRequest):
     try:
-        selected = STATE.nim.set_manual_model(req.model)
+        selected = STATE.nim.set_manual_model(req.model, req.provider)
     except ValueError as exc:
         return Response(
             status_code=400,
@@ -767,15 +876,16 @@ def get_active_prompt():
 @app.post("/tts")
 async def synthesize_tts(req: TtsRequest):
     rate, pitch = _PERSONA_TTS_PROSODY.get(req.persona, (req.rate, req.pitch))
-    audio = await synthesize_speech_mp3(
+    audio, media_type = await synthesize_speech(
         req.text,
+        provider=req.provider,
         voice=req.voice,
         rate=rate if req.rate == "+4%" else req.rate,
         pitch=pitch if req.pitch == "+2Hz" else req.pitch,
     )
     if not audio:
         return Response(status_code=503, content=b"")
-    return Response(content=audio, media_type="audio/mpeg")
+    return Response(content=audio, media_type=media_type)
 
 
 @app.post("/brain/switch")

@@ -345,6 +345,33 @@ class MiraiHarnessTests(unittest.TestCase):
             self.assertTrue(result["image_b64"])
             self.assertGreater(result["width"], 0)
 
+    def test_gateway_manual_provider_routing(self) -> None:
+        import os
+        from unittest.mock import patch as _patch
+
+        from mirai_nim import NvidiaNimGateway
+
+        gw = NvidiaNimGateway()
+        with _patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            gw.set_manual_model("some/model:free", "openrouter")
+            base, key = gw._active_route()
+            self.assertEqual(key, "test-key")
+            self.assertIn("openrouter.ai", base)
+        gw.set_manual_model("", "openrouter")
+        self.assertEqual(gw.get_manual_model(), "")
+        self.assertEqual(gw._active_route(), ("", ""))
+        with self.assertRaises(ValueError):
+            gw.set_manual_model("x", "bogus-provider")
+
+    def test_gemini_tts_pcm_wav_wrap(self) -> None:
+        from mirai_tts import _pcm_to_wav, tts_providers_available
+
+        wav = _pcm_to_wav(b"\x00\x00" * 240)
+        self.assertTrue(wav.startswith(b"RIFF"))
+        self.assertIn(b"WAVE", wav[:12])
+        providers = tts_providers_available()
+        self.assertTrue(providers["edge"])  # Edge TTS stays the default
+
     def test_memory_store_list_delete_roundtrip(self) -> None:
         stored = self.client.post(
             "/api/memory/store",
@@ -591,11 +618,17 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertNotIn("print(1)", spoken)
         self.assertIn("I have shared the code below", spoken)
 
-        with patch("server.synthesize_speech_mp3", new=AsyncMock(return_value=b"ID3FAKEAUDIO")):
+        with patch("server.synthesize_speech", new=AsyncMock(return_value=(b"ID3FAKEAUDIO", "audio/mpeg"))):
             tts_res = self.client.post("/tts", json={"text": "Hello from Mirai"})
         self.assertEqual(tts_res.status_code, 200)
         self.assertEqual(tts_res.headers["content-type"], "audio/mpeg")
         self.assertEqual(tts_res.content, b"ID3FAKEAUDIO")
+
+        with patch("server.synthesize_speech", new=AsyncMock(return_value=(b"RIFFF", "audio/wav"))) as mock_tts:
+            gemini_res = self.client.post("/tts", json={"text": "Hello from Mirai", "provider": "gemini"})
+        self.assertEqual(gemini_res.status_code, 200)
+        self.assertEqual(gemini_res.headers["content-type"], "audio/wav")
+        self.assertEqual(mock_tts.call_args.kwargs.get("provider"), "gemini")
 
     def test_health_nim_models_and_consent_gate(self) -> None:
         h = self.client.get("/health").json()

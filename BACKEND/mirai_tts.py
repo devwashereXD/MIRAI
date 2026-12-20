@@ -1,14 +1,23 @@
-"""Expressive Neural TTS Engine for MIRAI via edge-tts."""
+"""Expressive Neural TTS Engine for MIRAI.
+
+Default provider is Edge TTS (free, no key). Google Gemini TTS is used only
+when explicitly selected (MIRAI_TTS_PROVIDER=gemini or per-request provider)
+and GEMINI_API_KEY is configured server-side.
+"""
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import os
 import re
+import wave
 from collections import OrderedDict
 from typing import Optional
 
 import edge_tts
+import httpx
 
 DEFAULT_VOICE = os.getenv("MIRAI_TTS_VOICE", "en-US-AvaMultilingualNeural")
 FALLBACK_VOICES = [DEFAULT_VOICE, "en-US-AriaNeural", "en-US-JennyNeural"]
@@ -70,3 +79,107 @@ async def synthesize_speech_mp3(
         except Exception:
             continue
     return None
+
+
+# ── Gemini TTS (opt-in; Edge TTS remains the default) ────────────────────────
+
+GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
+GEMINI_TTS_VOICE = os.getenv("GEMINI_TTS_VOICE", "Kore")
+DEFAULT_TTS_PROVIDER = os.getenv("MIRAI_TTS_PROVIDER", "edge").strip().lower()
+_GEMINI_CACHE: OrderedDict[str, bytes] = OrderedDict()
+
+
+def tts_providers_available() -> dict[str, bool]:
+    return {
+        "edge": True,
+        "gemini": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+    }
+
+
+def _pcm_to_wav(pcm: bytes, sample_rate: int = 24000) -> bytes:
+    """Wrap raw 16-bit mono PCM (Gemini AUDIO modality) in a WAV container."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+async def synthesize_gemini_speech(
+    text: str,
+    voice: Optional[str] = None,
+) -> Optional[bytes]:
+    """Synthesize WAV speech via Gemini TTS. Returns None on any failure."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    spoken = prepare_spoken_text(text)
+    if not spoken:
+        return None
+    # Edge-style voice names (contain '-') are meaningless for Gemini.
+    chosen = (voice or "").strip()
+    if not chosen or "-" in chosen:
+        chosen = GEMINI_TTS_VOICE
+    cache_key = hashlib.sha256(f"gemini|{GEMINI_TTS_MODEL}|{chosen}|{spoken}".encode("utf-8")).hexdigest()
+    if cache_key in _GEMINI_CACHE:
+        _GEMINI_CACHE.move_to_end(cache_key)
+        return _GEMINI_CACHE[cache_key]
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TTS_MODEL}:generateContent",
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json={
+                    "contents": [{"parts": [{"text": spoken}]}],
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {
+                            "voiceConfig": {
+                                "prebuiltVoiceConfig": {"voiceName": chosen}
+                            }
+                        },
+                    },
+                },
+            )
+        if res.status_code != 200:
+            return None
+        parts = (
+            res.json()
+            .get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [])
+        )
+        for part in parts:
+            data = ((part or {}).get("inlineData") or {}).get("data")
+            if data:
+                wav_bytes = _pcm_to_wav(base64.b64decode(data))
+                _GEMINI_CACHE[cache_key] = wav_bytes
+                while len(_GEMINI_CACHE) > _MAX_CACHE_ITEMS:
+                    _GEMINI_CACHE.popitem(last=False)
+                return wav_bytes
+    except Exception:
+        return None
+    return None
+
+
+async def synthesize_speech(
+    text: str,
+    provider: Optional[str] = None,
+    voice: Optional[str] = None,
+    rate: str = "+4%",
+    pitch: str = "+2Hz",
+) -> tuple[Optional[bytes], str]:
+    """Dispatch to the selected TTS provider. Returns (audio, media_type).
+
+    Default is Edge TTS; Gemini is used only when requested/configured,
+    and any Gemini failure falls back to Edge so speech never breaks.
+    """
+    wanted = (provider or DEFAULT_TTS_PROVIDER or "edge").strip().lower()
+    if wanted == "gemini" and tts_providers_available()["gemini"]:
+        wav_bytes = await synthesize_gemini_speech(text, voice=voice)
+        if wav_bytes:
+            return wav_bytes, "audio/wav"
+    audio = await synthesize_speech_mp3(text, voice=voice, rate=rate, pitch=pitch)
+    return audio, "audio/mpeg"

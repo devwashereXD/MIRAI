@@ -145,6 +145,7 @@ export async function speakMiraiText({
   persona = 'casual',
   rateScale = 1,
   preferCloudOnly = false,
+  ttsProvider = null,
   onStart,
   onEnd,
 }) {
@@ -163,7 +164,7 @@ export async function speakMiraiText({
       const res = await fetch(ttsUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cleanText, persona }),
+        body: JSON.stringify({ text: cleanText, persona, ...(ttsProvider ? { provider: ttsProvider } : {}) }),
       });
       if (token !== speechCancelToken) return;
       if (res.ok) {

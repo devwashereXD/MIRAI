@@ -5,9 +5,17 @@ import MiraiOrb from './MiraiOrb';
 import { MIRAI_THEMES } from '../services/miraiThemes';
 
 const IS_MIRAI_TEAM_BUILD = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true';
-const ANDROID_APK_URL = IS_MIRAI_TEAM_BUILD
-  ? 'https://github.com/devwashereXD/MIRAI/releases/download/v2.1/MIRAI-Team-android5.apk'
-  : 'https://github.com/devwashereXD/MIRAI/releases/download/v2.0/MIRAI-android5-debug.apk';
+// Download links are env-overridable (VITE_MIRAI_*_URL); fallbacks are the
+// public GitHub Releases published for this project.
+const SETUP_EXE_URL =
+  import.meta.env.VITE_MIRAI_SETUP_URL ||
+  'https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Setup.exe';
+const REPO_URL = import.meta.env.VITE_MIRAI_REPO_URL || 'https://github.com/devwashereXD/MIRAI';
+const ANDROID_APK_URL =
+  (IS_MIRAI_TEAM_BUILD ? import.meta.env.VITE_MIRAI_TEAM_APK_URL : import.meta.env.VITE_MIRAI_APK_URL) ||
+  (IS_MIRAI_TEAM_BUILD
+    ? 'https://github.com/devwashereXD/MIRAI/releases/download/v2.1/MIRAI-Team-android5.apk'
+    : 'https://github.com/devwashereXD/MIRAI/releases/download/v2.0/MIRAI-android5-debug.apk');
 import OrbPersonaController from './OrbPersonaController';
 import { AuroraText } from './MotionPrimitives';
 import {
@@ -201,7 +209,7 @@ export default function InstallerPage() {
               </a>
               <a
                 className="chat-reset-btn installer-link-btn"
-                href="https://github.com/devwashereXD/MIRAI"
+                href={REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -220,7 +228,7 @@ export default function InstallerPage() {
               <code>MIRAI-Setup.exe</code>
               <a
                 className="chat-reset-btn installer-card-btn"
-                href="https://github.com/devwashereXD/MIRAI/releases/download/v1.0-latest/MIRAI-Setup.exe"
+                href={SETUP_EXE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >
