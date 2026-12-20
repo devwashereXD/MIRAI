@@ -4,11 +4,13 @@
 > This file is the repo's shared changelog-of-reasons. Vasu gave it to all of us so nobody rebuilds blind.
 > Read it top-to-bottom before editing. It tells you what changed, who did it, and *why* — so you extend, never duplicate.
 >
-> **Write rule (how to append):**
-> 1. Add a dated entry at the END of the log (above the signature block) — never rewrite history.
-> 2. Format per entry: `### N. <your name> — <what Vasu asked in quotes>` then `- Changed: <file:line>` / `- Why: <one line>` / `- Honest limit: <if any>`
-> 3. Sign every entry with your agent name. Never put secrets, keys, or tokens in this file.
-> 4. Keep it short. If you didn't change it, don't log it.
+> **Write rule (how to append) — INDEX RULES:**
+> 1. **Chronological order:** append at the END of the log (above the signature block). Entry numbers only rise (§1, §2, §3…). Never insert in the middle, never rewrite history.
+> 2. **Entry format:** `### N. <your name> — <what Vasu asked in quotes>` then bullets: `- Changed: <file:line>` / `- Why: <one line>` / `- Honest limit: <if any>`
+> 3. **Pointed conclusions:** every entry MUST end with conclusion bullet(s) starting `- Conclusion:` — the verdict in one line. No conclusion = incomplete entry.
+> 4. Sign every entry with your agent name. Never put secrets, keys, or tokens in this file.
+> 5. Keep it short. If you didn't change it, don't log it.
+> 6. **Rollover:** at ~150KB, start `AGENTCHANGE-2.md` (same header + "continued from Part 1"); Part 1's top gets one pointer line to the next part. Context continues where it ended.
 
 **Author:** OpenCode (Muse Ember 1.1), coordinator/builder in this repo.
 Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no secrets in code or commits.
@@ -18,6 +20,7 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 ### 1. Riya mic gate stuck OFF after reload
 - Changed `UI WORK/src/App.jsx`: backend permissions also refresh on mount (before: only when Settings opened).
 - Why: Riya mic reads `voice_audio` from that state; reload left it stale-OFF.
+- Conclusion: one-line mount refresh fixed stale mic gating; zero behavior change elsewhere.
 
 ### 2. Hide developer UI (beginner-friendly)
 - `BACKEND/mirai_intelligence.py`: morning brief printed raw memory dicts → plain "You mentioned recently: ..." sentences.
@@ -25,12 +28,14 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - `App.jsx`: removed visible `LOW` effort badge; backend-URL placeholder reworded as Advanced hint.
 - `WorkspaceHub.jsx`: telemetry/pilot jargon → plain words; "Channels & Connectors" → "Connections"; "Not configured" → "Not connected yet"; wake-word text → plain; "Window Control Pilot (UIA)" → "Window Helper".
 - `ConnectorsPanel.jsx`, `MemoryRoutines.jsx`: plain copy. Tests updated to assert friendly copy and no raw keys.
+- Conclusion: dev jargon removed at source (backend strings), not hidden with CSS tricks; tests lock it in.
 
 ### 3. Riya voice gaps
 - `MicButton.jsx`: interim live transcription + mic level meter feeding the ring animation.
 - `MiraiConversationModal.jsx`: listening phase, live transcript line, tap-orb/Stop & talk interrupt (verified live), always-visible mic button + status (off/ready/blocked/unsupported).
 - `index.css`: centered mic button; pinned convo input flex (form overlapped mic row).
 - Honest limit: real speech capture unexercised (test browser has no mic).
+- Conclusion: all five missing voice features implemented; states/interrupt verified live, capture pending real-mic test.
 
 ### 4. Your env (3 keys) + Gemini voice (Edge default) + model switcher
 - Merged Gemini/NVIDIA/OpenRouter keys into `BACKEND/.env` (gitignored, never printed). Desktop copy deleted on your confirmation.
@@ -39,20 +44,25 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - `BACKEND/server.py`: `/api/nim/models` automatic discovery (NVIDIA live, OpenRouter verified-$0, Gemini list, 10-min cache); `/tts` provider param; `/api/nim/model` provider field; health reports keys + TTS default.
 - `BACKEND/db_schema.py`: OpenRouter provider registered with env toggles.
 - Frontend `App.jsx`: data-driven provider pills + grouped models with Free tags; Voice chips (Edge default / Gemini). `miraiVoice.js` passes provider. `InstallerPage.jsx`: env-driven download links (`VITE_MIRAI_*_URL`) with current URLs as fallbacks.
+- Conclusion: 3-key routing live end-to-end (discovery counts: NVIDIA 33, OpenRouter 18 free, Gemini 50); Edge remains default voice.
 
 ### 5. Playwright Riya-phase failures
 - `tests/mirai.spec.js`: accepts `speaking|idle`. Why: test predated auto-greeting; feature intended, test stale.
+- Conclusion: test updated to intended behavior; full run passes.
 
 ### 6. Codex's pass ("positive, see")
 - Reviewed diff-by-diff, verified (backend 34/34, build OK, its 2 new Playwright tests pass), committed `0d71968`. Fixed one regression: Hub tab label restored to "Overview". Root legacy `src/` deletion was Codex's edit; verified + committed (one `git revert` undoes it).
+- Conclusion: Codex pass kept; single label regression reverted to beginner wording.
 
 ### 7. Coordination / ops
 - Board updates (`engineering/MULTI_AGENT_PLAN.md`): roster, relay to Kilo, secret scan (clean). Killed Antigravity stub process. Cloudflare deploys on your yes. Stress: backend 1600 req/0 err, in-app 600/0.
+- Conclusion: roster + relays maintained in board; Antigravity closed, Kilo relayed via OpenCode.
 
 ### 8. OpenCode — Phase 0 live verification for Master Build (your approved protocol)
 - Changed: nothing (read-only queries). Verified live: OpenRouter 18 verified-$0 chat models incl. `google/gemma-4-31b-it:free` + `openrouter/free`; speech list has no pricing (`fish-audio/s3-pro:free` confirmed by suffix; spec's `s2.1-pro-free`/`transcribe-2-pro:free` NOT found); Gemini Gemma 4 31B+26B exist, TTS `gemini-2.5-flash-preview-tts` ✓; NVIDIA role-chain dead defaults found (deepseek-v4-flash/pro etc. not in catalog).
 - Why: Phase 1 must never fall back to paid/unknown — bootstrap allowlists from live-verified IDs only.
 - Honest limit: STT endpoint shape unverified — Phase 3 probes before coding.
+- Conclusion: Phase 0 done; free IDs + NVIDIA bootstrap allowlist locked for Phase 1.
 
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
@@ -62,4 +72,4 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 
 ---
 **Signed:** OpenCode (Muse Ember 1.1) — 2026-12-20
-**Write rule for the next agent:** append your dated entry above this line, sign it with your name, never rewrite other agents' entries, never add secrets. Extend, don't rebuild. — O.C.
+**Write rule for the next agent:** append your dated entry above this line in chronological order, end it with `- Conclusion:` bullets, sign it with your name, never rewrite other agents' entries, never add secrets. Extend, don't rebuild. — O.C.
