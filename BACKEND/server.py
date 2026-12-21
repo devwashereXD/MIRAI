@@ -939,9 +939,8 @@ async def _discover_provider_models(force: bool = False) -> dict:
     NVIDIA NIM has no pricing field, so its models are listed as key-access.
     """
     now = time.monotonic()
-    if not force and (_MODEL_DISCOVERY_CACHE["openrouter_free"] or _MODEL_DISCOVERY_CACHE["gemini_models"]):
-        if now - _MODEL_DISCOVERY_CACHE["at"] < 600:
-            return _MODEL_DISCOVERY_CACHE
+    if not force and _MODEL_DISCOVERY_CACHE["at"] > 0 and now - _MODEL_DISCOVERY_CACHE["at"] < 600:
+        return _MODEL_DISCOVERY_CACHE
     openrouter_free: list[str] = []
     openrouter_rich: list[dict] = []
     gemini_models: list[str] = []
@@ -1151,13 +1150,16 @@ async def _probe_provider_health(force: bool = False) -> dict:
         probes.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/models", {"x-goog-api-key": g_key}))
     else:
         _note_provider_result("gemini", 0)
+    async def _probe_one(client, prov_url_headers):
+        prov, url, headers = prov_url_headers
+        try:
+            res = await client.get(url, headers={**headers, "Accept": "application/json"})
+            _note_provider_result(prov, res.status_code)
+        except Exception:
+            _note_provider_result(prov, 0)
+
     async with httpx.AsyncClient(timeout=10.0) as client:
-        for prov, url, headers in probes:
-            try:
-                res = await client.get(url, headers={**headers, "Accept": "application/json"})
-                _note_provider_result(prov, res.status_code)
-            except Exception:
-                _note_provider_result(prov, 0)
+        await asyncio.gather(*[_probe_one(client, p) for p in probes], return_exceptions=True)
     _PROVIDER_HEALTH_LAST["at"] = time.monotonic()
     with _PROVIDER_HEALTH_LOCK:
         snapshot = dict(_PROVIDER_HEALTH)
@@ -1305,8 +1307,22 @@ def _feature_gate(name: str, label: str) -> dict | None:
     }
 
 
+_REFLECTION_RUNNING = False
+
+
 async def _run_reflection() -> dict:
     """Hermes-style self-improvement pass: update USER_POV.md + SELF_IMPROVE.md atomically."""
+    global _REFLECTION_RUNNING
+    if _REFLECTION_RUNNING:
+        return {"ok": False, "error": "Reflection already running."}
+    _REFLECTION_RUNNING = True
+    try:
+        return await _run_reflection_inner()
+    finally:
+        _REFLECTION_RUNNING = False
+
+
+async def _run_reflection_inner() -> dict:
     from mirai_obsidian import atomic_write_text, internal_log, read_self_doc, redact_secrets
 
     turns = STATE.memory.recent_turns(limit=40)
@@ -1768,8 +1784,11 @@ def pair_start_ep(request: Request):
         return gate
     if not _request_is_loopback(request):
         return {"ok": False, "error": "Pairing can only start from this computer (loopback)."}
+    _now_mono = time.monotonic()
+    for _stale in [c for c, exp in _PAIR_CODES.items() if exp < _now_mono]:
+        _PAIR_CODES.pop(_stale, None)
     code = f"{secrets.randbelow(1_000_000):06d}"
-    _PAIR_CODES[code] = time.monotonic() + 120
+    _PAIR_CODES[code] = _now_mono + 120
     tunnel = os.getenv("MIRAI_TUNNEL_URL", "").strip().rstrip("/")
     url = tunnel or f"http://{_lan_ip()}:8765"
     return {"ok": True, "code": code, "url": url, "expires_in": 120}
@@ -2551,7 +2570,7 @@ async def transcribe_voice_ep(req: TranscribeRequest):
                             {
                                 "parts": [
                                     {"text": "Transcribe this audio exactly. Reply with the transcript only."},
-                                    {"inline_data": {"mime_type": mime, "data": req.audio_b64}},
+                                    {"inlineData": {"mimeType": mime, "data": req.audio_b64}},
                                 ]
                             }
                         ]

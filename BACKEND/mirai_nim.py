@@ -325,9 +325,8 @@ class NvidiaNimGateway:
         import time as _time
 
         cache = self._discovery_cache
-        if cache["nvidia"] or cache["gemini"] or cache["openrouter_free"]:
-            if _time.monotonic() - cache["at"] < 600:
-                return cache
+        if cache["at"] > 0 and _time.monotonic() - cache["at"] < 600:
+            return cache
         nvidia_free: list[str] = []
         gemini_free: list[str] = []
         or_free: list[str] = []

@@ -1364,6 +1364,7 @@ export default function App() {
             heard += `${event.results[i]?.[0]?.transcript || ''} `;
           }
           if (phrase && heard.toLowerCase().includes(phrase)) {
+            stopped = true; // prevent onend-restart from fighting Riya's mic
             fetch(`${backendUrl}/api/wakeword/trigger`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },

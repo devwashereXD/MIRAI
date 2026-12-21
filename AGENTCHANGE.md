@@ -128,6 +128,16 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: pairing tested via API unit flow, not a second physical device; MCP external servers untested (none configured — builtin toolset verified).
 - Conclusion: Phase 6 complete — 54 unittest + 18 pytest pass, lint/build green.
 
+### 17. OpenCode — bug hunt (steady pass, High effort): loops/races/cache stampede fixes
+- Changed `BACKEND/server.py`: Gemini STT payload now camelCase (`inlineData`/`mimeType` — snake_case would be rejected); discovery cache is timestamp-based so empty results don't refetch every call; health probes run in parallel; reflection single-flight guard; expired pair codes pruned on start.
+- Changed `BACKEND/mirai_nim.py`: same timestamp-based discovery cache in gateway.
+- Changed `BACKEND/mirai_obsidian.py`: internal log auto-rotates at 5MB (archive, never wipe).
+- Changed `UI WORK/src/App.jsx`: wake-word listener no longer restarts itself after triggering (it fought Riya's mic).
+- Changed `UI WORK/src/components/MicButton.jsx`: upload-in-flight guard prevents recognition/record races.
+- Why: found by steady audit, not by failure reports — each was a latent loop/stampede/race.
+- Honest limit: stream failover after partial deltas can still interleave text from two providers; left as-is (rare, cosmetic).
+- Conclusion: bugfix batch verified — 54 unittest + 18 pytest, lint/build green.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

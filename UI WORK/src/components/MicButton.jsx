@@ -9,6 +9,7 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
   const [listening, setListening] = useState(false);
   const recogRef = useRef(null);
   const recorderRef = useRef(null);
+  const uploadingRef = useRef(false);
   const chunksRef = useRef([]);
   const recorderTimerRef = useRef(0);
   const streamRef = useRef(null);
@@ -148,6 +149,7 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
         setListen(false);
         if (!blob.size) return;
+        uploadingRef.current = true;
         try {
           const dataUrl = await new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -165,11 +167,13 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
           if (data?.ok && data.text) {
             onInterim?.('');
             onTranscript(data.text);
+            uploadingRef.current = false;
             return;
           }
         } catch {
           /* fall through to browser recognition */
         }
+        uploadingRef.current = false;
         startRecognition();
       };
       setListen(true);
@@ -188,6 +192,7 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
   };
 
   const toggle = () => {
+    if (uploadingRef.current) return;
     if (listening) {
       try {
         if (recorderRef.current?.state === 'recording') recorderRef.current.stop();

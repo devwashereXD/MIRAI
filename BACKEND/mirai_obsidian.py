@@ -281,6 +281,9 @@ LOG_FILE = LOG_DIR / "mirai_internal.jsonl"
 def internal_log(event: str, detail: str = "") -> None:
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
+        if LOG_FILE.exists() and LOG_FILE.stat().st_size > 5_000_000:
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            LOG_FILE.replace(LOG_DIR / f"mirai_internal-{stamp}.jsonl")
         entry = {
             "ts": dt.datetime.now(dt.timezone.utc).isoformat(),
             "event": str(event)[:60],
