@@ -1025,6 +1025,34 @@ export default function App() {
     const displayPrompt =
       trimmed || `Analyzed ${currentAttachments.map((a) => a.name).join(', ')}`;
 
+    // Instant local command: battery status without any LLM call (works on Android too)
+    if (/^battery\b/i.test(trimmed) && attachments.length === 0 && navigator.getBattery) {
+      try {
+        const batt = await navigator.getBattery();
+        const pct = Math.round((batt.level || 0) * 100);
+        const battMsg = { id: `u-${Date.now()}`, role: 'user', text: displayPrompt };
+        const battTarget =
+          activeRef.type === 'project' && activeProject
+            ? { type: 'project', projectId: activeProject.id, chatId: activeThread.id }
+            : { type: 'chat', chatId: activeThread.id };
+        appendMessage(battTarget, battMsg);
+        appendMessage(battTarget, {
+          id: `msg-${Date.now()}`,
+          role: 'ultron',
+          title: '',
+          subtitle: '',
+          body: `Battery at ${pct}%${batt.charging ? ' (charging)' : ''}.`,
+          items: [],
+          highlights: [],
+          pendingConfirmation: null,
+        });
+        setInput('');
+        return;
+      } catch {
+        /* fall through to normal flow */
+      }
+    }
+
     stopAudio();
     cancelledRef.current = false;
     const userMsg = { id: `u-${Date.now()}`, role: 'user', text: displayPrompt };

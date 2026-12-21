@@ -189,6 +189,16 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Deployed latest frontend to Pages (deployment 6e8fc081).
 - Conclusion: OmniRoute fully wired (discovery, routing, health, UI) and running invisibly in the background.
 
+### 26. OpenCode — Android accessibility: Pilot service + bridge, instant battery, touch targets
+- Added `android/.../MiraiPilotService.java`: AccessibilityService that (only on explicit bridge call) finds visible elements by text/content-description and clicks the closest clickable ancestor; passive otherwise.
+- Changed `MainActivity.java`: origin-checked `MiraiPilot` JavascriptInterface (`clickByName`, `visibleLabels`) — refuses non-MIRAI origins.
+- Changed `AndroidManifest.xml` + `res/xml/mirai_accessibility.xml` + strings: service registered, exported=false, BIND_ACCESSIBILITY_SERVICE.
+- Changed `App.jsx`: instant local "battery" command (navigator.getBattery, zero LLM — works on Android/WebView where exposed).
+- Changed `WorkspaceHub.jsx`: Android Pilot-by-name card in device tab (renders only when bridge present).
+- Changed `index.css`: coarse-pointer media query — 40px touch targets, 36px message actions, 16px inputs (no iOS/WebView zoom).
+- Honest limit: no Android SDK on this PC, so the APK was NOT compiled here — Java is syntax-reviewed only; needs SDK + your keystore to build/sign (store rebuild).
+- Conclusion: Android accessibility environment implemented in code; lint/build green; APK build pending SDK/keystore.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

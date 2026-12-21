@@ -5705,3 +5705,11 @@ section[aria-label="Skill Studio"] {
   font-size: 11px;
   color: var(--text-muted);
 }
+
+
+/* Touch accessibility: bigger targets + no input zoom on phones/tablets */
+@media (pointer: coarse) {
+  .attach-btn, .icon-btn, .presetup-chip { min-width: 40px; min-height: 40px; }
+  .msg-user-copy { width: 36px; height: 36px; }
+  .cloud-field, .glass-input-bar textarea, .glass-input-bar input { font-size: 16px; }
+}

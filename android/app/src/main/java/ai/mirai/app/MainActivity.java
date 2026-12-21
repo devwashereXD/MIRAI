@@ -16,6 +16,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
 import androidx.core.view.ViewCompat;
@@ -68,6 +69,31 @@ public class MainActivity extends Activity {
         .build();
 
     web = new WebView(this);
+    // MiraiPilot bridge: origin-checked, click-by-name via AccessibilityService.
+    web.addJavascriptInterface(new Object() {
+      @JavascriptInterface
+      public String clickByName(String target) {
+        if (!isMiraiAppOrigin(Uri.parse(web.getUrl() == null ? "" : web.getUrl()))) return "error:bad-origin";
+        MiraiPilotService svc = MiraiPilotService.getInstance();
+        if (svc == null) return "error:service-off";
+        return svc.clickByName(target);
+      }
+
+      @JavascriptInterface
+      public String visibleLabels() {
+        if (!isMiraiAppOrigin(Uri.parse(web.getUrl() == null ? "" : web.getUrl()))) return "[]";
+        MiraiPilotService svc = MiraiPilotService.getInstance();
+        if (svc == null) return "[]";
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (String label : svc.visibleLabels(60)) {
+          if (!first) sb.append(",");
+          first = false;
+          sb.append("\"").append(label.replace("\\", "\\\\").replace("\"", "\\\"")).append("\"");
+        }
+        return sb.append("]").toString();
+      }
+    }, "MiraiPilot");
     WebSettings settings = web.getSettings();
     settings.setJavaScriptEnabled(true);
     settings.setDomStorageEnabled(true);

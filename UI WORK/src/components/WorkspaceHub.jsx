@@ -74,6 +74,8 @@ export default function WorkspaceHub({
   const [selectedDept, setSelectedDept] = useState('');
   const [deptRepos, setDeptRepos] = useState([]);
   const [vaultNote, setVaultNote] = useState('');
+  const [pilotText, setPilotText] = useState('');
+  const [pilotResult, setPilotResult] = useState('');
 
   useEffect(() => {
     if (!open) return undefined;
@@ -610,6 +612,41 @@ export default function WorkspaceHub({
                   )}
                 </section>
               </>
+            )}
+
+            {tab === 'device' && typeof window !== 'undefined' && !!window.MiraiPilot && (
+              <section className="settings-section-card" aria-label="Android pilot by name">
+                <div className="sidebar-section-label">Android Pilot (click by name)</div>
+                <p className="install-hint">
+                  MIRAI can tap buttons on this phone by their label. Enable on this phone in
+                  Settings, then Accessibility, then MIRAI Pilot.
+                </p>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    className="cloud-field"
+                    style={{ flex: 1 }}
+                    placeholder="Button label, e.g. Settings"
+                    value={pilotText}
+                    onChange={(e) => setPilotText(e.target.value)}
+                    aria-label="Android button label"
+                  />
+                  <button
+                    type="button"
+                    className="presetup-chip"
+                    onClick={() => {
+                      try {
+                        const r = window.MiraiPilot.clickByName(pilotText);
+                        setPilotResult(typeof r === 'string' ? r : JSON.stringify(r));
+                      } catch {
+                        setPilotResult('error:bridge-failed');
+                      }
+                    }}
+                  >
+                    Tap it
+                  </button>
+                </div>
+                {pilotResult && <p className="install-hint" role="status">Pilot: {pilotResult}</p>}
+              </section>
             )}
 
             {tab === 'vault' && (

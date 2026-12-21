@@ -22,5 +22,18 @@
       </intent-filter>
     </activity>
 
+    <service
+      android:name=".MiraiPilotService"
+      android:label="MIRAI Pilot"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data
+        android:name="android.accessibilityservice"
+        android:resource="@xml/mirai_accessibility" />
+    </service>
+
   </application>
 </manifest>
