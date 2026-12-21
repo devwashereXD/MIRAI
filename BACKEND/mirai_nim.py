@@ -327,6 +327,9 @@ class NvidiaNimGateway:
         cache = self._discovery_cache
         if cache["at"] > 0 and _time.monotonic() - cache["at"] < 600:
             return cache
+        if getattr(self, "_discovering", False):
+            return cache  # stampede guard: serve stale while a refresh runs
+        self._discovering = True
         nvidia_free: list[str] = []
         gemini_free: list[str] = []
         or_free: list[str] = []
@@ -369,6 +372,7 @@ class NvidiaNimGateway:
         except Exception:
             or_free = []
         cache.update({"at": _time.monotonic(), "nvidia": nvidia_free, "gemini": gemini_free, "openrouter_free": or_free, "ctx": ctx})
+        self._discovering = False
         return cache
 
     def _auto_attempts(self, discovered: dict[str, Any]) -> list[tuple[str, str, str, str]]:

@@ -627,6 +627,11 @@ class MiraiHarnessTests(unittest.TestCase):
             self.assertNotIn("bogus_key", saved["saved"])
             got2 = self.client.get("/api/settings/features").json()
             self.assertTrue(got2["features"]["wake_word"])
+            # Strict-Python-bool regression: JSON string "false" must NOT enable.
+            self.client.post("/api/settings/features", json={"switchers": {"wake_word": "false"}})
+            got3 = self.client.get("/api/settings/features").json()
+            self.assertFalse(got3["features"]["wake_word"])
+            self.client.post("/api/settings/features", json={"switchers": {"wake_word": True}})
             self.assertEqual(got2["wake_phrase"], "hey mirai")
             # Wake trigger: gated by voice permission
             server.STATE.permissions["voice_audio"] = False

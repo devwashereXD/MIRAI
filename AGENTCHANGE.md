@@ -138,6 +138,14 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: stream failover after partial deltas can still interleave text from two providers; left as-is (rare, cosmetic).
 - Conclusion: bugfix batch verified — 54 unittest + 18 pytest, lint/build green.
 
+### 18. OpenCode — Deep-dive bug hunt #2 (steady pass on Phases 1–7 code)
+- Bug found live: `POST /api/settings/features` with string `"false"` turned wake_word ON (`bool("false") is True`) — and it had persisted to the real DB. Fixed `BACKEND/server.py` to strict `value is True`; reverted real DB to all-OFF via API; regression test added.
+- Bug: wake-word listener retry-looped forever on permanent mic errors — now stops on `not-allowed`/`audio-capture`/`service-not-allowed` (`App.jsx`).
+- Bug: discovery caches refetched on every call when results legitimately empty (stampede) — timestamp-based validity in both `server.py` and gateway `mirai_nim.py`, plus single-flight guard in gateway.
+- Bug: paired-devices table ensured (CREATE+commit) on every authenticated request — now once per process.
+- Checked clean: slash-command routing order, path containment in skills/git, STT payload/auth gating, optimizer trim loop termination, reflection single-flight, backup non-overwrite, feature gates on all new endpoints (live-probed: backup/git/pair correctly gated OFF).
+- Conclusion: deep-dive fixes verified — 54 unittest + 18 pytest, lint/build green, real DB confirmed all-OFF.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

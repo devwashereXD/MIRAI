@@ -137,7 +137,13 @@ def _paired_devices_db() -> str:
     return str(Path(__file__).resolve().parent / "mirai.db")
 
 
+_PAIRED_TABLE_READY = False
+
+
 def _ensure_paired_devices_table(db_path: str | None = None) -> None:
+    global _PAIRED_TABLE_READY
+    if _PAIRED_TABLE_READY and db_path is None:
+        return
     import sqlite3
 
     conn = sqlite3.connect(db_path or _paired_devices_db(), timeout=10.0)
@@ -149,6 +155,8 @@ def _ensure_paired_devices_table(db_path: str | None = None) -> None:
             " last_seen_at INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0)"
         )
         conn.commit()
+        if db_path is None:
+            _PAIRED_TABLE_READY = True
     finally:
         conn.close()
 
@@ -1219,7 +1227,7 @@ def set_features_ep(req: SwitchersRequest):
             continue
         if key not in FEATURE_KEYS:
             continue
-        on = bool(value)
+        on = value is True  # strict: JSON true only (string "false" must stay OFF)
         db_schema.set_setting(f"feature.{key}", "true" if on else "false", db_path=db_schema.DEFAULT_DB)
         saved[key] = on
     # Turning the autonomous agent ON starts its worker immediately.

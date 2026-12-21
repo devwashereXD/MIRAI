@@ -1378,8 +1378,14 @@ export default function App() {
         recog.onend = () => {
           if (!stopped) restartTimer = setTimeout(start, 1200);
         };
-        recog.onerror = () => {
-          if (!stopped) restartTimer = setTimeout(start, 2000);
+        recog.onerror = (event) => {
+          if (stopped) return;
+          // Permanent errors (permission/capture/service) must not retry-loop.
+          if (event?.error && ['not-allowed', 'audio-capture', 'service-not-allowed'].includes(event.error)) {
+            stopped = true;
+            return;
+          }
+          restartTimer = setTimeout(start, 2000);
         };
         recog.start();
       } catch {
