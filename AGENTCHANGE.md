@@ -146,6 +146,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Checked clean: slash-command routing order, path containment in skills/git, STT payload/auth gating, optimizer trim loop termination, reflection single-flight, backup non-overwrite, feature gates on all new endpoints (live-probed: backup/git/pair correctly gated OFF).
 - Conclusion: deep-dive fixes verified — 54 unittest + 18 pytest, lint/build green, real DB confirmed all-OFF.
 
+### 19. OpenCode — Whole-repo deep dive (audit pass)
+- Fixed HIGH footgun: `dev.mirai/wrangler.toml` shared Pages project name `mirai` with production — deploying the subset mirror would have overwritten the live app. Renamed to `mirai-dev`.
+- Fixed stale default: `miraiCloudAgent.js` `localApiBase` defaulted to dead `:8000` → `:8765`.
+- Scanned clean: no TODO/FIXME, no `shell=True`/`eval`/`pickle` (AST evaluator is allowlisted), no secrets in tracked files (only fake test keys), no bare `except:`, all Python compiles, Android perms minimal (no RECORD_AUDIO), subprocess calls are list-args with timeouts.
+- Conclusion: no critical code defects found beyond the two fixed above; remaining risks are structural (below), not bugs.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

@@ -301,7 +301,7 @@ export async function runMiraiCloudAgent({
   activeThread = null,
   cloudConfig = {},
   brain = 'normal',
-  localApiBase = 'http://127.0.0.1:8000',
+  localApiBase = 'http://127.0.0.1:8765',
   localSearchBase = 'http://127.0.0.1:8765',
   needsWeb = false,
   onStep,
