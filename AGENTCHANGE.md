@@ -162,6 +162,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Why: dispatch executes manifest commands — loopback-only trust was the only gate; now consistent with every other workspace endpoint.
 - Conclusion: backlog item #2 done — 55 unittest + 18 pytest pass.
 
+### 22. OpenCode — Deep-dive backlog #4/#5: requirements completeness + frontend code-splitting
+- Changed `BACKEND/requirements.txt`: added `cachetools>=5.3.0` (imported by mirai_nim.py but unlisted — fresh installs would crash).
+- Changed `UI WORK/src/App.jsx`: lazy-load WorkspaceHub, MiraiBrowserPanel, MiraiCameraMode, MiraiConversationModal (React.lazy + Suspense, mounted only when opened). Separate chunks now: Hub 23KB, Modal 15KB, Camera 9KB, Browser 6KB.
+- Why: first-load bundle shrinks; heavy panels load on demand. Playwright Hub/Riya/installer tests pass against lazy mounts.
+- Conclusion: backlog #4/#5 done — lint/build green, targeted Playwright 3/3.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

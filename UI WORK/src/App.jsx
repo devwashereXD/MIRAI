@@ -1,4 +1,4 @@
-﻿import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+﻿import React, { Suspense, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowUp,
@@ -45,17 +45,17 @@ import {
 import { MeshGradient } from '@paper-design/shaders-react';
 import MiraiOrb from './components/MiraiOrb';
 import NeuralGraph from './components/NeuralGraph';
-import MiraiConversationModal from './components/MiraiConversationModal';
+const MiraiConversationModal = React.lazy(() => import('./components/MiraiConversationModal'));
 import ModelSwitcher from './components/ModelSwitcher';
 import MiraiBootSplash from './components/MiraiBootSplash';
 import WelcomeTour from './components/WelcomeTour';
 import OrbPersonaController from './components/OrbPersonaController';
 import SystemPulse from './components/SystemPulse';
 import CommandPalette from './components/CommandPalette';
-import WorkspaceHub from './components/WorkspaceHub';
+const WorkspaceHub = React.lazy(() => import('./components/WorkspaceHub'));
 import MiraiAgentCursor, { dispatchAgentCursor } from './components/MiraiAgentCursor';
-import MiraiBrowserPanel from './components/MiraiBrowserPanel';
-import MiraiCameraMode from './components/MiraiCameraMode';
+const MiraiBrowserPanel = React.lazy(() => import('./components/MiraiBrowserPanel'));
+const MiraiCameraMode = React.lazy(() => import('./components/MiraiCameraMode'));
 import MicButton from './components/MicButton';
 import { BrainNotesPanel, MemoryPanel, RoutinesPanel, ShortcutsPanel } from './components/MemoryRoutines';
 import { AuroraText, BorderTrail, Magnetic, DecryptScramble } from './components/MotionPrimitives';
@@ -3050,6 +3050,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {hubOpen && (
+        <Suspense fallback={null}>
       <WorkspaceHub
         open={hubOpen}
         tab={hubTab}
@@ -3078,7 +3080,11 @@ export default function App() {
           setCameraOpen(true);
         }}
       />
+        </Suspense>
+      )}
 
+      {browserOpen && (
+        <Suspense fallback={null}>
       <MiraiBrowserPanel
         open={browserOpen}
         initialUrl={browserLaunch.url}
@@ -3090,7 +3096,11 @@ export default function App() {
           setTimeout(() => chatInputRef.current?.focus(), 60);
         }}
       />
+        </Suspense>
+      )}
 
+      {cameraOpen && (
+        <Suspense fallback={null}>
       <MiraiCameraMode
         open={cameraOpen}
         onClose={() => setCameraOpen(false)}
@@ -3099,6 +3109,8 @@ export default function App() {
           void speakMiraiText(text, { persona, apiBase: backendUrl, ttsProvider });
         }}
       />
+        </Suspense>
+      )}
 
       <MiraiAgentCursor enabled={agentCursorEnabled} />
 
@@ -3972,6 +3984,7 @@ export default function App() {
 
       <AnimatePresence>
         {miraiConvOpen && (
+          <Suspense fallback={null}>
           <MiraiConversationModal
             userName={userName}
             theme={theme}
@@ -3992,6 +4005,7 @@ export default function App() {
               try { localStorage.setItem('mirai_tts_provider', v); } catch {}
             }}
           />
+          </Suspense>
         )}
       </AnimatePresence>
     </div>
