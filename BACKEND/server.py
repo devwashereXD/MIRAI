@@ -452,6 +452,14 @@ NIM_BASE_URL = get_nim_base_url()
 
 STATE = MiraiStateStore()
 
+# Inject the live permission checker into the departments router (no circular import).
+try:
+    import routes_departments as _routes_departments
+
+    _routes_departments.PERMISSION_CHECK = lambda name: bool(STATE.permissions.get(name, False))
+except Exception:
+    pass
+
 # ── Live provider key health (LEDs) — updated by gateway hooks + probes ─────
 _PROVIDER_HEALTH_ENV = {
     "nvidia": "NVIDIA_API_KEY",

@@ -152,6 +152,16 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Scanned clean: no TODO/FIXME, no `shell=True`/`eval`/`pickle` (AST evaluator is allowlisted), no secrets in tracked files (only fake test keys), no bare `except:`, all Python compiles, Android perms minimal (no RECORD_AUDIO), subprocess calls are list-args with timeouts.
 - Conclusion: no critical code defects found beyond the two fixed above; remaining risks are structural (below), not bugs.
 
+### 20. OpenCode — Deep-dive backlog #1: delete dead backend modules
+- Deleted `BACKEND/shinkai_composer.py`, `BACKEND/eval_suite.py`, `BACKEND/mirai_desktop.py` — verified zero references before deletion; full suites green after (54 unittest + 18 pytest).
+- Why: dead code is pure risk (confusion, stale imports); the MIRAI Desktop .exe app is unrelated and untouched.
+- Conclusion: backlog item #1 done; departments-router hardening is next in queue.
+
+### 21. OpenCode — Deep-dive backlog #2: departments router permission hardening
+- Changed `BACKEND/routes_departments.py`: `POST /api/vault/sync` and `POST /api/departments/{dept}/dispatch` now require `workspace_read` (friendly 403); checker injected by `BACKEND/server.py` from live STATE (standalone tests unaffected when unset).
+- Why: dispatch executes manifest commands — loopback-only trust was the only gate; now consistent with every other workspace endpoint.
+- Conclusion: backlog item #2 done — 55 unittest + 18 pytest pass.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

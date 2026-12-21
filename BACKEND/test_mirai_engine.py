@@ -765,6 +765,20 @@ class MiraiHarnessTests(unittest.TestCase):
         adb = _asyncio.run(call_builtin_tool("adb_devices"))
         self.assertIn("ok", adb)
 
+    def test_departments_dispatch_requires_workspace_permission(self) -> None:
+        import routes_departments as _rd
+        from unittest.mock import patch as _patch
+
+        with _patch.object(_rd, "PERMISSION_CHECK", lambda name: False):
+            res = self.client.post(
+                "/api/departments/youtube/dispatch",
+                json={"repo_id": "yt_ig_instagrapi", "args": [], "dry_run": True},
+            )
+            self.assertEqual(res.status_code, 403)
+        with _patch.object(_rd, "PERMISSION_CHECK", lambda name: True):
+            res2 = self.client.post("/api/vault/sync")
+            self.assertNotEqual(res2.status_code, 403)
+
     def test_provider_health_gray_without_keys(self) -> None:
         import os
         from unittest.mock import patch as _patch

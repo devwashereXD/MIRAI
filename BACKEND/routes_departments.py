@@ -10,6 +10,19 @@ import vault_sync
 router = APIRouter()
 DB = vault_db.DEFAULT_DB
 
+# Injected by server.py at boot: callable(permission_name) -> bool.
+# None (standalone tests) = no check; server runtime always sets it.
+PERMISSION_CHECK = None
+
+
+def _workspace_allowed() -> bool:
+    if PERMISSION_CHECK is None:
+        return True
+    try:
+        return bool(PERMISSION_CHECK("workspace_read"))
+    except Exception:
+        return False
+
 
 class DispatchReq(BaseModel):
     repo_id: str
@@ -50,11 +63,15 @@ def api_graph(dept: str | None = None, tag: str | None = None):
 
 @router.post("/api/vault/sync")
 def api_sync():
+    if not _workspace_allowed():
+        raise HTTPException(403, "I need your permission to use your files and memory \u2014 allow it in Settings, then Permissions")
     return vault_sync.sync_vault_to_db()
 
 
 @router.post("/api/departments/{dept}/dispatch")
 def api_dispatch(dept: str, req: DispatchReq):
+    if not _workspace_allowed():
+        raise HTTPException(403, "I need your permission to use your files and memory \u2014 allow it in Settings, then Permissions")
     try:
         return dr.dispatch_repo(req.repo_id, req.args, req.approval_id, DB, req.dry_run)
     except PermissionError as e:
