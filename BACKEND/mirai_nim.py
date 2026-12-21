@@ -202,11 +202,12 @@ def clean_model_output(text: str) -> str:
 class NvidiaNimGateway:
     """Async OpenAI-compatible NVIDIA NIM client with automatic model fallback."""
 
-    _MANUAL_PROVIDERS = ("nvidia", "openrouter", "gemini", "auto")
+    _MANUAL_PROVIDERS = ("nvidia", "openrouter", "gemini", "auto", "omniroute")
     _PROVIDER_KEY_ENVS = {
         "nvidia": ("NVIDIA_API_KEY", "NVIDIA_NIM_API_KEY"),
         "openrouter": ("OPENROUTER_API_KEY",),
         "gemini": ("GEMINI_API_KEY",),
+        "omniroute": ("OMNIROUTE_API_KEY",),
     }
 
     def __init__(self, base_url: Optional[str] = None) -> None:
@@ -277,6 +278,11 @@ class NvidiaNimGateway:
             )
         if provider == "gemini":
             return "https://generativelanguage.googleapis.com/v1beta/openai"
+        if provider == "omniroute":
+            return (
+                os.getenv("OMNIROUTE_BASE_URL", "http://127.0.0.1:20128/v1").strip().rstrip("/")
+                or "http://127.0.0.1:20128/v1"
+            )
         return self.base_url
 
     def _provider_key(self, provider: str) -> str:
@@ -355,6 +361,30 @@ class NvidiaNimGateway:
                                 gemini_free.append(mid)
             except Exception:
                 gemini_free = []
+        omni_models: list[str] = []
+        omni_key = self._provider_key("omniroute")
+        if omni_key:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    res = await client.get(
+                        f"{self._provider_base('omniroute')}/models",
+                        headers={"Authorization": f"Bearer {omni_key}", "Accept": "application/json"},
+                    )
+                    if res.status_code == 200:
+                        for item in res.json().get("data") or []:
+                            if not isinstance(item, dict) or not item.get("id"):
+                                continue
+                            pricing = item.get("pricing") or {}
+                            if not (self._zero_price(pricing.get("prompt")) and self._zero_price(pricing.get("completion"))):
+                                continue
+                            low = str(item["id"]).lower()
+                            if any(s in low for s in ("lyria", "tts", "transcri", "image-gen")):
+                                continue
+                            omni_models.append(str(item["id"]))
+                            if len(omni_models) >= 10:
+                                break
+            except Exception:
+                omni_models = []
         or_key = self._provider_key("openrouter")
         or_base = self._provider_base("openrouter")
         try:
@@ -371,7 +401,7 @@ class NvidiaNimGateway:
                             ctx[str(item["id"])] = int(item["context_length"])
         except Exception:
             or_free = []
-        cache.update({"at": _time.monotonic(), "nvidia": nvidia_free, "gemini": gemini_free, "openrouter_free": or_free, "ctx": ctx})
+        cache.update({"at": _time.monotonic(), "nvidia": nvidia_free, "gemini": gemini_free, "openrouter_free": or_free, "omniroute_free": omni_models, "ctx": ctx})
         self._discovering = False
         return cache
 
@@ -386,6 +416,10 @@ class NvidiaNimGateway:
         if g_key:
             for m in (discovered.get("gemini") or [])[:2]:
                 attempts.append(("gemini", self._provider_base("gemini"), g_key, m))
+        omni_key = self._provider_key("omniroute")
+        if omni_key:
+            for m in (discovered.get("omniroute_free") or [])[:2]:
+                attempts.append(("omniroute", self._provider_base("omniroute"), omni_key, m))
         or_key = self._provider_key("openrouter")
         if or_key:
             attempts.append(("openrouter", self._provider_base("openrouter"), or_key, "openrouter/free"))

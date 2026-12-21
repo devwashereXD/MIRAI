@@ -465,6 +465,7 @@ _PROVIDER_HEALTH_ENV = {
     "nvidia": "NVIDIA_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "gemini": "GEMINI_API_KEY",
+    "omniroute": "OMNIROUTE_API_KEY",
 }
 _PROVIDER_HEALTH: dict[str, dict] = {
     p: {"led": "gray", "http_status": None, "detail": "Not checked yet.", "updated_at": 0.0}
@@ -1004,6 +1005,35 @@ async def _discover_provider_models(force: bool = False) -> dict:
                             break
         except Exception:
             gemini_models = []
+    omniroute_models: list[dict] = []
+    omni_key = os.getenv("OMNIROUTE_API_KEY", "").strip()
+    if omni_key:
+        try:
+            import httpx
+
+            omni_base = os.getenv("OMNIROUTE_BASE_URL", "http://127.0.0.1:20128/v1").strip().rstrip("/")
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                res = await client.get(
+                    f"{omni_base}/models",
+                    headers={"Authorization": f"Bearer {omni_key}", "Accept": "application/json"},
+                )
+                if res.status_code == 200:
+                    for item in res.json().get("data") or []:
+                        if not isinstance(item, dict) or not item.get("id"):
+                            continue
+                        pricing = item.get("pricing") or {}
+                        if not (_is_zero_price(pricing.get("prompt")) and _is_zero_price(pricing.get("completion"))):
+                            continue
+                        low = str(item["id"]).lower()
+                        if any(s in low for s in ("lyria", "tts", "transcri")):
+                            continue
+                        omniroute_models.append(
+                            {"id": str(item["id"]), "context_window": item.get("context_length")}
+                        )
+                        if len(omniroute_models) >= 50:
+                            break
+        except Exception:
+            omniroute_models = []
     _MODEL_DISCOVERY_CACHE.update(
         {
             "at": now,
@@ -1011,6 +1041,7 @@ async def _discover_provider_models(force: bool = False) -> dict:
             "gemini_models": gemini_models,
             "openrouter_rich": openrouter_rich,
             "gemini_ctx": gemini_ctx,
+            "omniroute_models": omniroute_models,
         }
     )
     return _MODEL_DISCOVERY_CACHE
@@ -1076,6 +1107,17 @@ def _build_providers_payload(live: list, discovered: dict) -> list[dict]:
         {"id": "nvidia", "label": "NVIDIA NIM", "active": bool(live), "models_count": len(live), "models": nv_models},
         {"id": "openrouter", "label": "OpenRouter (Free)", "active": bool(os.getenv("OPENROUTER_API_KEY", "").strip()), "models_count": len(or_models), "models": or_models},
         {"id": "gemini", "label": "Google Gemini", "active": bool(os.getenv("GEMINI_API_KEY", "").strip()), "models_count": len(gemini_models), "models": g_models},
+        {
+            "id": "omniroute",
+            "label": "OmniRoute (Free)",
+            "active": bool(os.getenv("OMNIROUTE_API_KEY", "").strip()),
+            "models_count": len(discovered.get("omniroute_models") or []),
+            "models": [
+                _rich_model(str(m.get("id")), "omniroute", "verified_free", ctx=m.get("context_window"))
+                for m in (discovered.get("omniroute_models") or [])
+                if isinstance(m, dict) and m.get("id")
+            ],
+        },
     ]
 
 
@@ -1166,6 +1208,12 @@ async def _probe_provider_health(force: bool = False) -> dict:
         probes.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/models", {"x-goog-api-key": g_key}))
     else:
         _note_provider_result("gemini", 0)
+    omni_key = os.getenv("OMNIROUTE_API_KEY", "").strip()
+    if omni_key:
+        omni_base = os.getenv("OMNIROUTE_BASE_URL", "http://127.0.0.1:20128/v1").strip().rstrip("/")
+        probes.append(("omniroute", f"{omni_base}/models", {"Authorization": f"Bearer {omni_key}"}))
+    else:
+        _note_provider_result("omniroute", 0)
     async def _probe_one(client, prov_url_headers):
         prov, url, headers = prov_url_headers
         try:

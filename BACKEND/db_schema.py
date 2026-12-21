@@ -77,6 +77,18 @@ DEFAULT_PROVIDERS = [
         "is_default": 0,
         "enabled": 1 if _env_enabled("ENABLE_GEMINI") else 0,
     },
+    {
+        # Local OmniRoute gateway key (not a provider key; providers stay inside OmniRoute).
+        "id": "p_omniroute",
+        "name": "omniroute",
+        "kind": "openai-compatible",
+        "base_url": os.getenv("OMNIROUTE_BASE_URL", "http://127.0.0.1:20128/v1").strip().rstrip("/")
+        or "http://127.0.0.1:20128/v1",
+        "model": "",
+        "api_key_env": "OMNIROUTE_API_KEY",
+        "is_default": 0,
+        "enabled": 1 if _env_enabled("ENABLE_OMNIROUTE") else 0,
+    },
 ]
 
 

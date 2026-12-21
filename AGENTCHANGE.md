@@ -174,6 +174,15 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Also: `.gitignore` now covers SQLite WAL sidecars (`mirai.db-shm/-wal`) and generated `BACKEND/nim_eval_ranking.json`.
 - Conclusion: deletion corrected before any exe build ran; lesson logged — grep build configs, not just imports, before calling code dead.
 
+### 24. OpenCode — OmniRoute integration (free-tier only, per Vasu video + instruction)
+- Installed OmniRoute 3.8.55 to `D:\omniroute` (C: was full — freed 6.5GB npm cache; cache/prefix redirected to D:). Server running on :20128.
+- Connected ONLY the 3 free providers (nvidia, gemini, openrouter) via CLI setup; all provider tests pass. Created MIRAI access key via OmniRoute auth API; saved as `OMNIROUTE_API_KEY` in `BACKEND/.env` (never printed/committed). Admin password stored in `BACKEND/.env` as `OMNIROUTE_ADMIN_PASSWORD`.
+- Changed `BACKEND/mirai_nim.py`: `omniroute` manual provider + auto:free chain tier (zero-priced OmniRoute models before `openrouter/free`).
+- Changed `BACKEND/server.py`: discovery lists OmniRoute zero-priced models (37 live), health LED probe for omniroute.
+- Changed `BACKEND/db_schema.py`: omniroute provider registered.
+- Why: video recipe = free-tier filter → connect providers → combos/fallback. MIRAI does its own failover, so explicit free models are selected (no opaque auto combos; zero-cost guard intact).
+- Conclusion: OmniRoute routing verified live — manual selection answered via `provider_used=omniroute`; 55 unittest green.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
