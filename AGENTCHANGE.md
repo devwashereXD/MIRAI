@@ -183,6 +183,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Why: video recipe = free-tier filter → connect providers → combos/fallback. MIRAI does its own failover, so explicit free models are selected (no opaque auto combos; zero-cost guard intact).
 - Conclusion: OmniRoute routing verified live — manual selection answered via `provider_used=omniroute`; 55 unittest green.
 
+### 25. OpenCode — OmniRoute UI wiring + hidden process
+- Changed `UI WORK/src/components/ModelSwitcher.jsx`: LED strip + provider badges include OmniRoute (data-driven groups from `/api/nim/models` already rendered it; strip was hard-coded to 3 providers).
+- Ops: OmniRoute server relaunched hidden/detached (no console window; logs to `D:\omniroute\server-*.log`), verified direct `/v1/models` 200 (1075 models) and MIRAI health LED green.
+- Deployed latest frontend to Pages (deployment 6e8fc081).
+- Conclusion: OmniRoute fully wired (discovery, routing, health, UI) and running invisibly in the background.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

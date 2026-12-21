@@ -3,7 +3,7 @@ import { RefreshCw, Star, Info } from 'lucide-react';
 import { resolveBackendBase } from '../services/miraiApiBase';
 
 const LED_COLORS = { green: '#22c55e', amber: '#f59e0b', red: '#ef4444', gray: '#6b7280' };
-const PROVIDER_SHORT = { nvidia: 'NV', openrouter: 'OR', gemini: 'GM' };
+const PROVIDER_SHORT = { nvidia: 'NV', openrouter: 'OR', gemini: 'GM', omniroute: 'OM' };
 
 function fmtWin(n) {
   if (!n) return '—';
@@ -134,10 +134,10 @@ export default function ModelSwitcher({ apiBase, kind = 'chat', value = '', onCh
   return (
     <div className="model-switcher">
       <div className="model-provider-pills" aria-label="Provider health">
-        {['nvidia', 'openrouter', 'gemini'].map((pid) => (
+        {['nvidia', 'openrouter', 'gemini', 'omniroute'].map((pid) => (
           <span key={pid} className="model-status-chip" title={health[pid]?.detail || ''}>
             <span style={{ color: LED_COLORS[health[pid]?.led] || LED_COLORS.gray }}>●</span>{' '}
-            {pid === 'nvidia' ? 'NVIDIA' : pid === 'openrouter' ? 'OpenRouter' : 'Gemini'}
+            {pid === 'nvidia' ? 'NVIDIA' : pid === 'openrouter' ? 'OpenRouter' : pid === 'omniroute' ? 'OmniRoute' : 'Gemini'}
           </span>
         ))}
         <button type="button" className="presetup-chip" onClick={refresh} disabled={loading} title="Refresh models + test keys">
