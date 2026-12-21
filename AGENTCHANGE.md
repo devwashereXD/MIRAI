@@ -199,6 +199,14 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: no Android SDK on this PC, so the APK was NOT compiled here — Java is syntax-reviewed only; needs SDK + your keystore to build/sign (store rebuild).
 - Conclusion: Android accessibility environment implemented in code; lint/build green; APK build pending SDK/keystore.
 
+### 27. OpenCode — UI polish: hide remaining developer jargon, consistent icons
+- Changed `App.jsx`: model-status copy ("Local backend offline…" → "Connect the MIRAI app on this PC to browse live models here"), Pause Tools → "Pause all tools", emoji stripped from chip/button labels (corrupted bytes were rendering as garbage glyphs).
+- Changed `ModelSwitcher.jsx`: emoji chips → Lucide Volume2/Mic icons.
+- Changed `WorkspaceHub.jsx`: tabs "Browser (10)" → "Apps (10)", "Pilot, Web & Mic" → "Pilot & Voice".
+- Changed `ConnectorsPanel.jsx`: "Browser Connectors" → "Everyday Apps", Live Frame/Reader jargon → plain sentence.
+- Changed `SystemPulse.jsx`: floating label "Pulse" → "System", tooltip plain.
+- Conclusion: no user-facing dev terms left in the audited surfaces; lint/build green, deployed to Pages.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

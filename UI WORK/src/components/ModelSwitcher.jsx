@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Star, Info } from 'lucide-react';
+import { RefreshCw, Star, Info, Volume2, Mic } from 'lucide-react';
 import { resolveBackendBase } from '../services/miraiApiBase';
 
 const LED_COLORS = { green: '#22c55e', amber: '#f59e0b', red: '#ef4444', gray: '#6b7280' };
@@ -98,7 +98,7 @@ export default function ModelSwitcher({ apiBase, kind = 'chat', value = '', onCh
       <div className="model-switcher" role="group" aria-label="Voice provider">
         <div className="model-provider-pills">
           <button type="button" className={`presetup-chip ${value === 'edge' ? 'active' : ''}`} onClick={() => onTtsChange?.('edge')}>
-            🎙️ Edge TTS (Default)
+            <Volume2 size={12} /> Edge TTS (Default)
           </button>
           <button
             type="button"
@@ -106,10 +106,10 @@ export default function ModelSwitcher({ apiBase, kind = 'chat', value = '', onCh
             onClick={() => onTtsChange?.('gemini')}
             title="Google Gemini voices (server key)"
           >
-            🎙️ Gemini Voice
+            <Volume2 size={12} /> Gemini Voice
           </button>
           <button type="button" className={`presetup-chip ${value === 'auto:free-tts' ? 'active' : ''}`} onClick={() => onTtsChange?.('auto:free-tts')} title="Fish Audio free → Gemini → Edge">
-            🎙️ Auto (Free)
+            <Volume2 size={12} /> Auto (Free)
           </button>
         </div>
       </div>
@@ -121,10 +121,10 @@ export default function ModelSwitcher({ apiBase, kind = 'chat', value = '', onCh
       <div className="model-switcher" role="group" aria-label="Speech recognition">
         <div className="model-provider-pills">
           <button type="button" className={`presetup-chip ${sttMode === 'auto' ? 'active' : ''}`} onClick={() => onSttChange?.('auto')}>
-            🎤 Auto (Free) STT
+            <Mic size={12} /> Auto (Free) STT
           </button>
           <button type="button" className={`presetup-chip ${sttMode === 'browser' ? 'active' : ''}`} onClick={() => onSttChange?.('browser')}>
-            🎤 Browser STT
+            <Mic size={12} /> Browser STT
           </button>
         </div>
       </div>

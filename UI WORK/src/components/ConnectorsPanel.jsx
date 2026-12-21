@@ -166,9 +166,9 @@ export default function ConnectorsPanel({
       <section className="settings-section-card" aria-label="10 browser connectors">
         <div className="mr-row">
           <div>
-            <div className="sidebar-section-label">Browser Connectors ({BROWSER_CONNECTORS.length})</div>
+            <div className="sidebar-section-label">Everyday Apps ({BROWSER_CONNECTORS.length})</div>
             <p className="install-hint">
-              Everyday web apps you actually use. Live Frame opens inside MIRAI; auth/blocked sites open in Reader or a new tab.
+              These open right inside MIRAI — some sites open in a new tab instead.
             </p>
           </div>
         </div>
@@ -227,7 +227,7 @@ export default function ConnectorsPanel({
         <div className="mr-row">
           <div>
             <div className="sidebar-section-label">
-              {showAllConnectors ? `All Connectors (${activeCount} / ${CONNECTOR_CATALOG.length})` : 'Connectors Hidden'}
+              {showAllConnectors ? `All apps (${activeCount} / ${CONNECTOR_CATALOG.length})` : 'More apps hidden'}
             </div>
             <p className="install-hint">
               {showAllConnectors

@@ -169,10 +169,10 @@ export default function SystemPulse({ floating = false, apiBase }) {
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
           aria-label="Toggle system pulse details"
-          title="System Pulse — click to expand/collapse"
+          title="System status — tap to show or hide"
         >
           <Activity size={13} className={health ? 'pulse-activity-icon' : ''} />
-          <span>Pulse</span>
+          <span>System</span>
           {floating && !expanded && (
             <svg className="ecg-line ecg-inline" viewBox="0 0 200 24" preserveAspectRatio="none" aria-hidden="true">
               <polyline className="ecg-base" points={ecgPoints} />

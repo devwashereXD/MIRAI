@@ -1296,10 +1296,10 @@ export default function App() {
       setModelStatus(
         data.available_count > 0
           ? `${data.available_count} live NVIDIA models loaded.`
-          : 'Using default role routing (offline or no key).'
+          : 'Showing built-in models (Auto). Connect the PC app for the live list.'
       );
     } catch {
-      setModelStatus('Local backend offline â€” start backend to browse live models.');
+      setModelStatus('Connect the MIRAI app on this PC to browse live models here.');
     }
   }, [backendUrl, cloudConfig.mode]);
 
@@ -2165,7 +2165,7 @@ export default function App() {
               }}
               title="Save this chat to your Obsidian vault as .md"
             >
-              💾 Backup .md
+              Backup .md
             </button>
             )}
             <button
@@ -2284,7 +2284,7 @@ export default function App() {
               hint: selectedModel === mId ? 'Active' : 'NIM',
               onSelect: () => switchModel(mId),
             })),
-            { id: 'kill-switch', group: 'AI & Brain', label: killSwitch ? 'Resume Tools (Clear Kill Switch)' : 'Pause Tools (Kill Switch)', hint: 'Safety', onSelect: toggleKillSwitch },
+            { id: 'kill-switch', group: 'AI & Brain', label: killSwitch ? 'Resume tools' : 'Pause all tools', hint: 'Safety', onSelect: toggleKillSwitch },
             {
               id: 'orb-cycle',
               group: 'Appearance',
@@ -3496,7 +3496,7 @@ export default function App() {
                             try { localStorage.setItem('mirai_tts_provider', 'edge'); } catch {}
                           }}
                         >
-                          ðŸŽ™ï¸ Edge TTS (Default)
+                          ðEdge TTS (Default)
                         </button>
                         <button
                           type="button"
@@ -3508,7 +3508,7 @@ export default function App() {
                             try { localStorage.setItem('mirai_tts_provider', 'gemini'); } catch {}
                           }}
                         >
-                          ðŸŽ™ï¸ Gemini Voice
+                          ðGemini Voice
                         </button>
                         <button
                           type="button"
@@ -3519,7 +3519,7 @@ export default function App() {
                           }}
                           title="Free chain: Fish Audio → Gemini → Edge"
                         >
-                          🎙️ Auto (Free)
+                          Auto (Free)
                         </button>
                       </div>
                       {modelStatus && <div className="fusion-maker-note" role="status">{modelStatus}</div>}
@@ -3584,7 +3584,7 @@ export default function App() {
                                   }
                                 }}
                               >
-                                📱 Start Pairing (120s code)
+                                Start Pairing (2-min code)
                               </button>
                               <button
                                 type="button"
@@ -3597,7 +3597,7 @@ export default function App() {
                                   } catch {}
                                 }}
                               >
-                                ☰ Devices
+                                Devices
                               </button>
                             </div>
                             {pairInfo && (
@@ -3652,9 +3652,9 @@ export default function App() {
                           aria-label="Knowledge source URL"
                         />
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button type="button" className="presetup-chip" onClick={dumpKnowledge}>💾 Save Dump</button>
-                          <button type="button" className="presetup-chip" onClick={synthesizeKnowledge} title="Summarize with Gemma 4 (free)">🧠 Synthesize with Gemma 4</button>
-                          <button type="button" className="presetup-chip" onClick={loadKnowledgeItems}>☰ My Items</button>
+                          <button type="button" className="presetup-chip" onClick={dumpKnowledge}>Save Dump</button>
+                          <button type="button" className="presetup-chip" onClick={synthesizeKnowledge} title="Summarize with Gemma 4 (free)">Synthesize with Gemma 4</button>
+                          <button type="button" className="presetup-chip" onClick={loadKnowledgeItems}>My Items</button>
                         </div>
                         {knowledgeItems.length > 0 && (
                           <div className="install-hint" style={{ marginTop: 6 }}>
@@ -3665,7 +3665,7 @@ export default function App() {
                         )}
                         {features.self_improvement && (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                            <button type="button" className="presetup-chip" onClick={runReflectionNow}>🔁 Run Reflection Now</button>
+                            <button type="button" className="presetup-chip" onClick={runReflectionNow}>Run Reflection Now</button>
                           </div>
                         )}
                         <details style={{ marginTop: 8 }}>
@@ -3709,7 +3709,7 @@ export default function App() {
                     onClick={toggleKillSwitch}
                   >
                     <ShieldAlert size={13} />
-                    <span>{killSwitch ? 'Paused (Resume)' : 'Pause Tools'}</span>
+                    <span>{killSwitch ? 'Paused — tap to resume' : 'Pause all tools'}</span>
                   </button>
                 </div>
 

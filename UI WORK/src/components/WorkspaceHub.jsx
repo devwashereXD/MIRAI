@@ -26,11 +26,11 @@ import { resolveBackendBase } from '../services/miraiApiBase';
 
 const HUB_TABS = [
   { id: 'overview', label: 'Overview', icon: Activity },
-  { id: 'connectors', label: 'Browser (10)', icon: Globe },
+  { id: 'connectors', label: 'Apps (10)', icon: Globe },
   { id: 'skill_studio', label: 'Skill Studio', icon: Sparkles },
   { id: 'vision', label: 'Screen Vision', icon: Eye },
   { id: 'agents', label: 'Agents & Autonomy', icon: Bot },
-  { id: 'device', label: 'Pilot, Web & Mic', icon: MousePointerClick },
+  { id: 'device', label: 'Pilot & Voice', icon: MousePointerClick },
   { id: 'vault', label: 'Skills & Vault', icon: FolderGit2 },
 ];
 
