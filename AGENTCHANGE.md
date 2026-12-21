@@ -223,6 +223,11 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - 360px guard: settings nav horizontal scroll, capped panels at small widths.
 - Conclusion: Phase 3 UI complete — lint/build green.
 
+### 30. OpenCode — Surgical Phase 4 verification + Phase 3 test updates
+- Changed `tests/mirai.spec.js`: selectors updated for retabbed Settings (Brain & Keys), renamed tabs (Pilot & Voice), and plain Pause labels; permissions flow now scrolls to the section (single-scroll stack retained).
+- Verified: 59 unittest + 18 pytest + Playwright Chromium 15/15, lint/build green, live smoke (health/providers/settings 200), idle backend RAM ~30MB.
+- Conclusion: surgical audit complete — Phases 1–4 done; remaining manual items are hardware/store only (see final report).
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

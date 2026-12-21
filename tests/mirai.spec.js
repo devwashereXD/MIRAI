@@ -294,19 +294,19 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.getByRole('button', { name: 'Kawaii', exact: true }).click()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('mirai_persona'))).toBe('kawaii')
 
-    await page.getByRole('button', { name: 'AI & connection', exact: true }).click()
+    await page.getByRole('button', { name: 'Brain & Keys', exact: true }).click()
     await expect(page.locator('#settings-connection')).toBeInViewport()
-    await page.getByRole('button', { name: 'Permissions', exact: true }).click()
+    await page.evaluate(() => document.getElementById('settings-permissions')?.scrollIntoView({ block: 'center' }))
     const deviceRow = page.locator('.gateway-row').filter({ hasText: 'Device Control' })
     await expect(deviceRow.getByRole('button', { name: 'Disabled' })).toBeVisible()
     await deviceRow.getByRole('button', { name: 'Disabled' }).click()
     await expect(deviceRow.getByRole('button', { name: 'Enabled' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'AI & connection', exact: true }).click()
-    await page.getByRole('button', { name: 'Pause Tools' }).click()
-    await expect(page.getByRole('button', { name: 'Paused (Resume)' })).toBeVisible()
-    await page.getByRole('button', { name: 'Paused (Resume)' }).click()
-    await expect(page.getByRole('button', { name: 'Pause Tools' })).toBeVisible()
+    await page.getByRole('button', { name: 'Brain & Keys', exact: true }).click()
+    await page.getByRole('button', { name: 'Pause all tools' }).click()
+    await expect(page.getByRole('button', { name: 'Paused — tap to resume' })).toBeVisible()
+    await page.getByRole('button', { name: 'Paused — tap to resume' }).click()
+    await expect(page.getByRole('button', { name: 'Pause all tools' })).toBeVisible()
     await page.getByRole('button', { name: 'Close settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toHaveCount(0)
   })
@@ -320,7 +320,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     page.on('pageerror', (error) => pageErrors.push(error.message))
     for (let index = 0; index < 20; index += 1) {
       await page.getByRole('button', { name: 'Open settings' }).click()
-      await page.getByRole('button', { name: 'AI & connection', exact: true }).click()
+      await page.getByRole('button', { name: 'Brain & Keys', exact: true }).click()
       await page.getByRole('button', { name: 'Close settings' }).click()
     }
     await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible()
@@ -344,7 +344,7 @@ test.describe('MIRAI browser harness smoke tests', () => {
     await page.getByRole('button', { name: 'Open workspace hub' }).click()
     const hubDialog = page.getByRole('dialog', { name: 'Workspace Hub' })
     await expect(hubDialog).toBeVisible()
-    for (const tabLabel of ['Overview', 'Screen Vision', 'Agents & Autonomy', 'Pilot, Web & Mic', 'Skills & Vault']) {
+    for (const tabLabel of ['Overview', 'Screen Vision', 'Agents & Autonomy', 'Pilot & Voice', 'Skills & Vault']) {
       await hubDialog.getByRole('button', { name: tabLabel }).click()
     }
     await page.getByRole('button', { name: 'Close workspace hub' }).click()
