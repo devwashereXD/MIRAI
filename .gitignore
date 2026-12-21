@@ -48,3 +48,8 @@ blob-report/
 *.njsproj
 *.sln
 *.sw?
+
+# SQLite WAL sidecars + generated eval ranking (runtime artifacts)
+mirai.db-shm
+mirai.db-wal
+BACKEND/nim_eval_ranking.json

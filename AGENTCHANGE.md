@@ -168,6 +168,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Why: first-load bundle shrinks; heavy panels load on demand. Playwright Hub/Riya/installer tests pass against lazy mounts.
 - Conclusion: backlog #4/#5 done — lint/build green, targeted Playwright 3/3.
 
+### 23. OpenCode — Correction: mirai_desktop.py restored (it is the EXE entry point, not dead code)
+- Found by full re-check: `BACKEND/mirai_desktop.py` is the PyInstaller entry script (`MIRAI-Windows.spec:5`) copied by `.github/workflows/build-windows-exe.yml:51`. My §20 deletion would have broken the Windows exe build.
+- Restored the file verbatim from `a8322d8`; verified it imports cleanly. `shinkai_composer.py`/`eval_suite.py` remain deleted (docs-only references).
+- Also: `.gitignore` now covers SQLite WAL sidecars (`mirai.db-shm/-wal`) and generated `BACKEND/nim_eval_ranking.json`.
+- Conclusion: deletion corrected before any exe build ran; lesson logged — grep build configs, not just imports, before calling code dead.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
