@@ -55,6 +55,39 @@ def get_approval(approval_id: str, db_path: str = DEFAULT_DB) -> dict | None:
     return dict(r) if r else None
 
 
+BLOCKED_PATTERNS = (
+    "format ",
+    "del /",
+    "erase ",
+    "rmdir /s",
+    "rm -rf",
+    "rd /s",
+    "diskpart",
+    "bcdedit",
+    "reg delete",
+    ".env",
+    "kill-switch",
+    "kill_switch",
+    "mirai.db",
+    "os._exit",
+    "shutdown",
+)
+
+
+def is_blocked_action(action: str, payload: dict | None = None) -> bool:
+    """Hard-reject list (Phase 6): destructive/secret actions are never approvable."""
+    haystack = f"{action or ''} {json.dumps(payload or {})}".lower()
+    return any(pat in haystack for pat in BLOCKED_PATTERNS)
+
+
+def list_pending(db_path: str = DEFAULT_DB) -> list[dict]:
+    init_gate_db(db_path)
+    with sqlite3.connect(db_path) as c:
+        c.row_factory = sqlite3.Row
+        rows = c.execute("SELECT * FROM approvals WHERE status='pending' ORDER BY created_at").fetchall()
+    return [dict(r) for r in rows]
+
+
 def assert_approved(approval_id: str | None, db_path: str = DEFAULT_DB) -> bool:
     rec = get_approval(approval_id, db_path) if approval_id else None
     if not rec or rec.get("status") != "approved":

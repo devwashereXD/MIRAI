@@ -118,6 +118,16 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Honest limit: browser SpeechRecognition continuous listening is best-effort (browsers throttle it); openWakeWord remains optional/lazy (not installed).
 - Conclusion: Phase 7 complete — 50 unittest + 18 pytest pass, defaults verified OFF.
 
+### 16. OpenCode — Phase 6: pairing, MCP hub, autonomy policy, graceful kill (autonomous run, Vasu away)
+- Changed `BACKEND/schema.sql` + `server.py`: `paired_devices` table (SHA-256 token hashes only); pair start (loopback-only, 120s 6-digit code, LAN URL or `MIRAI_TUNNEL_URL`), complete (single-use code → token once), list/revoke; additive Bearer device-token auth in `BackendAccessMiddleware` (loopback/MIRAI_API_TOKEN behavior unchanged).
+- Changed `BACKEND/mirai_mcp.py` (new) + `BACKEND/mcp_servers.json`: lean stdlib JSON-RPC stdio client (lazy, zero boot cost) + built-in network/ADB diagnostics; `GET /api/mcp/servers`, `POST /api/mcp/refresh` (feature-gated).
+- Changed `BACKEND/gate.py`: `BLOCKED` hard-reject list (destructive/secret actions), `list_pending`; enforced in `/api/device` and the shared device executor. Tool loop capped at 6 turns (`mirai_intelligence.py`). `POST /api/actions/{id}/cancel` cancels pending writes.
+- Changed `BACKEND/server.py`: `POST /api/kill` graceful halt (rejects pending approvals, stops wake word, sets kill-switch) + loopback-only clean shutdown via SIGTERM (NO `os._exit` — per Vasu decision).
+- Changed frontend: crimson KILL SWITCH in header + Riya footer, 5s auto-write countdown banner with CANCEL (only when `feature.auto_write_5s` ON), pairing card in Settings (visible only when `feature.multi_device` ON), paired-URL tier in `miraiApiBase.js`.
+- Why: every Phase 6 power ships behind its Phase 7 flag (default OFF); middleware change is strictly additive.
+- Honest limit: pairing tested via API unit flow, not a second physical device; MCP external servers untested (none configured — builtin toolset verified).
+- Conclusion: Phase 6 complete — 54 unittest + 18 pytest pass, lint/build green.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

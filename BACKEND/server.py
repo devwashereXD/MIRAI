@@ -4,6 +4,10 @@ import ipaddress
 import json
 import os
 import sys
+import hashlib
+import secrets
+import signal
+import socket
 import threading
 import time
 from datetime import datetime
@@ -11,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Response, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -129,6 +133,53 @@ class RequestBodyLimitMiddleware:
         await send({"type": "http.response.body", "body": payload, "more_body": False})
 
 
+def _paired_devices_db() -> str:
+    return str(Path(__file__).resolve().parent / "mirai.db")
+
+
+def _ensure_paired_devices_table(db_path: str | None = None) -> None:
+    import sqlite3
+
+    conn = sqlite3.connect(db_path or _paired_devices_db(), timeout=10.0)
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS paired_devices ("
+            "id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT 'device',"
+            " token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL,"
+            " last_seen_at INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _device_token_valid(token: str) -> bool:
+    import sqlite3
+
+    if not token:
+        return False
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    try:
+        _ensure_paired_devices_table()
+        conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+        try:
+            row = conn.execute(
+                "SELECT id, last_seen_at FROM paired_devices WHERE token_hash = ? AND revoked = 0",
+                (digest,),
+            ).fetchone()
+            if not row:
+                return False
+            now = int(time.time())
+            if now - int(row[1] or 0) > 60:
+                conn.execute("UPDATE paired_devices SET last_seen_at = ? WHERE id = ?", (now, row[0]))
+                conn.commit()
+            return True
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
 class BackendAccessMiddleware:
     """Keep the API loopback-only unless a server-side bearer token is configured."""
 
@@ -152,17 +203,23 @@ class BackendAccessMiddleware:
         except ValueError:
             pass
 
-        if expected_token:
-            headers = {key.lower(): value for key, value in scope.get("headers", [])}
-            auth_header = headers.get(b"authorization", b"").decode("latin-1").strip()
-            presented_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-            if scope_type == "websocket" and not presented_token:
-                protocols = headers.get(b"sec-websocket-protocol", b"").decode("latin-1").split(",")
-                presented_token = next(
-                    (item.strip()[len("mirai-auth."):] for item in protocols if item.strip().startswith("mirai-auth.")),
-                    "",
-                )
-            authorized = bool(presented_token) and hmac.compare_digest(presented_token, expected_token)
+        # Additive device-token auth (Phase 6): paired devices present a Bearer
+        # token whose SHA-256 hash matches a non-revoked paired_devices row.
+        # Existing MIRAI_API_TOKEN + loopback behavior below is unchanged.
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
+        auth_header = headers.get(b"authorization", b"").decode("latin-1").strip()
+        presented_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        if scope_type == "websocket" and not presented_token:
+            protocols = headers.get(b"sec-websocket-protocol", b"").decode("latin-1").split(",")
+            presented_token = next(
+                (item.strip()[len("mirai-auth."):] for item in protocols if item.strip().startswith("mirai-auth.")),
+                "",
+            )
+        device_authorized = bool(presented_token) and _device_token_valid(presented_token)
+        if expected_token or device_authorized:
+            authorized = device_authorized or (
+                bool(presented_token) and bool(expected_token) and hmac.compare_digest(presented_token, expected_token)
+            )
             if not authorized:
                 await self._deny(scope_type, send, 401, "A valid MIRAI bearer token is required.")
                 return
@@ -1673,6 +1730,196 @@ async def git_analyze_ep(req: GitAnalyzeRequest):
     return await _git_analyze(req.target, req.task)
 
 
+# ── Phase 6: multi-device pairing, MCP hub, action cancel, graceful kill ────
+
+def _request_is_loopback(request: Request) -> bool:
+    try:
+        return ipaddress.ip_address(request.client.host).is_loopback if request.client else False
+    except Exception:
+        return False
+
+
+def _lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except Exception:
+            return "127.0.0.1"
+
+
+_PAIR_CODES: dict[str, float] = {}
+
+
+class PairCompleteRequest(BaseModel):
+    code: str = Field(default="", max_length=12)
+    name: str = Field(default="device", max_length=80)
+
+
+@app.post("/api/devices/pair/start")
+def pair_start_ep(request: Request):
+    gate = _feature_gate("multi_device", "Multi-device pairing")
+    if gate:
+        return gate
+    if not _request_is_loopback(request):
+        return {"ok": False, "error": "Pairing can only start from this computer (loopback)."}
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    _PAIR_CODES[code] = time.monotonic() + 120
+    tunnel = os.getenv("MIRAI_TUNNEL_URL", "").strip().rstrip("/")
+    url = tunnel or f"http://{_lan_ip()}:8765"
+    return {"ok": True, "code": code, "url": url, "expires_in": 120}
+
+
+@app.post("/api/devices/pair/complete")
+def pair_complete_ep(req: PairCompleteRequest):
+    gate = _feature_gate("multi_device", "Multi-device pairing")
+    if gate:
+        return gate
+    code = (req.code or "").strip()
+    expiry = _PAIR_CODES.pop(code, None)
+    if expiry is None or time.monotonic() > expiry:
+        return {"ok": False, "error": "That pairing code is wrong or expired. Start pairing again on the computer."}
+    import sqlite3
+    import uuid
+
+    token = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    device_id = uuid.uuid4().hex[:12]
+    now = int(time.time())
+    _ensure_paired_devices_table()
+    conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+    try:
+        conn.execute(
+            "INSERT INTO paired_devices (id, name, token_hash, created_at, last_seen_at, revoked) VALUES (?,?,?,?,?,0)",
+            (device_id, (req.name or "device")[:80], digest, now, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "device_id": device_id, "token": token}
+
+
+@app.get("/api/devices")
+def list_devices_ep():
+    gate = _feature_gate("multi_device", "Multi-device pairing")
+    if gate:
+        return {**gate, "devices": []}
+    import sqlite3
+
+    _ensure_paired_devices_table()
+    conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT id, name, created_at, last_seen_at, revoked FROM paired_devices ORDER BY created_at DESC"
+        ).fetchall()
+        return {"ok": True, "devices": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/devices/{device_id}/revoke")
+def revoke_device_ep(device_id: str, request: Request):
+    gate = _feature_gate("multi_device", "Multi-device pairing")
+    if gate:
+        return gate
+    if not _request_is_loopback(request):
+        return {"ok": False, "error": "Revoking devices can only be done from this computer."}
+    import sqlite3
+
+    _ensure_paired_devices_table()
+    conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+    try:
+        conn.execute("UPDATE paired_devices SET revoked = 1 WHERE id = ?", (device_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "revoked": device_id}
+
+
+@app.get("/api/mcp/servers")
+async def mcp_servers_ep():
+    gate = _feature_gate("mcp_hub", "MCP hub")
+    if gate:
+        return {**gate, "servers": []}
+    from mirai_mcp import refresh_servers
+
+    return {"ok": True, "servers": await refresh_servers()}
+
+
+@app.post("/api/mcp/refresh")
+async def mcp_refresh_ep():
+    gate = _feature_gate("mcp_hub", "MCP hub")
+    if gate:
+        return {**gate, "servers": []}
+    from mirai_mcp import refresh_servers
+
+    return {"ok": True, "servers": await refresh_servers()}
+
+
+@app.post("/api/actions/{action_id}/cancel")
+def cancel_action_ep(action_id: str):
+    """Cancel a pending write (5s countdown abort / manual cancel). Always safe."""
+    try:
+        from gate import get_approval, resolve_approval
+
+        rec = get_approval(action_id)
+        if rec:
+            resolve_approval(action_id, False)
+            return {"ok": True, "cancelled": action_id, "status": "denied"}
+    except Exception:
+        pass
+    try:
+        result = STATE.resolve_confirmation(action_id, False)
+        return {"ok": True, "cancelled": action_id, "result": result}
+    except Exception as exc:
+        return {"ok": False, "error": f"Could not cancel that action: {type(exc).__name__}"}
+
+
+class KillRequest(BaseModel):
+    shutdown: bool = False
+
+
+@app.post("/api/kill")
+async def kill_ep(req: KillRequest, request: Request, background_tasks: BackgroundTasks):
+    """Graceful halt (any authenticated UI) + optional loopback-only clean shutdown.
+
+    No os._exit: shutdown uses SIGTERM so Uvicorn closes connections and
+    SQLite WAL flushes cleanly.
+    """
+    from mirai_obsidian import internal_log
+
+    STATE.kill_switch = True
+    cancelled = 0
+    try:
+        from gate import list_pending, resolve_approval
+
+        for rec in list_pending():
+            resolve_approval(rec["id"], False)
+            cancelled += 1
+    except Exception:
+        pass
+    try:
+        WAKE_WORD.stop()
+    except Exception:
+        pass
+    internal_log("kill_halt", f"pending_cancelled={cancelled} shutdown={bool(req.shutdown)}")
+    if req.shutdown:
+        if not _request_is_loopback(request):
+            return {"ok": False, "error": "Shutdown can only be requested from this computer.", "halted": True}
+        def _terminate():
+            time.sleep(0.5)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        background_tasks.add_task(_terminate)
+    return {"ok": True, "halted": True, "cancelled_pending": cancelled, "shutdown": bool(req.shutdown)}
+
+
 @app.get("/api/prompt")
 def get_active_prompt():
     return {
@@ -1744,6 +1991,13 @@ def confirm_action(req: ConfirmRequest):
 
 @app.post("/api/device")
 async def device_control(req: DeviceActionRequest):
+    try:
+        from gate import is_blocked_action
+
+        if is_blocked_action(req.action, {"target": req.target}):
+            return {"ok": False, "error": "That action is blocked for safety and can never run."}
+    except Exception:
+        pass
     if STATE.kill_switch and req.action.lower().strip() != "telemetry":
         return {"ok": False, "spoken": "Actions are currently paused."}
     if req.action.lower().strip() == "telemetry":

@@ -1176,6 +1176,13 @@ def run_security_audit(subdir: str = "") -> dict[str, Any]:
 
 def execute_allowlisted_device_action(action: str, target: str = "") -> dict[str, Any]:
     """Shared allowlisted device executor used by both /api/device and /confirm."""
+    try:
+        from gate import is_blocked_action
+
+        if is_blocked_action(action, {"target": target}):
+            return {"ok": False, "error": "That action is blocked for safety and can never run."}
+    except Exception:
+        pass
     act = action.lower().strip()
     tgt = target.lower().strip()
 
@@ -1690,6 +1697,7 @@ async def _run_nim_agent_loop(
     on_token: Optional[Callable[[str], Awaitable[None]]] = None,
 ) -> dict[str, Any]:
     """True multi-turn ReAct tool-calling loop over NVIDIA NIM."""
+    max_turns = max(1, min(int(max_turns or 6), 6))  # Phase 6 bound: MAX_TOOL_TURNS=6
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for m in history[-6:]:
         r = "assistant" if m.get("role") in {"assistant", "ultron"} else "user"

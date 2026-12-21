@@ -367,6 +367,8 @@ export default function App() {
   const [knowledgeText, setKnowledgeText] = useState('');
   const [knowledgeUrl, setKnowledgeUrl] = useState('');
   const [knowledgeItems, setKnowledgeItems] = useState([]);
+  const [pairInfo, setPairInfo] = useState(null);
+  const [pairedDevices, setPairedDevices] = useState([]);
   const [killSwitch, setKillSwitch] = useState(false);
 
   const shellRef = useRef(null);
@@ -1551,6 +1553,44 @@ export default function App() {
     } catch {}
   };
 
+  // Phase 6: 5-second auto-write countdown (only when feature.auto_write_5s is ON)
+  const [countdownLeft, setCountdownLeft] = useState(null);
+  const countdownHandledRef = useRef('');
+  const pendingMsg = (activeThread.messages || []).find((m) => m.pendingConfirmation) || null;
+  const pendingToken = pendingMsg?.pendingConfirmation?.token || '';
+  useEffect(() => {
+    if (!features.auto_write_5s || !pendingMsg || !pendingToken) {
+      setCountdownLeft(null);
+      return undefined;
+    }
+    if (countdownHandledRef.current === pendingToken) return undefined;
+    setCountdownLeft(5);
+    const msgId = pendingMsg.id;
+    const iv = setInterval(() => {
+      setCountdownLeft((n) => {
+        if (n === null) return null;
+        if (n <= 1) {
+          clearInterval(iv);
+          countdownHandledRef.current = pendingToken;
+          handleConfirmToken(msgId, pendingToken, true);
+          return 0;
+        }
+        return n - 1;
+      });
+    }, 1000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [features.auto_write_5s, pendingToken]);
+
+  const cancelPendingWrite = async () => {
+    if (!pendingMsg || !pendingToken) return;
+    countdownHandledRef.current = pendingToken;
+    try {
+      await fetch(`${backendUrl}/api/actions/${encodeURIComponent(pendingToken)}/cancel`, { method: 'POST' });
+    } catch {}
+    handleConfirmToken(pendingMsg.id, pendingToken, false);
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (isGenerating) {
@@ -2093,6 +2133,26 @@ export default function App() {
               💾 Backup .md
             </button>
             )}
+            <button
+              type="button"
+              className="presetup-chip"
+              style={{ borderColor: '#dc2626', color: '#fecaca', background: 'rgba(220,38,38,0.85)', fontWeight: 800 }}
+              title="Stop everything now (graceful halt)"
+              onClick={async () => {
+                stopAudio();
+                setMiraiConvOpen(false);
+                try {
+                  await fetch(`${backendUrl}/api/kill`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({}),
+                  });
+                } catch {}
+                showToast('MIRAI TERMINATED — All active sessions closed');
+              }}
+            >
+              ■ KILL SWITCH
+            </button>
             <button
               type="button"
               className="icon-btn approval-btn"
@@ -2797,6 +2857,23 @@ export default function App() {
               ))}
             </div>
           )}
+          {pendingMsg && features.auto_write_5s && countdownLeft !== null && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+                background: 'rgba(220,38,38,0.18)', border: '1px solid #dc2626', borderRadius: 10,
+                padding: '8px 12px', marginBottom: 8,
+              }}
+            >
+              <span className="install-hint" style={{ color: '#fecaca' }}>
+                ⚠ MIRAI will run: {pendingMsg.pendingConfirmation.tool} {JSON.stringify(pendingMsg.pendingConfirmation.args || {})} in {countdownLeft}s — tap Cancel to stop.
+              </span>
+              <button type="button" className="presetup-chip" style={{ borderColor: '#dc2626', color: '#fecaca' }} onClick={cancelPendingWrite}>
+                ✕ CANCEL
+              </button>
+            </div>
+          )}
           {hasMessages && (
             <div style={{ marginBottom: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -3438,6 +3515,68 @@ export default function App() {
                             <button type="button" className="presetup-chip" onClick={saveWakePhrase}>Save phrase</button>
                           </div>
                         </div>
+                        {features.multi_device && (
+                          <div style={{ marginBottom: 10 }}>
+                            <div className="fusion-maker-head">
+                              <span className="fusion-maker-title">Multi-Device Pairing</span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                              <button
+                                type="button"
+                                className="presetup-chip"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(`${backendUrl}/api/devices/pair/start`, { method: 'POST' });
+                                    const data = await res.json().catch(() => null);
+                                    if (data?.ok) {
+                                      setPairInfo(data);
+                                      try { localStorage.setItem('mirai_paired_url', data.url); } catch {}
+                                    } else showToast(data?.error || 'Pairing could not start.');
+                                  } catch {
+                                    showToast('Pairing failed — is the local backend running?');
+                                  }
+                                }}
+                              >
+                                📱 Start Pairing (120s code)
+                              </button>
+                              <button
+                                type="button"
+                                className="presetup-chip"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(`${backendUrl}/api/devices`);
+                                    const data = await res.json().catch(() => null);
+                                    if (data?.ok) setPairedDevices(data.devices || []);
+                                  } catch {}
+                                }}
+                              >
+                                ☰ Devices
+                              </button>
+                            </div>
+                            {pairInfo && (
+                              <p className="install-hint">
+                                On your phone open <strong>{pairInfo.url}</strong> and enter code <strong>{pairInfo.code}</strong> (expires in 2 minutes).
+                              </p>
+                            )}
+                            {pairedDevices.map((d) => (
+                              <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="install-hint">
+                                <span><span style={{ color: d.revoked ? '#6b7280' : '#22c55e' }}>●</span> {d.name} {d.revoked ? '(revoked)' : ''}</span>
+                                {!d.revoked && (
+                                  <button
+                                    type="button"
+                                    className="presetup-chip"
+                                    onClick={async () => {
+                                      await fetch(`${backendUrl}/api/devices/${d.id}/revoke`, { method: 'POST' }).catch(() => null);
+                                      setPairedDevices((prev) => prev.map((x) => (x.id === d.id ? { ...x, revoked: 1 } : x)));
+                                    }}
+                                  >
+                                    Revoke
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         <div className="fusion-maker-head">
                           <span className="fusion-maker-title">My Knowledge</span>
                         </div>

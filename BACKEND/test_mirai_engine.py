@@ -638,6 +638,128 @@ class MiraiHarnessTests(unittest.TestCase):
             events = self.client.get("/api/wakeword/events").json()
             self.assertGreaterEqual(len(events["events"]), 1)
 
+    def test_blocked_actions_hard_rejected(self) -> None:
+        from gate import is_blocked_action
+
+        self.assertTrue(is_blocked_action("open_app", {"target": "read .env file"}))
+        self.assertTrue(is_blocked_action("shell", {"target": "rm -rf /tmp/x"}))
+        self.assertFalse(is_blocked_action("open_app", {"target": "notepad"}))
+        res = self.client.post("/api/device", json={"action": "open_app", "target": ".env"}).json()
+        self.assertFalse(res["ok"])
+        self.assertIn("blocked for safety", res.get("error") or "")
+
+    def test_pairing_flow_and_revoke(self) -> None:
+        import db_schema
+        from unittest.mock import patch as _patch
+
+        tmp_db = str(Path(self._tmp_dir.name) / "paired.db")
+        db_schema.init_schema(tmp_db)
+        db_schema.set_setting("feature.multi_device", "true", db_path=tmp_db)
+        with _patch.object(db_schema, "DEFAULT_DB", tmp_db), _patch.object(
+            server, "_paired_devices_db", lambda: tmp_db
+        ):
+            started = self.client.post("/api/devices/pair/start").json()
+            self.assertTrue(started["ok"], started)
+            code = started["code"]
+            self.assertEqual(len(code), 6)
+            wrong = self.client.post("/api/devices/pair/complete", json={"code": "000000", "name": "phone"}).json()
+            self.assertFalse(wrong["ok"])
+            paired = self.client.post(
+                "/api/devices/pair/complete", json={"code": code, "name": "phone"}
+            ).json()
+            self.assertTrue(paired["ok"], paired)
+            token = paired["token"]
+            self.assertTrue(server._device_token_valid(token))
+            devices = self.client.get("/api/devices").json()
+            self.assertEqual(len(devices["devices"]), 1)
+            revoked = self.client.post(f"/api/devices/{paired['device_id']}/revoke").json()
+            self.assertTrue(revoked["ok"])
+            self.assertFalse(server._device_token_valid(token))
+
+    def test_kill_graceful_halt_cancels_pending(self) -> None:
+        import gate as _gate
+
+        aid = _gate.require_approval("test", "open_app", {"target": "notepad"})
+        res = self.client.post("/api/kill", json={}).json()
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["halted"])
+        self.assertGreaterEqual(res["cancelled_pending"], 1)
+        self.assertTrue(server.STATE.kill_switch)
+        self.assertEqual((_gate.get_approval(aid) or {}).get("status"), "denied")
+        server.STATE.kill_switch = False
+
+    def test_mcp_builtin_tools(self) -> None:
+        import asyncio as _asyncio
+
+        from mirai_mcp import call_builtin_tool
+
+        info = _asyncio.run(call_builtin_tool("network_info"))
+        self.assertTrue(info["ok"])
+        self.assertIn("lan_ip", info)
+        adb = _asyncio.run(call_builtin_tool("adb_devices"))
+        self.assertIn("ok", adb)
+
+    def test_blocked_actions_hard_rejected(self) -> None:
+        from gate import is_blocked_action
+
+        self.assertTrue(is_blocked_action("open_app", {"target": "read .env file"}))
+        self.assertTrue(is_blocked_action("shell", {"target": "rm -rf /tmp/x"}))
+        self.assertFalse(is_blocked_action("open_app", {"target": "notepad"}))
+        res = self.client.post("/api/device", json={"action": "open_app", "target": ".env"}).json()
+        self.assertFalse(res["ok"])
+        self.assertIn("blocked for safety", res.get("error") or "")
+
+    def test_pairing_flow_and_revoke(self) -> None:
+        import db_schema
+        from unittest.mock import patch as _patch
+
+        tmp_db = str(Path(self._tmp_dir.name) / "paired.db")
+        db_schema.init_schema(tmp_db)
+        db_schema.set_setting("feature.multi_device", "true", db_path=tmp_db)
+        with _patch.object(db_schema, "DEFAULT_DB", tmp_db), _patch.object(
+            server, "_paired_devices_db", lambda: tmp_db
+        ):
+            started = self.client.post("/api/devices/pair/start").json()
+            self.assertTrue(started["ok"], started)
+            code = started["code"]
+            self.assertEqual(len(code), 6)
+            wrong = self.client.post("/api/devices/pair/complete", json={"code": "000000", "name": "phone"}).json()
+            self.assertFalse(wrong["ok"])
+            paired = self.client.post(
+                "/api/devices/pair/complete", json={"code": code, "name": "phone"}
+            ).json()
+            self.assertTrue(paired["ok"], paired)
+            token = paired["token"]
+            self.assertTrue(server._device_token_valid(token))
+            devices = self.client.get("/api/devices").json()
+            self.assertEqual(len(devices["devices"]), 1)
+            revoked = self.client.post(f"/api/devices/{paired['device_id']}/revoke").json()
+            self.assertTrue(revoked["ok"])
+            self.assertFalse(server._device_token_valid(token))
+
+    def test_kill_graceful_halt_cancels_pending(self) -> None:
+        import gate as _gate
+
+        aid = _gate.require_approval("test", "open_app", {"target": "notepad"})
+        res = self.client.post("/api/kill", json={}).json()
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["halted"])
+        self.assertGreaterEqual(res["cancelled_pending"], 1)
+        self.assertTrue(server.STATE.kill_switch)
+        self.assertEqual((_gate.get_approval(aid) or {}).get("status"), "denied")
+        server.STATE.kill_switch = False
+
+    def test_mcp_builtin_tools(self) -> None:
+        import asyncio as _asyncio
+
+        from mirai_mcp import call_builtin_tool
+
+        info = _asyncio.run(call_builtin_tool("network_info"))
+        self.assertTrue(info["ok"])
+        self.assertIn("lan_ip", info)
+        adb = _asyncio.run(call_builtin_tool("adb_devices"))
+        self.assertIn("ok", adb)
+
     def test_provider_health_gray_without_keys(self) -> None:
         import os
         from unittest.mock import patch as _patch

@@ -585,6 +585,25 @@ export default function MiraiConversationModal({
             </button>
           )}
 
+          <button
+            type="button"
+            className="presetup-chip"
+            style={{ borderColor: '#dc2626', color: '#fecaca', background: 'rgba(220,38,38,0.85)', fontWeight: 800, alignSelf: 'center' }}
+            title="Stop everything now (graceful halt)"
+            onClick={async () => {
+              onStopSpeech?.();
+              try {
+                await fetch(`${switcherApiBase}/api/kill`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({}),
+                });
+              } catch {}
+              onClose?.();
+            }}
+          >
+            ■ KILL SWITCH
+          </button>
           <ModelSwitcher apiBase={switcherApiBase} kind="tts" value={ttsProvider} onTtsChange={onTtsProviderChange} />
           <ModelSwitcher
             apiBase={switcherApiBase}

@@ -120,6 +120,19 @@ CREATE TABLE IF NOT EXISTS providers (
 
 CREATE INDEX IF NOT EXISTS idx_providers_default ON providers(is_default);
 
+-- -------------------------------------------------------- paired devices ----
+-- Multi-device pairing: only the SHA-256 hash of a device token is stored.
+CREATE TABLE IF NOT EXISTS paired_devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT 'device',
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL DEFAULT 0,
+    revoked INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_paired_devices_hash ON paired_devices(token_hash);
+
 -- -------------------------------------------------------------- settings ----
 
 CREATE TABLE IF NOT EXISTS settings (
