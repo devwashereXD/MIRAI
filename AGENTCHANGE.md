@@ -214,6 +214,15 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Caught during verification: pragma inserter wedged a helper between a decorator and its function in `routes/studio_agents.py` (422s) — relocated; gate `_conn` self-recursion from replace-all — fixed. Both regression-tested.
 - Conclusion: Phase 2 complete — 59 unittest + 18 pytest pass.
 
+### 29. OpenCode — Voice regression fix + Surgical Phase 3 UI (theme lock, smart autoscroll, settings retab)
+- Voice (your complaint): default STT back to **browser live transcription** (server-auto made words appear only after upload — felt worse); added ChatGPT-style **Hands-free** turn-taking in Riya (mic reopens after she speaks, toggle persisted, default OFF).
+- Bug caught by lint: MicButton `mirai:mic-start` effect sat after a conditional return (hook-order crash risk when mic toggles) — moved above it.
+- Theme (your approved interpretation): blue theme now spec values (`#000000` canvas, `#0a0a0c/#111114` surfaces, `#00d4ff` accent); Kill Switch crimson `#ff2a5f` everywhere; red/fusion themes kept.
+- Smart autoscroll: chat only pins to bottom when already near bottom (scroll-up reading is never yanked).
+- Settings retabbed to spec 4: Brain & Keys / Feature Breaker Box / Devices & Sidecars / System (scroll anchors preserved, deep-links intact).
+- 360px guard: settings nav horizontal scroll, capped panels at small widths.
+- Conclusion: Phase 3 UI complete — lint/build green.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

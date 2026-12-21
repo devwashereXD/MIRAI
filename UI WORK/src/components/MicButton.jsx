@@ -76,6 +76,17 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
     []
   );
 
+  useEffect(() => {
+    const kick = () => {
+      if (!enabled || listening || uploadingRef.current) return;
+      if (sttMode === 'auto' && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) startRecording();
+      else startRecognition();
+    };
+    window.addEventListener('mirai:mic-start', kick);
+    return () => window.removeEventListener('mirai:mic-start', kick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, listening, sttMode]);
+
   if (!enabled) {
     return (
       <button
@@ -190,6 +201,7 @@ export default function MicButton({ enabled, onTranscript, onInterim, onListenin
       startRecognition();
     }
   };
+
 
   const toggle = () => {
     if (uploadingRef.current) return;

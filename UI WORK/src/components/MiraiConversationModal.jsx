@@ -64,8 +64,13 @@ export default function MiraiConversationModal({
   const [listening, setListening] = useState(false);
   const [micPerm, setMicPerm] = useState('unknown');
   const [sttMode, setSttMode] = useState(() => {
-    try { return localStorage.getItem('mirai_stt_mode') || 'auto'; } catch { return 'auto'; }
+    try { return localStorage.getItem('mirai_stt_mode') || 'browser'; } catch { return 'browser'; }
   });
+  const [handsFree, setHandsFree] = useState(() => {
+    try { return localStorage.getItem('mirai_handsfree') === '1'; } catch { return false; }
+  });
+  const handsFreeRef = useRef(handsFree);
+  useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
   const switcherApiBase = resolveBackendBase();
 
   const mountedRef = useRef(true);
@@ -74,6 +79,8 @@ export default function MiraiConversationModal({
   const rateRef = useRef(rateScale);
   const onTurnCbRef = useRef(null);
   const onStopSpeechRef = useRef(null);
+  const micEnabledRef = useRef(micEnabled);
+  useEffect(() => { micEnabledRef.current = micEnabled; }, [micEnabled]);
   const ringBarsRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -167,6 +174,11 @@ export default function MiraiConversationModal({
           if (!mountedRef.current) return;
           setConvPhase('idle');
           setStatusLabel('Ready');
+          if (handsFreeRef.current && micEnabledRef.current) {
+            setTimeout(() => {
+              if (mountedRef.current) window.dispatchEvent(new CustomEvent('mirai:mic-start'));
+            }, 350);
+          }
         },
       });
     },
@@ -588,7 +600,7 @@ export default function MiraiConversationModal({
           <button
             type="button"
             className="presetup-chip"
-            style={{ borderColor: '#dc2626', color: '#fecaca', background: 'rgba(220,38,38,0.85)', fontWeight: 800, alignSelf: 'center' }}
+            style={{ borderColor: '#ff2a5f', color: '#fecaca', background: 'rgba(255,42,95,0.85)', fontWeight: 800, alignSelf: 'center' }}
             title="Stop everything now (graceful halt)"
             onClick={async () => {
               onStopSpeech?.();
@@ -603,6 +615,20 @@ export default function MiraiConversationModal({
             }}
           >
             ■ KILL SWITCH
+          </button>
+          <button
+            type="button"
+            className={`presetup-chip ${handsFree ? 'active' : ''}`}
+            onClick={() => {
+              const next = !handsFree;
+              setHandsFree(next);
+              try { localStorage.setItem('mirai_handsfree', next ? '1' : '0'); } catch {}
+              if (next) window.dispatchEvent(new CustomEvent('mirai:mic-start'));
+            }}
+            title="Hands-free: Riya listens again automatically after she speaks"
+            aria-pressed={handsFree}
+          >
+            🙌 Hands-free {handsFree ? 'ON' : 'OFF'}
           </button>
           <ModelSwitcher apiBase={switcherApiBase} kind="tts" value={ttsProvider} onTtsChange={onTtsProviderChange} />
           <ModelSwitcher

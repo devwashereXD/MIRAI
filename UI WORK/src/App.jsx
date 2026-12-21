@@ -919,8 +919,9 @@ export default function App() {
     ? phase
     : manualVariant;
 
+  const nearBottomRef = useRef(true);
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    if (nearBottomRef.current) chatEndRef.current?.scrollIntoView({ behavior: 'auto' });
   }, [activeThread.messages.length, phase]);
 
   const pointerRafRef = useRef(null);
@@ -2171,7 +2172,7 @@ export default function App() {
             <button
               type="button"
               className="presetup-chip"
-              style={{ borderColor: '#dc2626', color: '#fecaca', background: 'rgba(220,38,38,0.85)', fontWeight: 800 }}
+              style={{ borderColor: '#ff2a5f', color: '#fecaca', background: 'rgba(255,42,95,0.85)', fontWeight: 800 }}
               title="Stop everything now (graceful halt)"
               onClick={async () => {
                 stopAudio();
@@ -2608,6 +2609,7 @@ export default function App() {
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                nearBottomRef.current = distFromBottom <= 120;
                 setShowScrollDown(distFromBottom > 80);
               }}
             >
@@ -2897,14 +2899,14 @@ export default function App() {
               role="alert"
               style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-                background: 'rgba(220,38,38,0.18)', border: '1px solid #dc2626', borderRadius: 10,
+                background: 'rgba(255,42,95,0.18)', border: '1px solid #ff2a5f', borderRadius: 10,
                 padding: '8px 12px', marginBottom: 8,
               }}
             >
               <span className="install-hint" style={{ color: '#fecaca' }}>
                 ⚠ MIRAI will run: {pendingMsg.pendingConfirmation.tool} {JSON.stringify(pendingMsg.pendingConfirmation.args || {})} in {countdownLeft}s — tap Cancel to stop.
               </span>
-              <button type="button" className="presetup-chip" style={{ borderColor: '#dc2626', color: '#fecaca' }} onClick={cancelPendingWrite}>
+              <button type="button" className="presetup-chip" style={{ borderColor: '#ff2a5f', color: '#fecaca' }} onClick={cancelPendingWrite}>
                 ✕ CANCEL
               </button>
             </div>
@@ -2926,7 +2928,7 @@ export default function App() {
                   style={{
                     height: '100%',
                     width: `${ctxMeter.pct}%`,
-                    background: ctxMeter.pct < 70 ? '#38bdf8' : ctxMeter.pct < 90 ? '#f59e0b' : '#dc2626',
+                    background: ctxMeter.pct < 70 ? '#38bdf8' : ctxMeter.pct < 90 ? '#f59e0b' : '#ff2a5f',
                     borderRadius: 2,
                   }}
                 />
@@ -3178,13 +3180,10 @@ export default function App() {
 
               <nav className="settings-section-nav" aria-label="Settings sections">
                 {[
-                  { id: 'look', label: 'Appearance' },
-                  { id: 'connection', label: 'AI & connection' },
-                  { id: 'permissions', label: 'Permissions' },
-                  { id: 'memory', label: 'Memory' },
-                  { id: 'routines', label: 'Routines' },
-                  { id: 'shortcuts', label: 'Shortcuts' },
-                  { id: 'install', label: 'Install' },
+                  { id: 'connection', label: 'Brain & Keys' },
+                  { id: 'breaker', label: 'Feature Breaker Box' },
+                  { id: 'devices', label: 'Devices & Sidecars' },
+                  { id: 'look', label: 'System' },
                 ].map((item) => {
                   const isActive = settingsSection === item.id;
                   return (
@@ -3527,7 +3526,7 @@ export default function App() {
                         <div className="fusion-maker-head">
                           <span className="fusion-maker-title">Feature Controls (all OFF by default)</span>
                         </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10 }}>
+                        <div id="settings-breaker" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10 }}>
                           {[
                             ['wake_word', 'Wake word (“Wake Up MIRAI”)'],
                             ['autonomous_agent', 'Autonomous agent worker'],
@@ -3564,7 +3563,7 @@ export default function App() {
                           </div>
                         </div>
                         {features.multi_device && (
-                          <div style={{ marginBottom: 10 }}>
+                          <div id="settings-devices" style={{ marginBottom: 10 }}>
                             <div className="fusion-maker-head">
                               <span className="fusion-maker-title">Multi-Device Pairing</span>
                             </div>

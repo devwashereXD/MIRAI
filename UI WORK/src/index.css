@@ -20,15 +20,15 @@
 }
 
 .ultron-workspace[data-theme='blue'] {
-  --bg-void: #02050c;
-  --bg-sidebar: rgba(5, 12, 26, 0.74);
-  --surface-card: rgba(6, 15, 32, 0.64);
-  --border-glass: rgba(70, 195, 255, 0.22);
-  --accent-core: #147eff;
-  --accent-bright: #46d6ff;
-  --accent-glow: rgba(45, 185, 255, 0.14);
-  --accent-pill-bg: rgba(22, 136, 255, 0.36);
-  --accent-pill-border: rgba(82, 215, 255, 0.55);
+  --bg-void: #000000;
+  --bg-sidebar: rgba(10, 10, 12, 0.74);
+  --surface-card: rgba(17, 17, 20, 0.64);
+  --border-glass: rgba(0, 212, 255, 0.22);
+  --accent-core: #00d4ff;
+  --accent-bright: #5ee7ff;
+  --accent-glow: rgba(0, 212, 255, 0.14);
+  --accent-pill-bg: rgba(0, 212, 255, 0.36);
+  --accent-pill-border: rgba(0, 212, 255, 0.55);
 }
 
 .ultron-workspace[data-theme='fusion'] {
@@ -5712,4 +5712,13 @@ section[aria-label="Skill Studio"] {
   .attach-btn, .icon-btn, .presetup-chip { min-width: 40px; min-height: 40px; }
   .msg-user-copy { width: 36px; height: 36px; }
   .cloud-field, .glass-input-bar textarea, .glass-input-bar input { font-size: 16px; }
+}
+
+
+/* 360px safety: no horizontal overflow on small Android WebViews */
+@media (max-width: 420px) {
+  .settings-section-nav { overflow-x: auto; flex-wrap: nowrap; }
+  .settings-section-nav .settings-nav-item { white-space: nowrap; flex: 0 0 auto; }
+  .model-provider-pills { flex-wrap: wrap; }
+  .mirai-conv-controls { max-width: 100%; }
 }
