@@ -12,8 +12,24 @@ import uuid
 DEFAULT_DB = "mirai.db"
 
 
+def _conn(db_path: str = DEFAULT_DB):
+    conn = sqlite3.connect(db_path)
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+    return conn
+
+
 def init_gate_db(db_path: str = DEFAULT_DB) -> None:
-    with sqlite3.connect(db_path) as c:
+    with _conn(db_path) as c:
         c.execute(
             "CREATE TABLE IF NOT EXISTS approvals("
             "id TEXT PRIMARY KEY,"
@@ -29,7 +45,7 @@ def init_gate_db(db_path: str = DEFAULT_DB) -> None:
 def require_approval(role: str, action: str, payload: dict, db_path: str = DEFAULT_DB) -> str:
     init_gate_db(db_path)
     aid = uuid.uuid4().hex[:12]
-    with sqlite3.connect(db_path) as c:
+    with _conn(db_path) as c:
         c.execute(
             "INSERT INTO approvals VALUES(?,?,?,?,?,?,NULL)",
             (aid, role, action, json.dumps(payload), "pending", int(time.time())),
@@ -39,7 +55,7 @@ def require_approval(role: str, action: str, payload: dict, db_path: str = DEFAU
 
 def resolve_approval(approval_id: str, approved: bool, db_path: str = DEFAULT_DB) -> dict:
     init_gate_db(db_path)
-    with sqlite3.connect(db_path) as c:
+    with _conn(db_path) as c:
         c.execute(
             "UPDATE approvals SET status=?,resolved_at=? WHERE id=?",
             ("approved" if approved else "denied", int(time.time()), approval_id),
@@ -49,7 +65,7 @@ def resolve_approval(approval_id: str, approved: bool, db_path: str = DEFAULT_DB
 
 def get_approval(approval_id: str, db_path: str = DEFAULT_DB) -> dict | None:
     init_gate_db(db_path)
-    with sqlite3.connect(db_path) as c:
+    with _conn(db_path) as c:
         c.row_factory = sqlite3.Row
         r = c.execute("SELECT * FROM approvals WHERE id=?", (approval_id,)).fetchone()
     return dict(r) if r else None
@@ -82,7 +98,7 @@ def is_blocked_action(action: str, payload: dict | None = None) -> bool:
 
 def list_pending(db_path: str = DEFAULT_DB) -> list[dict]:
     init_gate_db(db_path)
-    with sqlite3.connect(db_path) as c:
+    with _conn(db_path) as c:
         c.row_factory = sqlite3.Row
         rows = c.execute("SELECT * FROM approvals WHERE status='pending' ORDER BY created_at").fetchall()
     return [dict(r) for r in rows]

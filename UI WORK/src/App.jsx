@@ -3539,6 +3539,7 @@ export default function App() {
                             ['skill_creator', 'Skill creator (/skill)'],
                             ['git_analyst', 'Git analyst (/git)'],
                             ['multi_device', 'Multi-device pairing'],
+                            ['omniroute_fallback', 'OmniRoute fallback (local gateway)'],
                           ].map(([key, label]) => (
                             <label key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="install-hint">
                               <span>{label}</span>

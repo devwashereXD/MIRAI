@@ -14,6 +14,20 @@ from typing import Any, Dict, List, Optional, Tuple
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "mirai_brain.db"
 
 
+
+def _apply_pragmas(conn) -> None:
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+
 class MiraiBrainStore:
     """Persistent SQLite WAL + FTS5 memory for nodes, edges, and full-text search."""
 
@@ -29,8 +43,7 @@ class MiraiBrainStore:
     @contextmanager
     def _session(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
+        _apply_pragmas(conn)
         conn.row_factory = sqlite3.Row
         try:
             with conn:

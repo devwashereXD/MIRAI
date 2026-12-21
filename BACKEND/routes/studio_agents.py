@@ -15,9 +15,24 @@ from BACKEND.agents.base import BaseAgent
 router = APIRouter(prefix="/api", tags=["mirai-studio"])
 
 
+def _apply_pragmas(conn) -> None:
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+
+
 # ── Skills endpoint ────────────────────────────────────────────────────
 
 @router.get("/skills")
+
 def list_skills(role: Optional[str] = None):
     """GET /api/skills — optionally filter by ?role=."""
     from BACKEND.agents.base import BaseAgent
@@ -41,6 +56,7 @@ def list_approvals():
     import sqlite3
     db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "_gate.db")
     conn = sqlite3.connect(db_path)
+    _apply_pragmas(conn)
     cur = conn.cursor()
     cur.execute("SELECT id, role, action, status, created_at FROM approvals")
     rows = cur.fetchall()

@@ -59,12 +59,25 @@ CREATE INDEX IF NOT EXISTS idx_tags_tag ON tags(tag);
 """
 
 
-def _connect(db_path: str) -> sqlite3.Connection:
+try:
+    from db_schema import apply_pragmas as _apply_pragmas, begin_immediate as _begin_immediate
+except Exception:  # standalone use
+    def _apply_pragmas(conn):
+        for _s in ("PRAGMA busy_timeout = 5000", "PRAGMA journal_mode = WAL", "PRAGMA synchronous = NORMAL", "PRAGMA wal_autocheckpoint = 1000", "PRAGMA foreign_keys = ON"):
+            conn.execute(_s)
+    def _begin_immediate(conn):
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+        except Exception:
+            pass
+
+def _connect(db_path: str) -> sqlite3.Connection:  # pragmas applied by db_schema helper below
     if db_path != ":memory:":
         parent = os.path.dirname(os.path.abspath(db_path))
         os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=15.0)
     conn.row_factory = sqlite3.Row
+    _apply_pragmas(conn)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA synchronous=NORMAL")
@@ -106,6 +119,7 @@ def upsert_node(
 
     conn = _connect(db_path)
     try:
+        _begin_immediate(conn)
         conn.execute(
             """
             INSERT INTO nodes (id, kind, dept, lane, title, path, body, meta_json, updated_at)

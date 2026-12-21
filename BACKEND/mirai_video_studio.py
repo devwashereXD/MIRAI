@@ -21,9 +21,24 @@ VIDEO_PIPELINE_DIR = r"C:\Users\my pc\Documents\Default Project"
 MAX_CONCURRENT_JOBS = 1
 
 
+
+def _apply_pragmas(conn) -> None:
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+
 def init_studio_db(db_path: str) -> None:
     """Create the video_jobs table if it does not already exist."""
     conn = sqlite3.connect(db_path)
+    _apply_pragmas(conn)
     cur = conn.cursor()
     cur.execute(
         """
@@ -53,6 +68,7 @@ def enqueue_studio_job(
     job_id = f"job_{uuid.uuid4().hex}"
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     conn = sqlite3.connect(db_path)
+    _apply_pragmas(conn)
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO video_jobs (id, project_id, stage, preset, payload_json, status, progress, pid, error_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -94,6 +110,7 @@ def run_next_job(db_path: str, dry_run: bool = False) -> Optional[dict]:
     When dry_run=True, does NOT spawn any subprocess; just marks the job as run.
     """
     conn = sqlite3.connect(db_path)
+    _apply_pragmas(conn)
     cur = conn.cursor()
     cur.execute(
         "SELECT id, project_id, stage, preset, payload_json, status, progress, pid, error_text, created_at, updated_at FROM video_jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1"
@@ -213,6 +230,7 @@ async def stream_job_events(job_id: str, db_path: str) -> AsyncGenerator[dict, N
     for _ in range(60):  # 30 seconds max at 0.5s intervals
         await asyncio.sleep(0.5)
         conn = sqlite3.connect(db_path)
+        _apply_pragmas(conn)
         cur = conn.cursor()
         cur.execute(
             "SELECT status, progress, error_text, updated_at FROM video_jobs WHERE id = ?",

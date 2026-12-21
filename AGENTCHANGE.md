@@ -207,6 +207,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Changed `SystemPulse.jsx`: floating label "Pulse" → "System", tooltip plain.
 - Conclusion: no user-facing dev terms left in the audited surfaces; lint/build green, deployed to Pages.
 
+### 28. OpenCode — Surgical Phase 2: SQLite hardening, failover reorder, health gating
+- Changed all SQLite connection sites (`db_schema`, `vault_db`, `mirai_memory`, `gate`, `mirai_brain_store`, `agents/autonomous`, `mirai_video_studio`, `routes/studio_agents`, `server` paired-device conns): canonical PRAGMA sequence on every connection (busy_timeout=5000, WAL, synchronous=NORMAL, wal_autocheckpoint=1000, foreign_keys=ON); `BEGIN IMMEDIATE` for vault upserts.
+- Changed `BACKEND/mirai_nim.py`: failover order now NVIDIA → Gemini → OpenRouter :free → OmniRoute (only when `feature.omniroute_fallback` ON, new 11th flag, default OFF); OmniRoute attempts use 1.5s connect timeout.
+- Changed `BACKEND/server.py`: health response omits omniroute LED while its flag is OFF; parallel probes.
+- Caught during verification: pragma inserter wedged a helper between a decorator and its function in `routes/studio_agents.py` (422s) — relocated; gate `_conn` self-recursion from replace-all — fixed. Both regression-tested.
+- Conclusion: Phase 2 complete — 59 unittest + 18 pytest pass.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

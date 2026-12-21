@@ -299,6 +299,24 @@ class NvidiaNimGateway:
         prov = self._manual_provider
         return self._provider_base(prov), self._provider_key(prov)
 
+    def _omniroute_fallback_enabled(self) -> bool:
+        try:
+            import sqlite3
+
+            db_path = Path(__file__).resolve().parent / "mirai.db"
+            if not db_path.exists():
+                return False
+            conn = sqlite3.connect(str(db_path), timeout=5.0)
+            try:
+                row = conn.execute(
+                    "SELECT value FROM settings WHERE key = 'feature.omniroute_fallback'"
+                ).fetchone()
+                return bool(row and str(row[0]).strip().lower() == "true")
+            finally:
+                conn.close()
+        except Exception:
+            return False
+
     def _is_auto_free(self) -> bool:
         return self._manual_provider == "auto" and self._manual_model == "auto:free"
 
@@ -416,13 +434,13 @@ class NvidiaNimGateway:
         if g_key:
             for m in (discovered.get("gemini") or [])[:2]:
                 attempts.append(("gemini", self._provider_base("gemini"), g_key, m))
-        omni_key = self._provider_key("omniroute")
-        if omni_key:
-            for m in (discovered.get("omniroute_free") or [])[:2]:
-                attempts.append(("omniroute", self._provider_base("omniroute"), omni_key, m))
         or_key = self._provider_key("openrouter")
         if or_key:
             attempts.append(("openrouter", self._provider_base("openrouter"), or_key, "openrouter/free"))
+        omni_key = self._provider_key("omniroute")
+        if omni_key and self._omniroute_fallback_enabled():
+            for m in (discovered.get("omniroute_free") or [])[:2]:
+                attempts.append(("omniroute", self._provider_base("omniroute"), omni_key, m))
         return attempts
 
     def _candidate_models(self, role: str) -> list[str]:
@@ -496,6 +514,11 @@ class NvidiaNimGateway:
             if provider == "openrouter":
                 payload["allow_fallbacks"] = False
             try:
+                _timeout = (
+                    httpx.Timeout(connect=1.5, read=timeout_s, write=10.0, pool=5.0)
+                    if provider == "omniroute"
+                    else timeout_s
+                )
                 res = await client.post(
                     f"{base}/chat/completions",
                     headers={
@@ -504,7 +527,7 @@ class NvidiaNimGateway:
                         "Accept": "application/json",
                     },
                     json=payload,
-                    timeout=timeout_s,
+                    timeout=_timeout,
                 )
             except Exception:
                 report_provider_result(provider, 0)

@@ -618,7 +618,7 @@ class MiraiHarnessTests(unittest.TestCase):
             got = self.client.get("/api/settings/features").json()
             self.assertTrue(got["ok"])
             self.assertTrue(all(v is False for v in got["features"].values()))
-            self.assertEqual(len(got["features"]), 10)
+            self.assertEqual(len(got["features"]), 11)  # incl. omniroute_fallback
             saved = self.client.post(
                 "/api/settings/features",
                 json={"switchers": {"wake_word": True, "bogus_key": True, "wake_phrase": "hey mirai"}},
@@ -778,6 +778,64 @@ class MiraiHarnessTests(unittest.TestCase):
         with _patch.object(_rd, "PERMISSION_CHECK", lambda name: True):
             res2 = self.client.post("/api/vault/sync")
             self.assertNotEqual(res2.status_code, 403)
+
+    def test_sqlite_pragmas_applied(self) -> None:
+        import db_schema
+
+        tmp_db = str(Path(self._tmp_dir.name) / "pragma.db")
+        db_schema.init_schema(tmp_db)
+        conn = db_schema.connect(tmp_db)
+        try:
+            self.assertEqual(conn.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+            self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(conn.execute("PRAGMA synchronous").fetchone()[0], 1)
+        finally:
+            conn.close()
+
+    def test_fts_nasty_queries_do_not_crash(self) -> None:
+        import vault_db
+
+        tmp_db = str(Path(self._tmp_dir.name) / "fts.db")
+        vault_db.init_vault_db(tmp_db)
+        vault_db.upsert_node(
+            tmp_db,
+            {"id": "n1", "kind": "note", "title": "Well-known test", "body": "a well-known fact about robots"},
+        )
+        for q in ('"unclosed', "a-b-c", "NEAR(", "AND OR NOT", "", "   ", '"""'):
+            result = vault_db.search_nodes(tmp_db, q)
+            self.assertIsInstance(result, list)
+        hits = vault_db.search_nodes(tmp_db, "well-known robots")
+        self.assertTrue(hits)
+
+    def test_auto_attempts_order_and_omni_gate(self) -> None:
+        import os
+        from unittest.mock import patch as _patch
+
+        from mirai_nim import NvidiaNimGateway
+
+        gw = NvidiaNimGateway()
+        gw.set_manual_model("auto:free", "auto")
+        discovered = {
+            "nvidia": ["m/n1", "m/n2", "m/n3", "m/n4"],
+            "gemini": ["g1", "g2", "g3"],
+            "openrouter_free": ["google/gemma-4-31b-it:free"],
+            "omniroute_free": ["ddgw/gpt-5.4-mini"],
+        }
+        env = {"NVIDIA_API_KEY": "nv", "GEMINI_API_KEY": "gm", "OPENROUTER_API_KEY": "or", "OMNIROUTE_API_KEY": "om"}
+        with _patch.dict(os.environ, env):
+            off = [a[0] for a in gw._auto_attempts(discovered)]
+            self.assertNotIn("omniroute", off)
+            self.assertEqual(off[-1], "openrouter")
+            with _patch.object(gw, "_omniroute_fallback_enabled", return_value=True):
+                on = [a[0] for a in gw._auto_attempts(discovered)]
+            self.assertEqual(on[-2:], ["openrouter", "omniroute"])
+            self.assertEqual(on[-1], "omniroute")
+
+    def test_health_omits_omniroute_when_flag_off(self) -> None:
+        res = self.client.post("/api/providers/health/check").json()
+        self.assertTrue(res["ok"])
+        self.assertNotIn("omniroute", res["providers"])
 
     def test_provider_health_gray_without_keys(self) -> None:
         import os

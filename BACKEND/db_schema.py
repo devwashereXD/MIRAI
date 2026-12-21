@@ -92,14 +92,37 @@ DEFAULT_PROVIDERS = [
 ]
 
 
+def _unused_connect_stub() -> None:
+    pass
+
+
+def apply_pragmas(conn) -> None:
+    """Canonical per-connection PRAGMAs (Phase 2 hardening): WAL + busy timeout."""
+    for stmt in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        conn.execute(stmt)
+
+
+def begin_immediate(conn) -> None:
+    """Start a write transaction immediately (avoid SQLITE_BUSY_SNAPSHOT races)."""
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+    except Exception:
+        pass
+
 def connect(db_path: str = DEFAULT_DB) -> sqlite3.Connection:
     parent = os.path.dirname(os.path.abspath(db_path))
     if parent:
         os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=15.0)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    apply_pragmas(conn)
+    apply_pragmas(conn)
     return conn
 
 

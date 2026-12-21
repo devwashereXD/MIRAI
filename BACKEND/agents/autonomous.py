@@ -60,11 +60,24 @@ CREATE INDEX IF NOT EXISTS idx_queue_status ON agent_queue(status);
 """
 
 
+
+def _apply_pragmas(conn) -> None:
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+
 def _connect(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, timeout=15.0)
+    _apply_pragmas(conn)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 

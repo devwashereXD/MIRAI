@@ -14,6 +14,20 @@ from typing import Any, Iterator, Optional
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "mirai_memory.db"
 
 
+
+def _apply_pragmas(conn) -> None:
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+
 class MiraiMemoryStore:
     """Thread-safe lightweight SQLite memory for facts, preferences, and turns."""
 
@@ -25,6 +39,7 @@ class MiraiMemoryStore:
     @contextmanager
     def _session(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
+        _apply_pragmas(conn)
         conn.row_factory = sqlite3.Row
         try:
             with conn:

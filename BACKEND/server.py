@@ -70,6 +70,20 @@ load_dotenv(dotenv_path=_dotenv_path, override=False)
 MAX_REQUEST_BODY_BYTES = 256 * 1024
 
 
+
+def _apply_pragmas(conn) -> None:
+    for _s in (
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA wal_autocheckpoint = 1000",
+        "PRAGMA foreign_keys = ON",
+    ):
+        try:
+            conn.execute(_s)
+        except Exception:
+            pass
+
 class RequestBodyLimitMiddleware:
     """Buffer small requests and reject oversized bodies before JSON parsing."""
 
@@ -147,6 +161,7 @@ def _ensure_paired_devices_table(db_path: str | None = None) -> None:
     import sqlite3
 
     conn = sqlite3.connect(db_path or _paired_devices_db(), timeout=10.0)
+    _apply_pragmas(conn)
     try:
         conn.execute(
             "CREATE TABLE IF NOT EXISTS paired_devices ("
@@ -170,6 +185,7 @@ def _device_token_valid(token: str) -> bool:
     try:
         _ensure_paired_devices_table()
         conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+        _apply_pragmas(conn)
         try:
             row = conn.execute(
                 "SELECT id, last_seen_at FROM paired_devices WHERE token_hash = ? AND revoked = 0",
@@ -1190,7 +1206,11 @@ async def _probe_provider_health(force: bool = False) -> dict:
     import httpx
 
     if not force and time.monotonic() - _PROVIDER_HEALTH_LAST["at"] < 300 and _PROVIDER_HEALTH_LAST["at"] > 0:
-        return {"ok": True, "providers": dict(_PROVIDER_HEALTH), "cached": True}
+        with _PROVIDER_HEALTH_LOCK:
+            snap = dict(_PROVIDER_HEALTH)
+        if not _feature_enabled("omniroute_fallback"):
+            snap.pop("omniroute", None)
+        return {"ok": True, "providers": snap, "cached": True}
     probes: list[tuple[str, str, dict]] = []
     nv_key = get_nim_api_key()
     if nv_key:
@@ -1227,6 +1247,8 @@ async def _probe_provider_health(force: bool = False) -> dict:
     _PROVIDER_HEALTH_LAST["at"] = time.monotonic()
     with _PROVIDER_HEALTH_LOCK:
         snapshot = dict(_PROVIDER_HEALTH)
+    if not _feature_enabled("omniroute_fallback"):
+        snapshot.pop("omniroute", None)
     return {"ok": True, "providers": snapshot, "cached": False}
 
 
@@ -1254,6 +1276,7 @@ FEATURE_KEYS = (
     "skill_creator",
     "git_analyst",
     "multi_device",
+    "omniroute_fallback",
 )
 
 
@@ -1876,6 +1899,7 @@ def pair_complete_ep(req: PairCompleteRequest):
     now = int(time.time())
     _ensure_paired_devices_table()
     conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+    _apply_pragmas(conn)
     try:
         conn.execute(
             "INSERT INTO paired_devices (id, name, token_hash, created_at, last_seen_at, revoked) VALUES (?,?,?,?,?,0)",
@@ -1896,6 +1920,7 @@ def list_devices_ep():
 
     _ensure_paired_devices_table()
     conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+    _apply_pragmas(conn)
     conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
@@ -1917,6 +1942,7 @@ def revoke_device_ep(device_id: str, request: Request):
 
     _ensure_paired_devices_table()
     conn = sqlite3.connect(_paired_devices_db(), timeout=10.0)
+    _apply_pragmas(conn)
     try:
         conn.execute("UPDATE paired_devices SET revoked = 1 WHERE id = ?", (device_id,))
         conn.commit()
