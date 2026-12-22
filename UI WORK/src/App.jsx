@@ -3988,7 +3988,11 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {booting && <MiraiBootSplash theme={theme} onComplete={() => setBooting(false)} />}
+        {booting && (
+          <OrbFallbackBoundary size={180}>
+            <MiraiBootSplash theme={theme} onComplete={() => setBooting(false)} />
+          </OrbFallbackBoundary>
+        )}
       </AnimatePresence>
 
       <AnimatePresence>

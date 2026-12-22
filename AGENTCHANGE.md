@@ -275,6 +275,14 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Also fixed 15 mojibake sequences in `App.jsx` (Â· / â€” corrupted middot/em-dash bytes rendering as garbage glyphs) and one stale palette label ("Stats & Channels" → "Overview").
 - Conclusion: black-screen class eliminated at the root; boundaries (§36) remain as safety net.
 
+### 38. OpenCode — Glitch screen now names its error; orb canvas null-guards
+- Vasu's phone showed the §36 glitch screen (boundary working, but message-less so the crash stayed anonymous); desktop/Pixel repros pass clean, so the fault is real-device only.
+- Changed `main.jsx`: boundary captures the error message and shows it on the glitch screen, and logs `[MIRAI] render error` to console.
+- Changed `App.jsx`: splash wrapped in orb fallback boundary.
+- Changed all orb/canvases (`TransformingHexOrb`, `SingularityOrb`, `FieryOrb`, `NeuralGraph`): `if (!ctx) return;` after `getContext('2d')` — a null context on low-end Android GPUs previously threw inside the effect and blanked the app.
+- Verified: lint+build green, deployed `78da8c3f`, live asset hash matches local dist.
+- Conclusion: next phone crash (if any) arrives with its error text in the screenshot; null-canvas class eliminated. Awaiting Vasu's refresh + screenshot to confirm the black/glitch is gone.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

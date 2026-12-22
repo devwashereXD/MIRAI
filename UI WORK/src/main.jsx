@@ -22,10 +22,14 @@ window.fetch = (input, init = {}) => {
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { failed: false };
+    this.state = { failed: false, error: '' };
   }
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error) {
+    return { failed: true, error: String(error?.message || error || '').slice(0, 220) };
+  }
+  componentDidCatch(error) {
+    // eslint-disable-next-line no-console
+    console.error('[MIRAI] render error:', error);
   }
   render() {
     if (this.state.failed) {
@@ -33,6 +37,9 @@ class AppErrorBoundary extends React.Component {
         <div style={{ minHeight: '100vh', background: '#000', color: '#fff', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
           <div style={{ fontSize: 20, fontWeight: 700 }}>MIRAI hit a glitch</div>
           <div style={{ opacity: 0.8, maxWidth: 340 }}>Your chats are saved. Tap below to restart MIRAI.</div>
+          {this.state.error && (
+            <div style={{ opacity: 0.55, maxWidth: 340, fontSize: 11, fontFamily: 'monospace', wordBreak: 'break-word' }}>{this.state.error}</div>
+          )}
           <button
             type="button"
             onClick={() => window.location.reload()}
