@@ -5735,3 +5735,15 @@ section[aria-label="Skill Studio"] {
   .mirai-conv-controls .model-provider-pills { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 4px; scrollbar-width: none; }
   .mirai-conv-controls .model-provider-pills::-webkit-scrollbar, .riya-dock-strip::-webkit-scrollbar { display: none; }
 }
+
+
+/* main-screen mobile fix: composer textarea must not starve; header scrolls */
+@media (max-width: 560px) {
+  .glass-input-bar { padding: 6px 8px; gap: 2px; }
+  .glass-input-bar .attach-btn { min-width: 34px; min-height: 34px; padding: 4px; }
+  .glass-input-bar textarea { min-width: 0; }
+  .hud-right-actions { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .hud-right-actions::-webkit-scrollbar { display: none; }
+  .hud-right-actions > * { flex: 0 0 auto; }
+  .system-pulse-floating { position: static; margin: 6px auto 0; width: fit-content; max-width: calc(100vw - 24px); }
+}

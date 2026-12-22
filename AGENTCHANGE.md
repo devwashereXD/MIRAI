@@ -242,6 +242,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Why: footer stack (personas + stop&talk + kill + 3 chip rows + mic + status + input) exceeded mobile viewport height and spilled over the transcript.
 - Conclusion: mobile Riya fits one screen; lint/build green, deployed.
 
+### 33. OpenCode — Main-screen mobile layout fix
+- Changed `UI WORK/src/index.css` (≤560px): composer attach buttons shrink to 34px so the textarea gets real width (placeholder no longer wraps vertically); header actions scroll horizontally instead of clipping; floating System pill goes static in-flow instead of overlaying the orb.
+- Cause: the coarse-pointer 40px touch-target rule starved the composer textarea beside five icon buttons.
+- Ops note: deleted stray root `dist/` (legacy build artifact) that twice tricked deploys into uploading the wrong build; verified live hash matches UI WORK dist after redeploy.
+- Conclusion: main screen fits 360px phones; lint/build green, deployed.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
