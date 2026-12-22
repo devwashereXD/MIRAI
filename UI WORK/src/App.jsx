@@ -648,7 +648,7 @@ export default function App() {
 
   const handleSaveFusionSlot = useCallback(() => {
     if (savedFusions.length >= CUSTOM_FUSION_MAX_SLOTS) {
-      setFusionNote(`All ${CUSTOM_FUSION_MAX_SLOTS} slots are full â€” delete one to save another.`);
+      setFusionNote(`All ${CUSTOM_FUSION_MAX_SLOTS} slots are full — delete one to save another.`);
       return;
     }
     const spec = encodeCustomFusion(fusionColorA, fusionColorB);
@@ -1891,7 +1891,7 @@ export default function App() {
             </div>
 
             <div className="thread-list">
-              <div className="sidebar-section-label">Projects Â· Shared Memory</div>
+              <div className="sidebar-section-label">Projects · Shared Memory</div>
               {projects.map((p) => (
                 <div key={p.id} className="project-group">
                   <div className="project-header-row">
@@ -1951,7 +1951,7 @@ export default function App() {
               ))}
 
               <div className="sidebar-section-label" style={{ marginTop: 10 }}>
-                Chats Â· Individual Memory
+                Chats · Individual Memory
               </div>
               {chats.map((c) => {
                 const isAct = activeRef.type === 'chat' && activeRef.chatId === c.id;
@@ -2052,7 +2052,7 @@ export default function App() {
               >
                 <span className="greeting-dot" aria-hidden="true" />
                 <span>{getPersona(persona).label}</span>
-                <span className="hud-mode-sep">Â·</span>
+                <span className="hud-mode-sep">·</span>
                 <span>{BRAINS.find((b) => b.id === activeBrain)?.label || 'Normal'}</span>
               </button>
             )}
@@ -2167,7 +2167,7 @@ export default function App() {
                 stopAudio();
                 setMiraiConvOpen(true);
               }}
-              aria-label="Open MIRAI Conversation Mode Â· RIYA"
+              aria-label="Open MIRAI Conversation Mode · RIYA"
               title="Open RIYA (MIRAI Voice Conversation)"
             >
               <Radio size={14} />
@@ -2287,11 +2287,11 @@ export default function App() {
             { id: 'hub-skill-studio', group: 'Workspace Hub', label: 'Skill Studio (Shape MIRAI)', hint: 'Custom rules', onSelect: () => openHub('skill_studio') },
             { id: 'hub-obsidian-dl', group: 'Workspace Hub', label: 'Obsidian MD / ZIP Downloader', hint: 'Export vault', onSelect: () => openHub('vault') },
             { id: 'agent-cursor-toggle', group: 'Appearance', label: agentCursorEnabled ? 'Disable Agentic Cursor' : 'Enable Agentic Cursor', hint: agentCursorEnabled ? 'ON' : 'OFF', onSelect: toggleAgentCursor },
-            { id: 'conversation', group: 'Actions', label: 'Open RIYA Â· Voice Conversation', hint: 'MIRAI Voice', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
+            { id: 'conversation', group: 'Actions', label: 'Open RIYA · Voice Conversation', hint: 'MIRAI Voice', onSelect: () => { stopAudio(); setMiraiConvOpen(true); } },
             { id: 'brief', group: 'Actions', label: 'Morning Brief', hint: 'Instant', onSelect: () => { void sendPrompt('morning brief'); } },
             { id: 'time', group: 'Actions', label: 'What time is it?', hint: 'Instant', onSelect: () => { void sendPrompt('what time is it'); } },
-            { id: 'lock', group: 'Actions', label: 'Lock this PC', hint: 'Instant Â· gated', onSelect: () => { void sendPrompt('lock my pc'); } },
-            { id: 'hub-overview', group: 'Workspace Hub', label: 'Workspace Hub Â· Stats & Channels', hint: 'Overview', onSelect: () => openHub('overview') },
+            { id: 'lock', group: 'Actions', label: 'Lock this PC', hint: 'Instant · gated', onSelect: () => { void sendPrompt('lock my pc'); } },
+            { id: 'hub-overview', group: 'Workspace Hub', label: 'Workspace Hub · Overview', hint: 'Overview', onSelect: () => openHub('overview') },
             { id: 'hub-vision', group: 'Workspace Hub', label: 'Screen Vision Capture', hint: 'Camera', onSelect: () => openHub('vision') },
             { id: 'hub-agents', group: 'Workspace Hub', label: 'Agents, Queue & Approvals', hint: 'Autonomy', onSelect: () => openHub('agents') },
             { id: 'hub-device', group: 'Workspace Hub', label: 'Pilot UIA, Browser & Wake Word', hint: 'Device', onSelect: () => openHub('device') },
@@ -2420,7 +2420,7 @@ export default function App() {
                 Hi, I&apos;m <AuroraText colors={activeTheme.aurora}>Mirai</AuroraText>.
               </h1>
               <p className="presetup-tagline">
-                I live in your workspace, help with your work and keep you on track. Setup takes about a minute â€” then, what should I call you?
+                I live in your workspace, help with your work and keep you on track. Setup takes about a minute — then, what should I call you?
               </p>
             </div>
 
@@ -2606,7 +2606,7 @@ export default function App() {
                     ) : isVoiceActive ? (
                       <>Speaking to <span className="inline-user-accent">{userName}</span>...</>
                     ) : (
-                      <>Online Â· <span className="inline-user-accent">{userName}</span></>
+                      <>Online · <span className="inline-user-accent">{userName}</span></>
                     )}
                   </span>
                 </div>
@@ -2908,7 +2908,7 @@ export default function App() {
                 title="Stop speaking (Esc)"
               >
                 <Square size={10} fill="currentColor" />
-                <span>Stop speaking Â· Esc</span>
+                <span>Stop speaking · Esc</span>
               </button>
             </>
           )}
@@ -3976,8 +3976,8 @@ export default function App() {
                   <span>
                     {cloudConfig.mode === 'cloud'
                       ? 'NVIDIA NIM Cloud Mode Active'
-                      : `NVIDIA NIM Core Â· ${infisicalProtected ? 'Protected' : 'Ready'}`}
-                    {telemetry ? ` Â· RAM ${telemetry.ram_percent ?? '--'}%` : ''}
+                      : `NVIDIA NIM Core · ${infisicalProtected ? 'Protected' : 'Ready'}`}
+                    {telemetry ? ` · RAM ${telemetry.ram_percent ?? '--'}%` : ''}
                   </span>
                 </div>
                 </section>
@@ -4032,8 +4032,8 @@ export default function App() {
                   Allow MIRAI to access local info, task alerts, and device control when you choose:
                 </p>
                 <div className="gateway-panel">
-                  <div className="gateway-row"><span>Location Â· Local weather &amp; info</span><span className="gateway-pill granted">Context</span></div>
-                  <div className="gateway-row"><span>Notifications Â· Job completion alerts</span><span className="gateway-pill granted">Alerts</span></div>
+                  <div className="gateway-row"><span>Location · Local weather &amp; info</span><span className="gateway-pill granted">Context</span></div>
+                  <div className="gateway-row"><span>Notifications · Job completion alerts</span><span className="gateway-pill granted">Alerts</span></div>
                   <div className="gateway-row"><span>Accessibility &amp; Device Control</span><span className="gateway-pill granted">Control</span></div>
                 </div>
                 <button

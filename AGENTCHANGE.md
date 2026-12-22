@@ -269,6 +269,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Changed `UI WORK/public/sw.js`: cache bumped to `mirai-shell-v2` so stale chunks from prior deploys are evicted.
 - Conclusion: black-screen class of failures now degrades gracefully instead of dead-ending the app; lint/build green, deployed.
 
+### 37. OpenCode — Black-screen root cause found + fixed (React import), mojibake cleanup
+- Root cause of the live black screen: `UI WORK/src/main.jsx` used `React.Component` in the new error boundary without importing React — module evaluation threw before render, so the boundary itself never mounted. Fixed with default React import.
+- Verified live after redeploy: app boots, onboarding → home works, zero console errors.
+- Also fixed 15 mojibake sequences in `App.jsx` (Â· / â€” corrupted middot/em-dash bytes rendering as garbage glyphs) and one stale palette label ("Stats & Channels" → "Overview").
+- Conclusion: black-screen class eliminated at the root; boundaries (§36) remain as safety net.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
