@@ -5722,3 +5722,16 @@ section[aria-label="Skill Studio"] {
   .model-provider-pills { flex-wrap: wrap; }
   .mirai-conv-controls { max-width: 100%; }
 }
+
+
+/* Riya mobile compaction: prevent footer spill over transcript on short screens */
+@media (max-width: 640px) {
+  .mirai-conv-top-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .mirai-exit-btn { padding: 6px 10px; font-size: 11px; white-space: nowrap; }
+  .mirai-conv-orb-stage { width: min(230px, 62vw) !important; }
+  .mirai-conv-center { gap: 10px; }
+  .mirai-conv-transcript { max-height: 20vh; overflow-y: auto; }
+  .riya-dock-strip { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; scrollbar-width: none; }
+  .mirai-conv-controls .model-provider-pills { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 4px; scrollbar-width: none; }
+  .mirai-conv-controls .model-provider-pills::-webkit-scrollbar, .riya-dock-strip::-webkit-scrollbar { display: none; }
+}

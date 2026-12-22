@@ -442,6 +442,25 @@ export default function MiraiConversationModal({
           </button>
           <button
             type="button"
+            className="presetup-chip"
+            style={{ borderColor: '#ff2a5f', color: '#fecaca', background: 'rgba(255,42,95,0.85)', fontWeight: 800, padding: '6px 10px' }}
+            title="Stop everything now (graceful halt)"
+            onClick={async () => {
+              onStopSpeech?.();
+              try {
+                await fetch(`${switcherApiBase}/api/kill`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({}),
+                });
+              } catch {}
+              onClose?.();
+            }}
+          >
+            ■ KILL
+          </button>
+          <button
+            type="button"
             className="mirai-exit-btn"
             onClick={onClose}
             aria-label="Exit MIRAI conversation mode · RIYA"
@@ -597,25 +616,6 @@ export default function MiraiConversationModal({
             </button>
           )}
 
-          <button
-            type="button"
-            className="presetup-chip"
-            style={{ borderColor: '#ff2a5f', color: '#fecaca', background: 'rgba(255,42,95,0.85)', fontWeight: 800, alignSelf: 'center' }}
-            title="Stop everything now (graceful halt)"
-            onClick={async () => {
-              onStopSpeech?.();
-              try {
-                await fetch(`${switcherApiBase}/api/kill`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({}),
-                });
-              } catch {}
-              onClose?.();
-            }}
-          >
-            ■ KILL SWITCH
-          </button>
           <button
             type="button"
             className={`presetup-chip ${handsFree ? 'active' : ''}`}

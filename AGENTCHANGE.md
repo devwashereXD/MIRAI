@@ -236,6 +236,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Checked clean: scheduler (30s sleep), websocket receive loop, PDF stream scan (index advances), orb/camera rAF intervals (all cancel on unmount).
 - Conclusion: loop audit complete — 59 unittest + 18 pytest, lint/build green.
 
+### 32. OpenCode — Riya mobile layout fix (Kill Switch overlap)
+- Changed `MiraiConversationModal.jsx`: Kill Switch moved from footer stack (where it overlapped the transcript on short screens) into the top action bar.
+- Changed `index.css`: ≤640px rules — smaller orb (230px/62vw), transcript capped at 20vh with internal scroll, persona/voice chip rows scroll horizontally instead of stacking, wrapped top actions.
+- Why: footer stack (personas + stop&talk + kill + 3 chip rows + mic + status + input) exceeded mobile viewport height and spilled over the transcript.
+- Conclusion: mobile Riya fits one screen; lint/build green, deployed.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
