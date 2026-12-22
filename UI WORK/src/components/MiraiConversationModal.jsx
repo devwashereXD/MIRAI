@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { motion, useReducedMotion, AnimatePresence } from 'motion/react';
 import { ArrowUp, Volume2, VolumeX, X, Radio, RotateCcw, Eye, MessageSquare, Sparkles } from 'lucide-react';
 import { MeshGradient } from '@paper-design/shaders-react';

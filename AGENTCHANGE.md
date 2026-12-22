@@ -283,6 +283,12 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Verified: lint+build green, deployed `78da8c3f`, live asset hash matches local dist.
 - Conclusion: next phone crash (if any) arrives with its error text in the screenshot; null-canvas class eliminated. Awaiting Vasu's refresh + screenshot to confirm the black/glitch is gone.
 
+### 39. OpenCode — Loop root cause: missing `useMemo` import in Riya modal (from Vasu's loop recording)
+- Video frames + glitch-screen text: splash → `useMemo is not defined` → Restart → splash loop. The §35 lite-shader patch added a `useMemo` call in `MiraiConversationModal.jsx` without adding it to the React import; opening/mounting Riya threw ReferenceError, boundary caught it, reload re-threw.
+- Changed `MiraiConversationModal.jsx`: added `useMemo` to the react import. Full-src scan confirms no other hook is used un-imported.
+- Verified: lint+build green, deployed `3207c4ac`, live hash matches; live Riya opens (phase speaking, no glitch).
+- Conclusion: loop eliminated at root; error-text boundary (§38) did its job by naming the fault.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 
