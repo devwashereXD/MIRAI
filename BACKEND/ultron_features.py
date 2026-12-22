@@ -8,6 +8,7 @@ MIRAI's product rules forbid microphone capture.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import os
@@ -236,6 +237,7 @@ async def telegram_poll(
 
     api = f"https://api.telegram.org/bot{token}"
     offset: Optional[int] = None
+    _fail_streak = 0
     async with httpx.AsyncClient(timeout=40.0) as client:
         while True:
             params: dict[str, Any] = {"timeout": 30}
@@ -244,7 +246,10 @@ async def telegram_poll(
             try:
                 res = await client.get(f"{api}/getUpdates", params=params)
                 data = res.json()
+                _fail_streak = 0
             except Exception:
+                _fail_streak += 1
+                await asyncio.sleep(min(60.0, 2.0 * (2 ** min(_fail_streak, 5))))
                 continue
             for upd in data.get("result") or []:
                 if isinstance(upd.get("update_id"), int):

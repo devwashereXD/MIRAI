@@ -228,6 +228,14 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Verified: 59 unittest + 18 pytest + Playwright Chromium 15/15, lint/build green, live smoke (health/providers/settings 200), idle backend RAM ~30MB.
 - Conclusion: surgical audit complete — Phases 1–4 done; remaining manual items are hardware/store only (see final report).
 
+### 31. OpenCode — Loop audit fixes (telegram spin, pulse churn, MCP deadline) + self-inflicted import fix
+- Changed `BACKEND/ultron_features.py`: telegram long-poll now backs off exponentially (2s→60s) on transport errors instead of tight-looping; import placement corrected (asyncio at top).
+- Changed `BACKEND/mirai_mcp.py`: stdio requests have a total deadline (notification spam can no longer extend a call forever).
+- Changed `UI WORK/src/components/SystemPulse.jsx`: failure backoff (2.5s→30s cap) on top of existing hidden-tab skip.
+- Self-caught: the import patch initially landed inside `browser_fetch_text` (IndentationError) — tests caught it immediately, fixed same turn. Lesson: anchor patches to top-of-file imports only.
+- Checked clean: scheduler (30s sleep), websocket receive loop, PDF stream scan (index advances), orb/camera rAF intervals (all cancel on unmount).
+- Conclusion: loop audit complete — 59 unittest + 18 pytest, lint/build green.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

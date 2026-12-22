@@ -116,8 +116,14 @@ class StdioMcpClient:
         assert self._proc.stdin is not None and self._proc.stdout is not None
         self._proc.stdin.write((json.dumps(payload) + "\n").encode("utf-8"))
         await self._proc.stdin.drain()
+        import time as _time
+
+        deadline = _time.monotonic() + timeout
         while True:
-            line = await asyncio.wait_for(self._proc.stdout.readline(), timeout=timeout)
+            remaining = deadline - _time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("MCP request timed out.")
+            line = await asyncio.wait_for(self._proc.stdout.readline(), timeout=remaining)
             if not line:
                 raise RuntimeError("MCP server closed the connection.")
             try:

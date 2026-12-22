@@ -37,6 +37,7 @@ export default function SystemPulse({ floating = false, apiBase }) {
 
   useEffect(() => {
     let alive = true;
+    let failStreak = 0;
     const base = resolveBackendBase(apiBase);
     const load = async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -51,13 +52,16 @@ export default function SystemPulse({ floating = false, apiBase }) {
         if (alive && res.ok) {
           nextHealth = await res.json();
           setHealth(nextHealth);
+          failStreak = 0;
         } else if (alive) {
           setHealth(null);
+          failStreak += 1;
         }
       } catch {
         if (alive) {
           setHealth(null);
           setLatencyMs(Math.round(performance.now() - started));
+          failStreak += 1;
         }
       }
       if (!nextHealth) return;
@@ -72,7 +76,15 @@ export default function SystemPulse({ floating = false, apiBase }) {
       }
     };
     load();
-    const timer = setInterval(load, 2500);
+    let timer = 0;
+    const schedule = () => {
+      const delay = failStreak ? Math.min(30000, 2500 * 2 ** Math.min(failStreak, 4)) : 2500;
+      timer = setTimeout(async () => {
+        await load();
+        if (alive) schedule();
+      }, delay);
+    };
+    schedule();
     const onRefresh = () => load();
     const onVis = () => {
       if (document.visibilityState === 'visible') load();
@@ -82,7 +94,7 @@ export default function SystemPulse({ floating = false, apiBase }) {
     document.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;
-      clearInterval(timer);
+      clearTimeout(timer);
       window.removeEventListener('mirai:health-refresh', onRefresh);
       window.removeEventListener('focus', onRefresh);
       document.removeEventListener('visibilitychange', onVis);
