@@ -368,6 +368,7 @@ export default function App() {
   const [knowledgeUrl, setKnowledgeUrl] = useState('');
   const [knowledgeItems, setKnowledgeItems] = useState([]);
   const [pairInfo, setPairInfo] = useState(null);
+  const [pairCode, setPairCode] = useState('');
   const [pairedDevices, setPairedDevices] = useState([]);
   const [killSwitch, setKillSwitch] = useState(false);
 
@@ -3605,6 +3606,44 @@ export default function App() {
                                 On your phone open <strong>{pairInfo.url}</strong> and enter code <strong>{pairInfo.code}</strong> (expires in 2 minutes).
                               </p>
                             )}
+                            <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                              <input
+                                className="cloud-field"
+                                style={{ flex: 1 }}
+                                placeholder="Pairing code from the computer"
+                                value={pairCode}
+                                onChange={(e) => setPairCode(e.target.value)}
+                                aria-label="Pairing code"
+                              />
+                              <button
+                                type="button"
+                                className="presetup-chip"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(`${backendUrl}/api/devices/pair/complete`, {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ code: pairCode.trim(), name: 'Phone' }),
+                                    });
+                                    const data = await res.json().catch(() => null);
+                                    if (data?.ok && data.token) {
+                                      try {
+                                        localStorage.setItem('mirai_device_token', data.token);
+                                        if (backendUrl) localStorage.setItem('mirai_paired_url', backendUrl);
+                                      } catch {}
+                                      showToast('Device connected ✓');
+                                      setTimeout(() => window.location.reload(), 600);
+                                    } else {
+                                      showToast(data?.error || 'That code is wrong or expired.');
+                                    }
+                                  } catch {
+                                    showToast('Could not reach MIRAI backend at the URL above.');
+                                  }
+                                }}
+                              >
+                                Connect this device
+                              </button>
+                            </div>
                             {pairedDevices.map((d) => (
                               <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="install-hint">
                                 <span><span style={{ color: d.revoked ? '#6b7280' : '#22c55e' }}>●</span> {d.name} {d.revoked ? '(revoked)' : ''}</span>

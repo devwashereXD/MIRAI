@@ -8,6 +8,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    host: '127.0.0.1',
+    // Allow temporary Cloudflare quick-tunnel hosts (phone preview), not production origins.
+    allowedHosts: ['.trycloudflare.com'],
+  },
   build: {
     rollupOptions: {
       input: {

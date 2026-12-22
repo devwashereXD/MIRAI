@@ -218,6 +218,9 @@ class BackendAccessMiddleware:
         if scope_type == "http" and scope.get("method") == "OPTIONS":
             await self.app(scope, receive, send)
             return
+        if scope_type == "http" and scope.get("path", "").endswith("/api/devices/pair/complete"):
+            await self.app(scope, receive, send)
+            return
 
         expected_token = os.getenv("MIRAI_API_TOKEN", "").strip()
         client_host = (scope.get("client") or ("", 0))[0]
