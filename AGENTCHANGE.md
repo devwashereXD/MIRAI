@@ -255,6 +255,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Black rectangle in recording identified as the screen recorder's floating preview window (appears over plain home screen too, moves between shots) — not a MIRAI element.
 - Conclusion: voice flow now: open Riya → greeting → automatically listening; verified states live on Pages build.
 
+### 35. OpenCode — Black-box diagnosis (from Vasu's screen recording) + lite shader fallback
+- Evidence: frame analysis of the recording — black rectangle appears over Riya during Thinking (after keyboard closes) and over Hub/home composer; audio transcript proves only the greeting played (mic never engaged that session).
+- Root cause (inferred): WebGL MeshGradient canvas stalls/paints black on low-VRAM Android GPUs around keyboard-resize; heavy backdrop-blur layers compound it.
+- Changed `MiraiConversationModal.jsx`: touch/small-screen devices get a static CSS gradient instead of the WebGL shader (liteShader guard).
+- Changed `index.css`: coarse-pointer backdrop-filter disabled for modal backdrops on mobile (perf guard).
+- Conclusion: shader black-box eliminated on phones by construction; voice flow fixed in §34 (one-tap mic enable + hands-free default ON).
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

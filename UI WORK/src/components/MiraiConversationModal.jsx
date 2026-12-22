@@ -76,6 +76,15 @@ export default function MiraiConversationModal({
   const handsFreeRef = useRef(handsFree);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
   const switcherApiBase = resolveBackendBase();
+  // Lite shader on touch/small screens: WebGL mesh gradients stall and paint
+  // black rectangles on low-VRAM Android GPUs (seen in user recording).
+  const liteShader = useMemo(
+    () =>
+      (typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 640)) ||
+      (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 4),
+    []
+  );
 
   const mountedRef = useRef(true);
   const abortRef = useRef(null);
@@ -347,14 +356,25 @@ export default function MiraiConversationModal({
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="horizon-shader-wrap" aria-hidden="true">
-        <MeshGradient
-          colors={activeTheme.mesh}
-          distortion={convPhase === 'speaking' ? 0.96 : 0.86}
-          swirl={0.55}
-          speed={reduceMotion ? 0 : convPhase === 'speaking' ? 1.05 : 0.65}
-          scale={1.15}
-          style={{ width: '100%', height: '100%', opacity: 0.92 }}
-        />
+        {liteShader ? (
+          <div
+            style={{
+              width: '100%',
+              height: '100%',
+              opacity: 0.92,
+              background: `radial-gradient(120% 90% at 50% 0%, ${activeTheme.mesh[1]}55 0%, transparent 55%), radial-gradient(90% 70% at 80% 100%, ${activeTheme.mesh[0]}44 0%, transparent 60%), #000000`,
+            }}
+          />
+        ) : (
+          <MeshGradient
+            colors={activeTheme.mesh}
+            distortion={convPhase === 'speaking' ? 0.96 : 0.86}
+            swirl={0.55}
+            speed={reduceMotion ? 0 : convPhase === 'speaking' ? 1.05 : 0.65}
+            scale={1.15}
+            style={{ width: '100%', height: '100%', opacity: 0.92 }}
+          />
+        )}
         <div className="horizon-fade-mask" />
       </div>
       <MiraiConversationMotionField phase={convPhase} />
