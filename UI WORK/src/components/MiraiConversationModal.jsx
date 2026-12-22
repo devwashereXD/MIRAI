@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, useReducedMotion, AnimatePresence } from 'motion/react';
 import { ArrowUp, Volume2, VolumeX, X, Radio, RotateCcw, Eye, MessageSquare, Sparkles } from 'lucide-react';
-import { MeshGradient } from '@paper-design/shaders-react';
+// WebGL fully removed: shader canvas painted black tiles on weak GPUs.
 import OrbPersonaController from './OrbPersonaController';
 import MiraiConversationMotionField from './MiraiConversationMotionField';
 import { getPersona, PERSONA_ORDER, PERSONAS } from '../services/miraiPersonas';
@@ -76,15 +76,6 @@ export default function MiraiConversationModal({
   const handsFreeRef = useRef(handsFree);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
   const switcherApiBase = resolveBackendBase();
-  // Lite shader on touch/small screens: WebGL mesh gradients stall and paint
-  // black rectangles on low-VRAM Android GPUs (seen in user recording).
-  const liteShader = useMemo(
-    () =>
-      (typeof window !== 'undefined' &&
-        (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 640)) ||
-      (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 4),
-    []
-  );
 
   const mountedRef = useRef(true);
   const abortRef = useRef(null);
@@ -356,25 +347,19 @@ export default function MiraiConversationModal({
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="horizon-shader-wrap" aria-hidden="true">
-        {liteShader ? (
-          <div
-            style={{
-              width: '100%',
-              height: '100%',
-              opacity: 0.92,
-              background: `radial-gradient(120% 90% at 50% 0%, ${activeTheme.mesh[1]}55 0%, transparent 55%), radial-gradient(90% 70% at 80% 100%, ${activeTheme.mesh[0]}44 0%, transparent 60%), #000000`,
-            }}
-          />
-        ) : (
-          <MeshGradient
-            colors={activeTheme.mesh}
-            distortion={convPhase === 'speaking' ? 0.96 : 0.86}
-            swirl={0.55}
-            speed={reduceMotion ? 0 : convPhase === 'speaking' ? 1.05 : 0.65}
-            scale={1.15}
-            style={{ width: '100%', height: '100%', opacity: 0.92 }}
-          />
-        )}
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: 0.92,
+            background: [
+              `radial-gradient(130% 100% at 18% 0%, ${activeTheme.mesh[2]}66 0%, transparent 52%)`,
+              `radial-gradient(120% 90% at 82% 8%, ${activeTheme.mesh[3]}3d 0%, transparent 55%)`,
+              `radial-gradient(150% 110% at 50% 115%, ${activeTheme.mesh[1]}b3 0%, transparent 62%)`,
+              `linear-gradient(180deg, ${activeTheme.mesh[0]} 0%, ${activeTheme.mesh[1]}ee 100%)`,
+            ].join(', '),
+          }}
+        />
         <div className="horizon-fade-mask" />
       </div>
       <MiraiConversationMotionField phase={convPhase} />

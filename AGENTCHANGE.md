@@ -296,6 +296,16 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Verified: lint+build green, deployed `e61380b9`, live hash matches local dist, live boot has no glitch.
 - Conclusion: black flicker rectangle eliminated by construction on phones and low-thread PCs; strong desktops keep the animated shader.
 
+### 41. OpenCode — GLM overhaul per Vasu: WebGL completely removed from MIRAI UI
+- Vasu reported the black rectangle persisted after the §40 lite guard (his PC has 8 threads, so the ≤6 guard never fired) and ordered a full overhaul.
+- Removed every WebGL usage from `UI WORK/src` (verified by grep: 0 imports of @paper-design/shaders-react remain):
+  - `App.jsx` shell horizon: MeshGradient → layered radial/linear CSS gradient built from `activeTheme.mesh` colors.
+  - `MiraiConversationModal.jsx`: same replacement; liteShader branch deleted (now unconditional).
+  - `InstallerPage.jsx`: same replacement.
+  - `FieryOrb.jsx`: Warp + SmokeRing shaders → CSS plasma (radial gradients) + conic smoke ring with `fiery-orb-ring-spin` keyframes (reduced-motion respected).
+- Verified live (`6d622618`, main-1Q6wGkXZ): 0 WebGL context requests during load+resize activity; remaining canvases are the orb's 2D ripple canvases with null-ctx guards (§38). Lint+build green, no glitch.
+- Conclusion: the black-tile stall class is eliminated by construction — there is no WebGL left to stall on any device, phone or PC.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

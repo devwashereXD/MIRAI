@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { SmokeRing, Warp } from '@paper-design/shaders-react';
+// WebGL (Warp/SmokeRing) fully removed: GT730-class GPUs stall these shaders
+// and paint black tiles. Replaced with CSS radial/conic gradients.
 import { resolveActiveTheme } from '../services/miraiThemes';
 
 const VARIANT_MOTION = {
@@ -416,39 +417,33 @@ export default function FieryOrb({
           ease: 'easeInOut',
         }}
       >
-        <Warp
-          colors={warpColors}
-          speed={preset.warpSpeed}
-          swirl={preset.warpSwirl}
-          distortion={preset.warpDistortion}
-          softness={1}
-          proportion={0.55}
-          shape="checks"
-          shapeScale={0.18}
-          scale={preset.warpScale}
-          fit="cover"
+        <div
+          className="orb-plasma-css"
+          aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
-            width: '100%',
-            height: '100%',
-            opacity: 0.9,
+            borderRadius: '50%',
+            overflow: 'hidden',
+            background: [
+              `radial-gradient(60% 60% at 32% 30%, ${warpColors[1]}cc 0%, transparent 60%)`,
+              `radial-gradient(70% 70% at 70% 68%, ${warpColors[2]}b3 0%, transparent 62%)`,
+              `radial-gradient(90% 90% at 50% 110%, ${warpColors[0]} 0%, #050102 72%)`,
+            ].join(', '),
           }}
         />
 
-        <div className="orb-smoke-overlay">
-          <SmokeRing
-            colorBack="#00000000"
-            colors={ringColors}
-            speed={preset.ringSpeed}
-            noiseScale={preset.ringNoiseScale}
-            noiseIterations={4}
-            radius={preset.ringRadius}
-            thickness={preset.ringThickness}
-            innerShape={preset.ringInnerShape}
-            scale={1.06}
-            fit="contain"
-            style={{ width: '100%', height: '100%', display: 'block' }}
+        <div className="orb-smoke-overlay" aria-hidden="true">
+          <div
+            style={{
+              position: 'absolute',
+              inset: '-12%',
+              borderRadius: '50%',
+              background: `conic-gradient(from 210deg, ${ringColors[0]}00 0deg, ${ringColors[1]}99 90deg, ${ringColors[0]}00 180deg, ${ringColors[1]}66 270deg, ${ringColors[0]}00 360deg)`,
+              maskImage: 'radial-gradient(circle, transparent 58%, #000 66%, #000 78%, transparent 86%)',
+              WebkitMaskImage: 'radial-gradient(circle, transparent 58%, #000 66%, #000 78%, transparent 86%)',
+              animation: 'fiery-orb-ring-spin 14s linear infinite',
+            }}
           />
         </div>
 

@@ -42,7 +42,8 @@ import {
   Calendar,
   Pencil,
 } from 'lucide-react';
-import { MeshGradient } from '@paper-design/shaders-react';
+// WebGL fully removed from the shell: on GPU-weak machines the shader canvas
+// stalls and paints black tiles. Same look achieved with layered CSS gradients.
 import MiraiOrb from './components/MiraiOrb';
 import NeuralGraph from './components/NeuralGraph';
 const MiraiConversationModal = React.lazy(() => import('./components/MiraiConversationModal'));
@@ -344,16 +345,6 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState('look');
   const [miraiConvOpen, setMiraiConvOpen] = useState(false);
   const [booting, setBooting] = useState(true);
-  // Lite shell shader: WebGL mesh gradients paint flickering black tiles on
-  // capture/GPU-weak machines (phone + Snipping Tool recordings). Phones and
-  // <=6-thread PCs get a static CSS gradient instead.
-  const liteShaderShell = useMemo(
-    () =>
-      (typeof window !== 'undefined' &&
-        (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 900)) ||
-      (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 6),
-    []
-  );
   const [tourOpen, setTourOpen] = useState(() => localStorage.getItem('mirai_tour_completed_v1') !== '1');
   const [permPromptOpen, setPermPromptOpen] = useState(
     () => localStorage.getItem('mirai_perms_prompted') !== '1'
@@ -1844,25 +1835,22 @@ export default function App() {
 
       <div className="cursor-spotlight" aria-hidden="true" />
       <div className="horizon-shader-wrap" aria-hidden="true">
-        {!booting &&
-          (liteShaderShell ? (
-            <div
-              style={{
-                width: '100%',
-                height: '100%',
-                opacity: 0.92,
-                background: `radial-gradient(120% 90% at 50% 0%, ${activeTheme.mesh[1]}55 0%, transparent 55%), radial-gradient(90% 70% at 80% 100%, ${activeTheme.mesh[0]}44 0%, transparent 60%), #000000`,
-              }}
-            />
-          ) : (
-            <MeshGradient
-              colors={activeTheme.mesh}
-              distortion={0.95}
-              swirl={0.55}
-              speed={phase === 'finding' ? 1.25 : 0.72}
-              style={{ width: '100%', height: '100%', opacity: 0.92 }}
-            />
-          ))}
+        {!booting && (
+          <div
+            className="horizon-css-gradient"
+            aria-hidden="true"
+            style={{
+              background: [
+                `radial-gradient(130% 100% at 18% 0%, ${activeTheme.mesh[2]}66 0%, transparent 52%)`,
+                `radial-gradient(120% 90% at 82% 8%, ${activeTheme.mesh[3]}3d 0%, transparent 55%)`,
+                `radial-gradient(150% 110% at 50% 115%, ${activeTheme.mesh[1]}b3 0%, transparent 62%)`,
+                `radial-gradient(120% 100% at 50% 0%, ${activeTheme.mesh[1]}40 0%, transparent 60%)`,
+                'linear-gradient(180deg, #00000000 0%, #00000000 55%, #00000066 100%)',
+                `linear-gradient(180deg, ${activeTheme.mesh[0]} 0%, ${activeTheme.mesh[1]}ee 100%)`,
+              ].join(', '),
+            }}
+          />
+        )}
         <div className="horizon-fade-mask" />
       </div>
 

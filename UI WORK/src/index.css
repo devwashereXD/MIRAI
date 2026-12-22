@@ -4231,6 +4231,15 @@ input:focus-visible,
   font-weight: 600;
   cursor: pointer;
 }
+/* FieryOrb CSS smoke-ring rotation (WebGL-free replacement) */
+@keyframes fiery-orb-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-smoke-overlay > div { animation: none; }
+}
+
 .presetup-chip.active {
   background: rgba(255, 90, 60, 0.22);
   border-color: rgba(255, 90, 60, 0.6);

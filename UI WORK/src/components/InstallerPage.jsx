@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MeshGradient } from '@paper-design/shaders-react';
+// WebGL fully removed from installer shell (same black-tile GPU stall class).
 import { Download, Globe, ShieldCheck, ArrowUpRight, Smartphone, Monitor } from 'lucide-react';
 import MiraiOrb from './MiraiOrb';
 import { MIRAI_THEMES } from '../services/miraiThemes';
@@ -137,12 +137,18 @@ export default function InstallerPage() {
       <div ref={rippleLayerRef} className="click-ripple-layer" aria-hidden="true" />
       <div className="cursor-spotlight" aria-hidden="true" />
       <div className="horizon-shader-wrap" aria-hidden="true">
-        <MeshGradient
-          colors={activeTheme.mesh}
-          distortion={0.95}
-          swirl={0.55}
-          speed={0.72}
-          style={{ width: '100%', height: '100%', opacity: 0.92 }}
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: 0.92,
+            background: [
+              `radial-gradient(130% 100% at 18% 0%, ${activeTheme.mesh[2]}66 0%, transparent 52%)`,
+              `radial-gradient(120% 90% at 82% 8%, ${activeTheme.mesh[3]}3d 0%, transparent 55%)`,
+              `radial-gradient(150% 110% at 50% 115%, ${activeTheme.mesh[1]}b3 0%, transparent 62%)`,
+              `linear-gradient(180deg, ${activeTheme.mesh[0]} 0%, ${activeTheme.mesh[1]}ee 100%)`,
+            ].join(', '),
+          }}
         />
         <div className="horizon-fade-mask" />
       </div>
