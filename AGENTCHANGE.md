@@ -262,6 +262,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Changed `index.css`: coarse-pointer backdrop-filter disabled for modal backdrops on mobile (perf guard).
 - Conclusion: shader black-box eliminated on phones by construction; voice flow fixed in §34 (one-tap mic enable + hands-free default ON).
 
+### 36. OpenCode — Full-black screen after onboarding: error boundaries + SW cache bump
+- Diagnosed from Vasu's second recording: splash and onboarding render, then the whole viewport goes black after name entry (desktop repro passes clean — mobile-only crash path, no error boundary existed so any render throw blanked the app).
+- Changed `UI WORK/src/App.jsx`: `OrbFallbackBoundary` around the orb renderer — a WebGL/orb crash now degrades to a static gradient orb instead of blanking MIRAI.
+- Changed `UI WORK/src/main.jsx`: app-level `AppErrorBoundary` with plain-language restart screen (chats are persisted; reload recovers).
+- Changed `UI WORK/public/sw.js`: cache bumped to `mirai-shell-v2` so stale chunks from prior deploys are evicted.
+- Conclusion: black-screen class of failures now degrades gracefully instead of dead-ending the app; lint/build green, deployed.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

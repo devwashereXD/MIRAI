@@ -252,6 +252,37 @@ function buildOfflineFallback(prompt, _projectContext, userName) {
   };
 }
 
+class OrbFallbackBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.setState({ failed: true });
+  }
+  render() {
+    if (this.state.failed) {
+      const s = this.props.size || 180;
+      return (
+        <div
+          aria-hidden="true"
+          style={{
+            width: s,
+            height: s,
+            borderRadius: '50%',
+            background: 'radial-gradient(circle at 35% 35%, rgba(255,255,255,0.35), rgba(255,42,95,0.25) 45%, rgba(0,0,0,0.9) 75%)',
+            border: '1px solid rgba(255,255,255,0.18)',
+          }}
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [userName, setUserName] = useState(() => localStorage.getItem('mirai_user_name') || '');
   const [nameDraft, setNameDraft] = useState('');
@@ -1757,14 +1788,16 @@ export default function App() {
   const renderOrb = (size, customVariant) => {
     const activeVar = customVariant || orbVariant;
     return (
-      <MiraiOrb
-        design={orbDesign}
-        size={size}
-        variant={activeVar}
-        theme={theme}
-        customColor={customColor}
-        isActive={isGenerating}
-      />
+      <OrbFallbackBoundary size={size}>
+        <MiraiOrb
+          design={orbDesign}
+          size={size}
+          variant={activeVar}
+          theme={theme}
+          customColor={customColor}
+          isActive={isGenerating}
+        />
+      </OrbFallbackBoundary>
     );
   };
 

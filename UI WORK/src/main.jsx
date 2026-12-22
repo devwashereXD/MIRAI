@@ -19,9 +19,37 @@ window.fetch = (input, init = {}) => {
   return _origFetch(input, init);
 };
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div style={{ minHeight: '100vh', background: '#000', color: '#fff', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
+          <div style={{ fontSize: 20, fontWeight: 700 }}>MIRAI hit a glitch</div>
+          <div style={{ opacity: 0.8, maxWidth: 340 }}>Your chats are saved. Tap below to restart MIRAI.</div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{ background: '#ff2a5f', color: '#fff', border: 'none', borderRadius: 999, padding: '10px 22px', fontWeight: 700, cursor: 'pointer' }}
+          >
+            Restart MIRAI
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const app = import.meta.env.VITE_MIRAI_TEAM_MODE === 'true'
-  ? <TeamAccessGate><App /></TeamAccessGate>
-  : <App />
+  ? <TeamAccessGate><AppErrorBoundary><App /></AppErrorBoundary></TeamAccessGate>
+  : <AppErrorBoundary><App /></AppErrorBoundary>
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
