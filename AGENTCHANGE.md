@@ -248,6 +248,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Ops note: deleted stray root `dist/` (legacy build artifact) that twice tricked deploys into uploading the wrong build; verified live hash matches UI WORK dist after redeploy.
 - Conclusion: main screen fits 360px phones; lint/build green, deployed.
 
+### 34. OpenCode — Voice behaviour fix (from Vasu's screen recording) + black-box diagnosis
+- Diagnosed from recording frames + audio transcript: only Riya's greeting ever played; mic never engaged. Root causes: backend `voice_audio` permission OFF by default with no in-app enable path (permanent on Pages where local backend is unreachable), hands-free OFF, and server-auto STT killed live interim words.
+- Changed `MiraiConversationModal.jsx`: one-tap **Turn on microphone** (local permission grant, persisted) so voice works standalone; hands-free now defaults ON (auto-listen after she finishes, ChatGPT-style turn-taking); browser STT default restored.
+- Changed `MicButton.jsx` (earlier): hands-free mic-start event listener.
+- Black rectangle in recording identified as the screen recorder's floating preview window (appears over plain home screen too, moves between shots) — not a MIRAI element.
+- Conclusion: voice flow now: open Riya → greeting → automatically listening; verified states live on Pages build.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

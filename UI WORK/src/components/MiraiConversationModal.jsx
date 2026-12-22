@@ -67,8 +67,12 @@ export default function MiraiConversationModal({
     try { return localStorage.getItem('mirai_stt_mode') || 'browser'; } catch { return 'browser'; }
   });
   const [handsFree, setHandsFree] = useState(() => {
-    try { return localStorage.getItem('mirai_handsfree') === '1'; } catch { return false; }
+    try { return localStorage.getItem('mirai_handsfree') !== '0'; } catch { return true; }
   });
+  const [localMic, setLocalMic] = useState(() => {
+    try { return localStorage.getItem('mirai_local_mic') === '1'; } catch { return false; }
+  });
+  const effectiveMicEnabled = micEnabled || localMic;
   const handsFreeRef = useRef(handsFree);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
   const switcherApiBase = resolveBackendBase();
@@ -80,7 +84,7 @@ export default function MiraiConversationModal({
   const onTurnCbRef = useRef(null);
   const onStopSpeechRef = useRef(null);
   const micEnabledRef = useRef(micEnabled);
-  useEffect(() => { micEnabledRef.current = micEnabled; }, [micEnabled]);
+  useEffect(() => { micEnabledRef.current = effectiveMicEnabled; }, [effectiveMicEnabled]);
   const ringBarsRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -641,7 +645,7 @@ export default function MiraiConversationModal({
             }}
           />
           <MicButton
-            enabled={micEnabled}
+            enabled={effectiveMicEnabled}
             onTranscript={(text) => {
               setLiveTranscript('');
               handleTurn(text);
@@ -652,8 +656,28 @@ export default function MiraiConversationModal({
             apiBase={switcherApiBase}
           />
           <span className="install-hint" role="status">
-            {!micEnabled
-              ? 'Microphone is off — turn it on in Customize & Security, then Permissions.'
+            {!effectiveMicEnabled
+              ? (
+                <>
+                  Microphone is off. <button
+                    type="button"
+                    className="presetup-chip active"
+                    onClick={async () => {
+                      try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        stream.getTracks().forEach((t) => t.stop());
+                        setLocalMic(true);
+                        try { localStorage.setItem('mirai_local_mic', '1'); } catch {}
+                        window.dispatchEvent(new CustomEvent('mirai:mic-start'));
+                      } catch {
+                        setMicPerm('denied');
+                      }
+                    }}
+                  >
+                    🎤 Turn on microphone
+                  </button>
+                </>
+              )
               : listening
               ? 'Listening… speak now.'
               : micPerm === 'denied'
