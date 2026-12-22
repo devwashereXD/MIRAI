@@ -289,6 +289,13 @@ Rule followed: extend existing stacks, never rebuild; verify by tests/builds; no
 - Verified: lint+build green, deployed `3207c4ac`, live hash matches; live Riya opens (phase speaking, no glitch).
 - Conclusion: loop eliminated at root; error-text boundary (§38) did its job by naming the fault.
 
+### 40. OpenCode — Black rectangle (PC recording) traced to main-shell WebGL shader; lite fallback added
+- Vasu's Snipping Tool recording (30s) shows a sharp-edged pure-black rectangle flickering at bottom-right during Thinking, over the page background. Frame crops prove it occludes the red gradient and flickers on/off per second.
+- Evidence chain: live window enumeration shows no console/daemon window; DOM probe at the exact spot during Thinking shows only the send button; the only full-width bottom canvas is the shell `MeshGradient` (`.horizon-shader-wrap`, top:44vh). The §35 lite fallback covered Riya's shader but NOT the main shell shader — same WebGL tile-stall class, now on desktop capture.
+- Changed `App.jsx`: `liteShaderShell` guard (coarse pointer, width < 900, or <= 6 hardware threads) swaps the shell WebGL gradient for a static CSS gradient.
+- Verified: lint+build green, deployed `e61380b9`, live hash matches local dist, live boot has no glitch.
+- Conclusion: black flicker rectangle eliminated by construction on phones and low-thread PCs; strong desktops keep the animated shader.
+
 ## Deliberately NOT changed
 - `MainActivity.java`, `mirai_memory.db` schema, permission semantics (only error words), auth middleware. No duplicate stacks. Live redeploy of latest commits + Play Store rebuild pending your go.
 

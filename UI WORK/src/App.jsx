@@ -344,6 +344,16 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState('look');
   const [miraiConvOpen, setMiraiConvOpen] = useState(false);
   const [booting, setBooting] = useState(true);
+  // Lite shell shader: WebGL mesh gradients paint flickering black tiles on
+  // capture/GPU-weak machines (phone + Snipping Tool recordings). Phones and
+  // <=6-thread PCs get a static CSS gradient instead.
+  const liteShaderShell = useMemo(
+    () =>
+      (typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 900)) ||
+      (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 8) <= 6),
+    []
+  );
   const [tourOpen, setTourOpen] = useState(() => localStorage.getItem('mirai_tour_completed_v1') !== '1');
   const [permPromptOpen, setPermPromptOpen] = useState(
     () => localStorage.getItem('mirai_perms_prompted') !== '1'
@@ -1834,15 +1844,25 @@ export default function App() {
 
       <div className="cursor-spotlight" aria-hidden="true" />
       <div className="horizon-shader-wrap" aria-hidden="true">
-        {!booting && (
-          <MeshGradient
-            colors={activeTheme.mesh}
-            distortion={0.95}
-            swirl={0.55}
-            speed={phase === 'finding' ? 1.25 : 0.72}
-            style={{ width: '100%', height: '100%', opacity: 0.92 }}
-          />
-        )}
+        {!booting &&
+          (liteShaderShell ? (
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                opacity: 0.92,
+                background: `radial-gradient(120% 90% at 50% 0%, ${activeTheme.mesh[1]}55 0%, transparent 55%), radial-gradient(90% 70% at 80% 100%, ${activeTheme.mesh[0]}44 0%, transparent 60%), #000000`,
+              }}
+            />
+          ) : (
+            <MeshGradient
+              colors={activeTheme.mesh}
+              distortion={0.95}
+              swirl={0.55}
+              speed={phase === 'finding' ? 1.25 : 0.72}
+              style={{ width: '100%', height: '100%', opacity: 0.92 }}
+            />
+          ))}
         <div className="horizon-fade-mask" />
       </div>
 
