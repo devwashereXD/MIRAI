@@ -39,6 +39,14 @@ from mirai_code_mode import (
     record_code_mode_turn,
     search_tool_catalog,
 )
+from mirai_codex import (
+    CODEX_SYSTEM_HINT,
+    CODEX_TOOL_NAMES,
+    CODEX_TOOL_SCHEMAS,
+    codex_execute_approved,
+    codex_prepare,
+    is_codex_task,
+)
 from mirai_memory import MiraiMemoryStore
 from mirai_nim import NvidiaNimGateway, classify_prompt_task, clean_model_output, get_nim_api_key
 from mirai_obsidian import get_relevant_obsidian_context, memorize_to_obsidian, read_self_doc, search_obsidian_vault
@@ -640,6 +648,9 @@ MIRAI_TOOL_SCHEMAS: list[dict[str, Any]] = [
         },
     },
 ]
+
+# Codex-style workspace editing, command execution, and git tools (approval-gated).
+MIRAI_TOOL_SCHEMAS.extend(CODEX_TOOL_SCHEMAS)
 
 
 def _self_improvement_enabled() -> bool:
@@ -1442,13 +1453,24 @@ class MiraiStateStore:
                 self.permissions[key] = bool(val)
         return dict(self.permissions)
 
-    def issue_confirmation(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    def issue_confirmation(
+        self,
+        tool: str,
+        args: dict[str, Any],
+        execute_args: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
         now = time.time()
         expired = [k for k, v in self._pending.items() if now - v["created_at"] > CONFIRMATION_TTL_SECONDS]
         for k in expired:
             self._pending.pop(k, None)
         token = secrets.token_urlsafe(32)
-        self._pending[token] = {"token": token, "tool": tool, "args": args, "created_at": now}
+        self._pending[token] = {
+            "token": token,
+            "tool": tool,
+            "args": args,
+            "created_at": now,
+            "exec_args": execute_args if execute_args is not None else args,
+        }
         return {"token": token, "tool": tool, "args": args}
 
     def resolve_confirmation(self, token: str, approve: bool) -> dict[str, Any]:
@@ -1467,7 +1489,24 @@ class MiraiStateStore:
                 record["args"].get("target", ""),
             )
             return {"ok": res.get("ok", False), "approved": True, **res}
+        if record["tool"] in CODEX_TOOL_NAMES:
+            if not self.permissions.get("workspace_read", False):
+                return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions."}
+            try:
+                exec_args = record.get("exec_args") if isinstance(record.get("exec_args"), dict) else record.get("args") or {}
+                res = codex_execute_approved(record["tool"], exec_args)
+            except Exception as exc:  # noqa: BLE001 - report failures, never crash the endpoint
+                return {"ok": False, "error": f"Approved action failed: {str(exc)[:240]}"}
+            return {"ok": bool(res.get("ok", False)), "approved": True, **res}
         return {"ok": False, "error": f"Unsupported gated tool: {record['tool']}"}
+
+
+_CODEX_ARG_LIMIT = 600_000
+
+
+def _tool_arg_limit(tool_name: str) -> int:
+    """Codex file edits and mirai_execute wrappers may carry larger JSON payloads."""
+    return _CODEX_ARG_LIMIT if (tool_name in CODEX_TOOL_NAMES or tool_name == "mirai_execute") else 8192
 
 
 async def _dispatch_nim_tool(
@@ -1475,9 +1514,10 @@ async def _dispatch_nim_tool(
     raw_args: str,
     state: MiraiStateStore,
     collected_items: list[dict[str, Any]],
+    pending_out: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     """Execute one NIM tool call safely, returning JSON-serializable observations."""
-    if isinstance(raw_args, str) and len(raw_args) > 8192:
+    if isinstance(raw_args, str) and len(raw_args) > _tool_arg_limit(name):
         return {"ok": False, "error": "Tool arguments exceed the size limit."}
     try:
         args = json.loads(raw_args) if isinstance(raw_args, str) and raw_args.strip() else (raw_args or {})
@@ -1640,14 +1680,43 @@ async def _dispatch_nim_tool(
                 out_batch.append(
                     {
                         "tool": sub_name,
-                        "result": await _dispatch_nim_tool(sub_name, sub_args, state, collected_items),
+                        "result": await _dispatch_nim_tool(sub_name, sub_args, state, collected_items, pending_out),
                     }
                 )
             return {"ok": True, "batch_results": out_batch}
         sub_name = str(args.get("tool") or "").strip()
         if not sub_name or sub_name in {"mirai_execute", "mirai_search"}:
             return {"ok": False, "error": "Provide a valid tool name or batch list."}
-        return await _dispatch_nim_tool(sub_name, json.dumps(args.get("args") or {}), state, collected_items)
+        return await _dispatch_nim_tool(sub_name, json.dumps(args.get("args") or {}), state, collected_items, pending_out)
+    if name in CODEX_TOOL_NAMES:
+        if not state.permissions.get("workspace_read", False):
+            return {"ok": False, "error": "I need your permission to use your files and memory — allow it in Settings, then Permissions."}
+        if state.kill_switch:
+            return {"ok": False, "error": "Actions are currently paused."}
+        plan = codex_prepare(name, args)
+        if plan.get("status") == "error":
+            return {"ok": False, "error": plan.get("error", "Invalid Codex tool call.")}
+        if plan.get("status") == "done":
+            return plan["result"]
+        if pending_out is not None and len(pending_out) >= 1:
+            return {
+                "ok": False,
+                "error": "An approval request is already pending for this reply. Wait for the user to Approve or Deny it, then retry.",
+            }
+        pending = state.issue_confirmation(
+            name,
+            plan.get("args") or {},
+            execute_args=plan.get("execute_args") or {},
+        )
+        if pending_out is not None:
+            pending_out.append(pending)
+        return {
+            "ok": False,
+            "requires_confirmation": True,
+            "tool": name,
+            "summary": plan.get("summary", ""),
+            "message": "Approval requested from the user. Tell them to tap Approve or Deny; never claim the action ran until confirmed.",
+        }
     if name == "unit_convert":
         return unit_convert(args.get("value", 0), args.get("from_unit", ""), args.get("to_unit", ""))
     if name == "date_time_info":
@@ -1695,9 +1764,12 @@ async def _run_nim_agent_loop(
     max_turns: int,
     steps: list[dict[str, str]],
     on_token: Optional[Callable[[str], Awaitable[None]]] = None,
+    max_tool_calls: int = MAX_AGENT_TOOL_CALLS,
+    max_output_tokens: Optional[int] = None,
 ) -> dict[str, Any]:
     """True multi-turn ReAct tool-calling loop over NVIDIA NIM."""
-    max_turns = max(1, min(int(max_turns or 6), 6))  # Phase 6 bound: MAX_TOOL_TURNS=6
+    max_turns = max(1, min(int(max_turns or 6), 8))  # Phase 6 bound raised to 8 for coding tasks
+    tool_budget = max(1, min(int(max_tool_calls or MAX_AGENT_TOOL_CALLS), 24))
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for m in history[-6:]:
         r = "assistant" if m.get("role") in {"assistant", "ultron"} else "user"
@@ -1710,6 +1782,7 @@ async def _run_nim_agent_loop(
 
     collected_items: list[dict[str, Any]] = []
     evidence_notes: list[str] = []
+    pending_confirmations: list[dict[str, Any]] = []
     seen_tool_calls: set[tuple[str, str]] = set()
     tool_call_count = 0
     used_model = ""
@@ -1755,6 +1828,8 @@ async def _run_nim_agent_loop(
         return ((res or {}).get("content") or ""), ((res or {}).get("model") or "")
 
     task_max_tokens = 1536 if role in {"fable", "ultra"} else 768
+    if max_output_tokens:
+        task_max_tokens = max(256, min(int(max_output_tokens), 4096))
     for _turn in range(max_turns):
         messages = _compact_tool_history(messages)
         record_code_mode_turn(MIRAI_TOOL_SCHEMAS)
@@ -1782,7 +1857,7 @@ async def _run_nim_agent_loop(
                 await on_token(content)
             break
 
-        remaining_calls = MAX_AGENT_TOOL_CALLS - tool_call_count
+        remaining_calls = tool_budget - tool_call_count
         if remaining_calls <= 0:
             final_text = "I reached the safe tool-call limit before finishing. Please narrow the task and try again."
             break
@@ -1807,7 +1882,7 @@ async def _run_nim_agent_loop(
                 return tc, {"ok": False, "error": "Malformed tool call function."}
             t_name = fn.get("name", "")
             t_args = fn.get("arguments", "{}")
-            if isinstance(t_args, str) and len(t_args) > 8192:
+            if isinstance(t_args, str) and len(t_args) > _tool_arg_limit(str(t_name)):
                 return tc, {"ok": False, "error": "Tool arguments exceed the size limit."}
             try:
                 decoded_args = json.loads(t_args) if isinstance(t_args, str) else t_args
@@ -1818,7 +1893,7 @@ async def _run_nim_agent_loop(
             if signature in seen_tool_calls:
                 return tc, {"ok": False, "error": "Duplicate tool call blocked."}
             seen_tool_calls.add(signature)
-            out = await _dispatch_nim_tool(t_name, t_args, state, collected_items)
+            out = await _dispatch_nim_tool(t_name, t_args, state, collected_items, pending_confirmations)
             return tc, out
 
         batch_results = await asyncio.gather(*(_exec_one(tc) for tc in tool_calls))
@@ -1867,6 +1942,7 @@ async def _run_nim_agent_loop(
         "model": used_model,
         "items": collected_items,
         "evidence_notes": evidence_notes,
+        "pending_confirmations": pending_confirmations,
         "provider_used": gw_meta.get("provider_used"),
         "failover_from": gw_meta.get("failover_from"),
         "latency_ms": gw_meta.get("latency_ms"),
@@ -2385,6 +2461,8 @@ async def run_mirai_intelligence(
             obsidian_context=obsidian_hits,
             custom_skill=custom_skill,
         )
+        if state.permissions.get("workspace_read", False):
+            sys_prompt += "\n\n" + CODEX_SYSTEM_HINT
         if prefetched_web:
             sys_prompt += f"\n\nContext already gathered:\n{prefetched_web}"
 
@@ -2401,6 +2479,7 @@ async def run_mirai_intelligence(
             and brain != "backup_free"
             and not state.nim.get_manual_model()
         )
+        coding_task = bool(task_info.get("task") == "code" or is_codex_task(clean_prompt))
         nim_run = await _run_nim_agent_loop(
             api_key=api_key,
             role=role,
@@ -2409,15 +2488,23 @@ async def run_mirai_intelligence(
             history=hist,
             attach_ctx=attach_ctx,
             state=state,
-            max_turns=MAX_FABLE_TURNS if (mode == "fable" or role == "fable") else MAX_ASTRA_TURNS,
+            max_turns=MAX_FABLE_TURNS if (mode == "fable" or role == "fable" or coding_task) else MAX_ASTRA_TURNS,
             steps=steps,
             # Skip streaming when critic may rewrite the final answer so tokens stay consistent.
             on_token=on_token if not run_critic else None,
+            max_tool_calls=24 if coding_task else MAX_AGENT_TOOL_CALLS,
+            max_output_tokens=3072 if coding_task else None,
         )
 
         final_text = nim_run.get("text") or ""
+        pending_confirmation = (nim_run.get("pending_confirmations") or [None])[0]
+        if not final_text and pending_confirmation:
+            final_text = (
+                "I prepared this change and need your approval before it runs. "
+                "Tap Approve or Deny below."
+            )
         revised = False
-        if run_critic and final_text:
+        if run_critic and final_text and not pending_confirmation:
             final_text, revised = await _run_nim_critic_pass(
                 api_key=api_key,
                 user_prompt=clean_prompt,
@@ -2440,16 +2527,16 @@ async def run_mirai_intelligence(
                 "mode": mode,
                 "effort": effort,
                 "verification": {
-                    "status": "verified",
+                    "status": "awaiting_consent" if pending_confirmation else "verified",
                     "evidence_sources": len(nim_run.get("evidence_notes") or []) + len(obsidian_hits),
                     "retries": 1 if revised else 0,
                     "nim_model": nim_run.get("model") or model_name,
                     "task_route": task_info["task"],
-                    "critic_checked": bool(run_critic),
+                    "critic_checked": bool(run_critic and not pending_confirmation),
                     "obsidian_recalled": len(obsidian_hits),
                 },
                 "highlights": [],
-                "pending_confirmation": None,
+                "pending_confirmation": pending_confirmation,
                 "provider_used": nim_run.get("provider_used"),
                 "failover_from": nim_run.get("failover_from"),
                 "latency_ms": nim_run.get("latency_ms"),

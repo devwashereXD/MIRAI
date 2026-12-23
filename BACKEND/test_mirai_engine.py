@@ -1238,5 +1238,329 @@ class MiraiHarnessTests(unittest.TestCase):
         self.assertIn("PATCH", cors.headers.get("access-control-allow-methods", ""))
 
 
+    def test_codex_tools_default_denied_and_approval_flow(self) -> None:
+        import mirai_codex
+
+        root = Path(self._tmp_dir.name) / "codex_root"
+        (root / "src").mkdir(parents=True)
+        (root / "src" / "app.py").write_text("def greet():\n    return 'hi'\n", encoding="utf-8")
+        state = mi.MiraiStateStore(memory=MiraiMemoryStore(Path(self._tmp_dir.name) / "codex_mem.db"))
+        edit_args = {"path": "src/app.py", "old_string": "'hi'", "new_string": "'bye'"}
+        write_args = {"path": "src/new.py", "content": "print('new')\n"}
+
+        # Default: workspace_read is OFF, so the Codex tools stay inert.
+        denied = asyncio.run(
+            mi._dispatch_nim_tool("workspace_edit_file", json.dumps(edit_args), state, [])
+        )
+        self.assertFalse(denied["ok"])
+        self.assertIn("permission", denied["error"])
+
+        state.update_permissions({"workspace_read": True})
+        server.STATE.update_permissions({"workspace_read": True})
+        with patch.object(mirai_codex, "WORKSPACE_ROOT", root):
+            # Secret files and traversal are refused before any confirmation exists.
+            secret = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "workspace_write_file", json.dumps({"path": ".env", "content": "X=1"}), state, []
+                )
+            )
+            self.assertFalse(secret["ok"])
+            traversal = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "workspace_write_file", json.dumps({"path": "../outside.txt", "content": "no"}), state, []
+                )
+            )
+            self.assertFalse(traversal["ok"])
+
+            pending: list[dict] = []
+            plan = asyncio.run(
+                mi._dispatch_nim_tool("workspace_edit_file", json.dumps(edit_args), state, [], pending)
+            )
+            self.assertTrue(plan.get("requires_confirmation"), plan)
+            self.assertEqual(len(pending), 1)
+            preview = pending[0]
+            self.assertEqual(preview["tool"], "workspace_edit_file")
+            self.assertEqual(preview["args"]["path"], "src/app.py")
+            self.assertNotIn("old_string", preview["args"])  # compact approval card payload
+            self.assertIn("'hi'", (root / "src" / "app.py").read_text(encoding="utf-8"))
+
+            # Only one approval request may be outstanding per reply.
+            second = asyncio.run(
+                mi._dispatch_nim_tool("workspace_write_file", json.dumps(write_args), state, [], pending)
+            )
+            self.assertFalse(second["ok"])
+            self.assertIn("already pending", second["error"])
+            self.assertEqual(len(pending), 1)
+
+            # Revoking the permission before approval blocks execution.
+            token = preview["token"]
+            state.permissions["workspace_read"] = False
+            refused = state.resolve_confirmation(token, True)
+            self.assertFalse(refused["ok"])
+            self.assertIn("permission", refused["error"].lower())
+            state.permissions["workspace_read"] = True
+            self.assertIn("'hi'", (root / "src" / "app.py").read_text(encoding="utf-8"))
+
+            # Approve through the existing /confirm route -> edit runs, diff returned.
+            pending_a: list[dict] = []
+            asyncio.run(
+                mi._dispatch_nim_tool("workspace_edit_file", json.dumps(edit_args), server.STATE, [], pending_a)
+            )
+            approved = self.client.post(
+                "/confirm", json={"token": pending_a[0]["token"], "approve": True}
+            ).json()
+            self.assertTrue(approved["ok"], approved)
+            self.assertTrue(approved["approved"])
+            self.assertEqual(approved["tool"], "workspace_edit_file")
+            self.assertIn("+    return 'bye'", approved["diff"])
+            self.assertIn("'bye'", (root / "src" / "app.py").read_text(encoding="utf-8"))
+
+            # Deny leaves the workspace untouched.
+            pending_d: list[dict] = []
+            asyncio.run(
+                mi._dispatch_nim_tool("workspace_write_file", json.dumps(write_args), server.STATE, [], pending_d)
+            )
+            denied_confirm = self.client.post(
+                "/confirm", json={"token": pending_d[0]["token"], "approve": False}
+            ).json()
+            self.assertFalse(denied_confirm["approved"])
+            self.assertFalse((root / "src" / "new.py").exists())
+
+            # Approve a new-file write -> created with exact content.
+            pending_w: list[dict] = []
+            asyncio.run(
+                mi._dispatch_nim_tool("workspace_write_file", json.dumps(write_args), server.STATE, [], pending_w)
+            )
+            ok_write = self.client.post(
+                "/confirm", json={"token": pending_w[0]["token"], "approve": True}
+            ).json()
+            self.assertTrue(ok_write["ok"], ok_write)
+            self.assertTrue(ok_write["created"])
+            self.assertEqual((root / "src" / "new.py").read_text(encoding="utf-8"), "print('new')\n")
+
+            # Ambiguous edits are rejected at plan time (no approval card issued).
+            pending_amb: list[dict] = []
+            ambiguous = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "workspace_edit_file",
+                    json.dumps({"path": "src/app.py", "old_string": "e", "new_string": "E"}),
+                    server.STATE,
+                    [],
+                    pending_amb,
+                )
+            )
+            self.assertFalse(ambiguous["ok"])
+            self.assertIn("appears", ambiguous["error"])
+            self.assertEqual(pending_amb, [])
+
+    def test_codex_run_command_policy_and_approval(self) -> None:
+        import mirai_codex
+
+        root = Path(self._tmp_dir.name) / "cmd_root"
+        root.mkdir()
+        (root / "ok.py").write_text("x = 1\n", encoding="utf-8")
+        server.STATE.update_permissions({"workspace_read": True})
+        with patch.object(mirai_codex, "WORKSPACE_ROOT", root):
+            # Read-only verification commands run immediately (no approval card).
+            safe = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "run_command", json.dumps({"command": "python -m py_compile ok.py"}), server.STATE, []
+                )
+            )
+            self.assertTrue(safe["ok"], safe)
+            self.assertEqual(safe["exit_code"], 0)
+            self.assertEqual(safe["mode"], "safe")
+
+            # Destructive / secret / network push commands are hard-blocked.
+            for bad in (
+                "rm -rf /",
+                "git push origin main",
+                "cat .env",
+                'powershell -Command "Remove-Item -Recurse ."',
+            ):
+                blocked = asyncio.run(
+                    mi._dispatch_nim_tool("run_command", json.dumps({"command": bad}), server.STATE, [])
+                )
+                self.assertFalse(blocked["ok"], bad)
+                self.assertTrue(blocked.get("blocked"), blocked)
+
+            # Shell chaining disqualifies the safe allowlist -> needs approval.
+            pending: list[dict] = []
+            chained = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "run_command",
+                    json.dumps({"command": "python -m py_compile ok.py & echo hi"}),
+                    server.STATE,
+                    [],
+                    pending,
+                )
+            )
+            self.assertTrue(chained.get("requires_confirmation"), chained)
+            self.assertEqual(len(pending), 1)
+            self.assertIn("echo hi", pending[0]["args"]["command"])
+
+            # Git mutations other than diff/log/status and path escapes are NOT safe-mode.
+            for needs_ok in (
+                "git branch -m other",
+                "git diff --no-index a b",
+                "python -m pytest ../outside",
+            ):
+                mode, payload = mirai_codex.classify_command(needs_ok)
+                self.assertEqual(mode, "approval", f"{needs_ok} -> {mode} {payload}")
+            self.assertEqual(mirai_codex.classify_command("git branch --show-current")[0], "safe")
+            self.assertEqual(mirai_codex.classify_command("git status --short")[0], "safe")
+
+            # Non-allowlisted command requires approval, then runs on /confirm.
+            pending2: list[dict] = []
+            plan = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "run_command",
+                    json.dumps({"command": "Write-Output codex-ok"}),
+                    server.STATE,
+                    [],
+                    pending2,
+                )
+            )
+            self.assertTrue(plan.get("requires_confirmation"), plan)
+            approved = self.client.post(
+                "/confirm", json={"token": pending2[0]["token"], "approve": True}
+            ).json()
+            self.assertTrue(approved["ok"], approved)
+            self.assertIn("codex-ok", approved["stdout"])
+
+    def test_codex_git_status_diff_commit_flow(self) -> None:
+        import shutil as _shutil
+        import subprocess as _sp
+        import mirai_codex
+
+        if not _shutil.which("git"):
+            self.skipTest("git not available")
+        root = Path(self._tmp_dir.name) / "git_root"
+        root.mkdir()
+
+        def _git(*args: str) -> str:
+            proc = _sp.run(["git", *args], cwd=str(root), capture_output=True, text=True, timeout=20)
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            return proc.stdout
+
+        _git("init", "-q")
+        _git("config", "user.email", "mirai-test@example.invalid")
+        _git("config", "user.name", "Mirai Test")
+        _git("config", "commit.gpgsign", "false")
+        (root / "app.py").write_text("value = 1\n", encoding="utf-8")
+        _git("add", "--", "app.py")
+        _git("commit", "-q", "-m", "Initial commit")
+        (root / "app.py").write_text("value = 2\n", encoding="utf-8")
+        (root / "notes.txt").write_text("draft\n", encoding="utf-8")
+
+        server.STATE.update_permissions({"workspace_read": True})
+        with patch.object(mirai_codex, "WORKSPACE_ROOT", root):
+            status = asyncio.run(mi._dispatch_nim_tool("git_status", "{}", server.STATE, []))
+            self.assertTrue(status["ok"], status)
+            self.assertTrue(any("app.py" in c for c in status["changes"]), status["changes"])
+            self.assertTrue(any("notes.txt" in c for c in status["changes"]), status["changes"])
+
+            diff = asyncio.run(
+                mi._dispatch_nim_tool("git_diff", json.dumps({"path": "app.py"}), server.STATE, [])
+            )
+            self.assertTrue(diff["ok"], diff)
+            self.assertIn("-value = 1", diff["diff"])
+            self.assertIn("+value = 2", diff["diff"])
+
+            log = asyncio.run(mi._dispatch_nim_tool("git_log", json.dumps({"limit": 5}), server.STATE, []))
+            self.assertIn("Initial commit", "\n".join(log["commits"]))
+
+            pending: list[dict] = []
+            plan = asyncio.run(
+                mi._dispatch_nim_tool(
+                    "git_commit",
+                    json.dumps({"message": "Update app value", "paths": ["app.py"]}),
+                    server.STATE,
+                    [],
+                    pending,
+                )
+            )
+            self.assertTrue(plan.get("requires_confirmation"), plan)
+            approved = self.client.post(
+                "/confirm", json={"token": pending[0]["token"], "approve": True}
+            ).json()
+            self.assertTrue(approved["ok"], approved)
+            self.assertIn("Update app value", approved["summary"])
+
+            log2 = asyncio.run(mi._dispatch_nim_tool("git_log", json.dumps({"limit": 5}), server.STATE, []))
+            self.assertIn("Update app value", "\n".join(log2["commits"]))
+            status2 = asyncio.run(mi._dispatch_nim_tool("git_status", "{}", server.STATE, []))
+            self.assertIn("?? notes.txt", status2["changes"])
+            self.assertNotIn("app.py", "\n".join(status2["changes"]))
+
+    def test_codex_edit_through_agent_loop_returns_pending_confirmation(self) -> None:
+        import mirai_codex
+
+        root = Path(self._tmp_dir.name) / "loop_root"
+        root.mkdir()
+        (root / "greet.py").write_text("print('hello')\n", encoding="utf-8")
+        calls = {"n": 0}
+
+        async def fake_nim_chat(*, api_key, role, messages, tools=None, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return {
+                    "model": "codex-test-model",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "tc_edit_1",
+                            "type": "function",
+                            "function": {
+                                "name": "mirai_execute",
+                                "arguments": json.dumps(
+                                    {
+                                        "tool": "workspace_edit_file",
+                                        "args": {
+                                            "path": "greet.py",
+                                            "old_string": "'hello'",
+                                            "new_string": "'hey'",
+                                        },
+                                    }
+                                ),
+                            },
+                        }
+                    ],
+                }
+            return {
+                "model": "codex-test-model",
+                "content": "Tap Approve to apply the greeting edit.",
+                "tool_calls": [],
+            }
+
+        server.STATE.update_permissions({"workspace_read": True})
+        with patch.object(mirai_codex, "WORKSPACE_ROOT", root), patch.object(
+            server, "NVIDIA_API_KEY", "nvapi-test-token"
+        ), patch.object(server.STATE.nim, "chat_completion", side_effect=fake_nim_chat):
+            res = self.client.post("/api/agent", json={"prompt": "Fix the typo in greet.py"}).json()
+            self.assertTrue(res["ok"], res)
+            pending = res["pending_confirmation"]
+            self.assertIsNotNone(pending, res)
+            self.assertEqual(pending["tool"], "workspace_edit_file")
+            self.assertEqual(pending["args"]["path"], "greet.py")
+            self.assertEqual(res["verification"]["status"], "awaiting_consent")
+            self.assertIn("'hello'", (root / "greet.py").read_text(encoding="utf-8"))
+            confirmed = self.client.post(
+                "/confirm", json={"token": pending["token"], "approve": True}
+            ).json()
+            self.assertTrue(confirmed["ok"], confirmed)
+            self.assertIn("'hey'", (root / "greet.py").read_text(encoding="utf-8"))
+
+        # Code Mode search exposes the new coding tools.
+        from mirai_code_mode import search_tool_catalog
+
+        edit_hits = [m["tool"] for m in search_tool_catalog(mi.MIRAI_TOOL_SCHEMAS, "edit file", 6)]
+        self.assertIn("workspace_edit_file", edit_hits)
+        cmd_hits = [m["tool"] for m in search_tool_catalog(mi.MIRAI_TOOL_SCHEMAS, "run command shell", 6)]
+        self.assertIn("run_command", cmd_hits)
+        git_hits = [m["tool"] for m in search_tool_catalog(mi.MIRAI_TOOL_SCHEMAS, "git diff commit", 6)]
+        self.assertIn("git_commit", git_hits)
+
+
 if __name__ == "__main__":
     unittest.main()
