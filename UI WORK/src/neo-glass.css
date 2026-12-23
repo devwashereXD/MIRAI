@@ -1,0 +1,1320 @@
+/* ==========================================================================
+   MIRAI - Neo-Glassmorphism layer
+   Layered obsidian glass: hairline gradient rims, specular top highlights,
+   frosted depth and theme-aware accent light. Loaded after index.css so every
+   theme (red / blue / fusion / presets / custom) inherits it automatically
+   through --accent-core, --accent-bright and --accent-glow.
+   No layout geometry changes, no WebGL.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+}
+
+/* --------------------------------------------------------------------------
+   1. Tokens & ambient canvas
+   -------------------------------------------------------------------------- */
+.ultron-workspace,
+.mirai-team-gate {
+  --ng-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ng-glass-hi: rgba(255, 255, 255, 0.085);
+  --ng-glass-mid: rgba(255, 255, 255, 0.028);
+  --ng-glass-lo: rgba(10, 8, 14, 0.62);
+  --ng-hairline: rgba(255, 255, 255, 0.1);
+  --ng-accent-line: color-mix(in srgb, var(--accent-bright) 44%, rgba(255, 255, 255, 0.14));
+  --ng-accent-soft: color-mix(in srgb, var(--accent-bright) 14%, transparent);
+  --ng-accent-tint: color-mix(in srgb, var(--accent-core) 12%, transparent);
+  --ng-accent-glow: color-mix(in srgb, var(--accent-core) 28%, transparent);
+  --ng-specular: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --ng-specular-soft: inset 0 1px 0 rgba(255, 255, 255, 0.085);
+  --ng-depth: inset 0 -1px 0 rgba(0, 0, 0, 0.34);
+  --ng-shadow-panel: 0 30px 80px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(0, 0, 0, 0.4);
+  --ng-shadow-pill: 0 6px 16px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.32);
+  /* Signature rim: bright top-left specular, theme light leaking around the edge */
+  --ng-rim: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    color-mix(in srgb, var(--accent-bright) 48%, transparent) 16%,
+    rgba(255, 255, 255, 0.06) 44%,
+    color-mix(in srgb, var(--accent-core) 34%, transparent) 80%,
+    rgba(255, 255, 255, 0.2) 100%
+  );
+  --ng-rim-soft: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.05) 42%,
+    color-mix(in srgb, var(--accent-bright) 22%, rgba(255, 255, 255, 0.05)) 100%
+  );
+  --ng-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.032) 52%, rgba(255, 255, 255, 0.02) 100%);
+  --ng-btn-bg-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-bright) 16%, rgba(255, 255, 255, 0.12)) 0%,
+    color-mix(in srgb, var(--accent-core) 10%, rgba(255, 255, 255, 0.04)) 100%
+  );
+  --ng-active-bg: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-bright) 24%, rgba(255, 255, 255, 0.1)) 0%,
+    color-mix(in srgb, var(--accent-core) 22%, rgba(255, 255, 255, 0.02)) 100%
+  );
+  --ng-tile-bg: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.062) 0%,
+    rgba(255, 255, 255, 0.02) 46%,
+    color-mix(in srgb, var(--accent-core) 6%, rgba(10, 8, 14, 0.46)) 100%
+  );
+  --ng-input-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.025) 55%, rgba(8, 7, 12, 0.42) 100%);
+  --ng-well-bg: rgba(3, 2, 6, 0.42);
+  --ng-blur-panel: blur(34px) saturate(155%);
+}
+
+.ultron-workspace {
+  accent-color: var(--accent-bright);
+  background-color: var(--bg-void);
+  background-image:
+    radial-gradient(115% 72% at 50% -12%, color-mix(in srgb, var(--accent-core) 15%, transparent) 0%, transparent 58%),
+    radial-gradient(78% 52% at 100% 0%, color-mix(in srgb, var(--accent-bright) 7%, transparent) 0%, transparent 56%),
+    radial-gradient(72% 52% at 0% 100%, color-mix(in srgb, var(--accent-core) 6%, transparent) 0%, transparent 62%);
+}
+
+.ultron-workspace ::selection {
+  background: color-mix(in srgb, var(--accent-bright) 32%, transparent);
+  color: #ffffff;
+}
+
+.ultron-workspace button:focus-visible,
+.ultron-workspace a:focus-visible,
+.ultron-workspace [role='button']:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-bright) 72%, white);
+  outline-offset: 2px;
+}
+
+/* Signature 1px gradient rim. Painted as a masked ring pseudo-element so the
+   frosted interior stays clean (no rim colour leaking under translucent fills). */
+.chat-stage::before,
+.glass-input-bar::before,
+.graph-modal::before,
+.cmd-modal::before,
+.command-palette::before,
+.mirai-browser-modal::before,
+.mirai-camera-modal::before,
+.welcome-tour-card::before,
+.hud-theme-popover::before,
+.mirai-conv-input::before,
+.mirai-team-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--ng-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Refined dark-glass scrollbars (keeps the 5px footprint) */
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.1));
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-bright) 78%, white), var(--accent-core));
+}
+
+/* --------------------------------------------------------------------------
+   2. Sidebar
+   -------------------------------------------------------------------------- */
+.ultron-sidebar {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.012) 16%, transparent 46%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent-core) 8%, rgba(12, 9, 15, 0.78)) 0%,
+      rgba(9, 8, 12, 0.72) 44%,
+      rgba(6, 5, 9, 0.84) 100%
+    );
+  border-right: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset -1px 0 0 color-mix(in srgb, var(--accent-bright) 10%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    24px 0 60px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(36px) saturate(150%);
+  -webkit-backdrop-filter: blur(36px) saturate(150%);
+}
+
+.brand-mark {
+  text-shadow: 0 0 22px color-mix(in srgb, var(--accent-bright) 38%, transparent);
+}
+
+.sidebar-section-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.sidebar-controls {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.sidebar-actions-row .new-chat-btn {
+  border-radius: 13px;
+  padding: 10px 10px;
+}
+
+.project-chats {
+  border-left: 1px solid color-mix(in srgb, var(--accent-bright) 14%, rgba(255, 255, 255, 0.07));
+}
+
+.thread-item {
+  border-radius: 12px;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease,
+    transform 0.18s var(--ng-spring);
+}
+
+.thread-item:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  box-shadow: var(--ng-specular-soft);
+}
+
+.thread-item.active {
+  background:
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--accent-bright) 18%, rgba(255, 255, 255, 0.07)) 0%,
+      color-mix(in srgb, var(--accent-core) 10%, rgba(255, 255, 255, 0.03)) 62%,
+      rgba(255, 255, 255, 0.025) 100%
+    );
+  border-color: color-mix(in srgb, var(--accent-bright) 36%, rgba(255, 255, 255, 0.12));
+  box-shadow:
+    inset 2px 0 0 var(--accent-bright),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    0 0 20px color-mix(in srgb, var(--accent-core) 14%, transparent);
+}
+
+.mini-icon-btn {
+  border-radius: 8px;
+}
+
+.mini-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: var(--ng-specular-soft);
+}
+
+.user-profile-btn,
+.kill-switch-btn {
+  border-radius: 12px;
+}
+
+.user-profile-btn {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--ng-specular-soft), var(--ng-shadow-pill);
+}
+
+/* --------------------------------------------------------------------------
+   3. Shared glass pills & primary controls
+   -------------------------------------------------------------------------- */
+.new-chat-btn,
+.icon-btn,
+.cmd-trigger-btn,
+.hud-theme-btn,
+.voice-toggle-btn,
+.chat-reset-btn,
+.hud-home-btn,
+.quick-chip,
+.home-recent-chip,
+.presetup-chip,
+.mr-mini-btn,
+.reply-action-btn,
+.gateway-pill,
+.confirm-no,
+.gateway-grant-all-btn,
+.welcome-tour-back {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--ng-specular-soft), var(--ng-shadow-pill);
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease, color 0.18s ease,
+    transform 0.16s var(--ng-spring);
+}
+
+.new-chat-btn:hover,
+.icon-btn:hover,
+.cmd-trigger-btn:hover,
+.hud-theme-btn:hover,
+.voice-toggle-btn:hover,
+.chat-reset-btn:hover,
+.hud-home-btn:hover,
+.quick-chip:hover,
+.home-recent-chip:hover,
+.presetup-chip:hover,
+.mr-mini-btn:hover,
+.reply-action-btn:hover,
+.gateway-pill:hover {
+  background: var(--ng-btn-bg-hover);
+  border-color: color-mix(in srgb, var(--accent-bright) 42%, rgba(255, 255, 255, 0.16));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 20px rgba(0, 0, 0, 0.32),
+    0 0 20px color-mix(in srgb, var(--accent-core) 16%, transparent);
+  color: #ffffff;
+}
+
+.icon-btn {
+  border-radius: 11px;
+}
+
+.icon-btn.small {
+  border-radius: 9px;
+}
+
+.icon-btn.active-home,
+.new-chat-btn.active-nav,
+.voice-toggle-btn.active,
+.tech-dock-item.highlight,
+.gateway-pill.granted {
+  background: var(--ng-active-bg);
+  border-color: color-mix(in srgb, var(--accent-bright) 52%, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2),
+    0 6px 18px rgba(0, 0, 0, 0.3),
+    0 0 22px color-mix(in srgb, var(--accent-core) 26%, transparent);
+  color: #ffffff;
+}
+
+.hud-session-title {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: -0.005em;
+}
+
+.hud-mode-badge {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--ng-specular-soft), var(--ng-shadow-pill);
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease, transform 0.16s var(--ng-spring);
+}
+
+.hud-mode-badge:hover {
+  background: var(--ng-btn-bg-hover);
+  border-color: color-mix(in srgb, var(--accent-bright) 40%, rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 20px color-mix(in srgb, var(--accent-core) 18%, transparent);
+}
+
+.hud-telemetry {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: var(--ng-specular-soft);
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.hud-telemetry kbd,
+.input-qol-hints kbd {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.variant-switcher,
+.segmented-pill,
+.hud-theme-wrap .hud-theme-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.24);
+}
+
+.variant-pill-bg,
+.seg-btn-bg {
+  background: var(--ng-active-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 52%, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 4px 16px color-mix(in srgb, var(--accent-core) 30%, transparent);
+}
+
+.icon-btn.active-tint {
+  background: var(--ng-active-bg);
+  border-color: color-mix(in srgb, var(--accent-bright) 48%, rgba(255, 255, 255, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 20px color-mix(in srgb, var(--accent-core) 24%, transparent);
+}
+
+.kill-switch-btn {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02)) padding-box,
+    linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 90, 100, 0.5) 45%, rgba(255, 255, 255, 0.12)) border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    0 0 24px rgba(255, 60, 80, 0.28);
+  letter-spacing: 0.04em;
+}
+
+.mirai-mode-btn {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(0, 0, 0, 0.14) 100%) padding-box,
+    linear-gradient(155deg, rgba(255, 255, 255, 0.42), color-mix(in srgb, var(--accent-bright) 55%, transparent) 34%, color-mix(in srgb, var(--accent-core) 50%, transparent) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    0 0 26px color-mix(in srgb, var(--accent-core) 32%, transparent);
+}
+
+.mirai-mode-btn:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 10px 26px rgba(0, 0, 0, 0.38),
+    0 0 34px color-mix(in srgb, var(--accent-core) 42%, transparent);
+}
+
+.mirai-mode-sub {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* --------------------------------------------------------------------------
+   4. Hero, quick prompts & home cards
+   -------------------------------------------------------------------------- */
+.greeting-user-badge {
+  background:
+    linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent-bright) 20%, rgba(255, 255, 255, 0.1)) 0%,
+        rgba(255, 255, 255, 0.03) 55%,
+        color-mix(in srgb, var(--accent-core) 14%, rgba(10, 8, 14, 0.4)) 100%
+      )
+      padding-box;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 42%, rgba(255, 255, 255, 0.16));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    0 0 28px color-mix(in srgb, var(--accent-core) 16%, transparent);
+}
+
+.quick-chip {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.quick-chip-icon {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent-bright) 46%, transparent));
+}
+
+.hero-tech-dock {
+  padding: 6px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022)) padding-box,
+    var(--ng-rim-soft) border-box;
+  border: 1px solid transparent;
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 16px 38px rgba(0, 0, 0, 0.42),
+    0 0 28px color-mix(in srgb, var(--accent-core) 9%, transparent);
+}
+
+.tech-dock-item {
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.tech-dock-item:hover {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: color-mix(in srgb, var(--accent-bright) 30%, rgba(255, 255, 255, 0.14));
+}
+
+.theme-swatch-btn {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: var(--ng-specular-soft);
+  border-radius: 13px;
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background 0.2s ease, color 0.16s ease,
+    transform 0.16s var(--ng-spring);
+}
+
+.theme-swatch-btn:hover {
+  background: var(--ng-btn-bg-hover);
+  border-color: color-mix(in srgb, var(--accent-bright) 38%, rgba(255, 255, 255, 0.14));
+  transform: translateY(-1px);
+}
+
+.theme-swatch-btn.active {
+  background: var(--ng-active-bg);
+  border-color: color-mix(in srgb, var(--accent-bright) 56%, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 6px 16px rgba(0, 0, 0, 0.3),
+    0 0 20px color-mix(in srgb, var(--accent-core) 30%, transparent);
+  color: #ffffff;
+}
+
+.theme-swatch-dot {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 10px currentColor, 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.mirai-spotlight-tile {
+  background: var(--ng-tile-bg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 14px 34px rgba(0, 0, 0, 0.32) !important;
+  transition: transform 0.22s var(--ng-spring), border-color 0.2s ease, box-shadow 0.22s ease !important;
+}
+
+.mirai-spotlight-tile:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent-bright) 44%, rgba(255, 255, 255, 0.16)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 20px 44px rgba(0, 0, 0, 0.42),
+    0 0 32px color-mix(in srgb, var(--accent-core) 18%, transparent) !important;
+}
+
+.tile-icon-wrap {
+  background: var(--ng-active-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 44%, rgba(255, 255, 255, 0.18));
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 14px color-mix(in srgb, var(--accent-core) 22%, transparent);
+}
+
+.tile-tag {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* --------------------------------------------------------------------------
+   5. Chat stage & messages
+   -------------------------------------------------------------------------- */
+.chat-stage {
+  border: 1px solid transparent;
+  background:
+    radial-gradient(120% 68% at 50% 0%, rgba(255, 255, 255, 0.07) 0%, transparent 56%) padding-box,
+    linear-gradient(
+        158deg,
+        rgba(255, 255, 255, 0.045) 0%,
+        rgba(255, 255, 255, 0.012) 28%,
+        rgba(11, 8, 15, 0.6) 66%,
+        color-mix(in srgb, var(--accent-core) 7%, rgba(11, 8, 15, 0.66)) 100%
+      )
+      padding-box;
+  backdrop-filter: blur(32px) saturate(150%);
+  -webkit-backdrop-filter: blur(32px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.36),
+    0 28px 72px rgba(0, 0, 0, 0.56),
+    0 0 48px color-mix(in srgb, var(--accent-core) 13%, transparent);
+}
+
+.docked-orb-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.msg-user-pill {
+  background:
+    linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent-bright) 34%, rgba(255, 255, 255, 0.14)) 0%,
+        color-mix(in srgb, var(--accent-core) 28%, rgba(12, 8, 16, 0.62)) 100%
+      )
+      padding-box;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 56%, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 10px 26px rgba(0, 0, 0, 0.32),
+    0 0 24px color-mix(in srgb, var(--accent-core) 18%, transparent);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+}
+
+.msg-user-copy {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--ng-specular-soft);
+}
+
+.msg-ultron-card {
+  background:
+    linear-gradient(158deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.022) 42%, rgba(10, 8, 14, 0.44) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.26),
+    0 12px 30px rgba(0, 0, 0, 0.26);
+}
+
+.msg-ultron-card:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 30%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 34px rgba(0, 0, 0, 0.32),
+    0 0 26px color-mix(in srgb, var(--accent-core) 10%, transparent);
+}
+
+.msg-mode-tag,
+.msg-tag {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.searching-card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025)) padding-box,
+    var(--ng-rim-soft) border-box;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+
+.scroll-bottom-btn {
+  background: var(--ng-btn-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 34%, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 24px rgba(0, 0, 0, 0.4),
+    0 0 20px color-mix(in srgb, var(--accent-core) 20%, transparent);
+  color: #ffffff;
+}
+
+.confirm-card {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.068), rgba(255, 255, 255, 0.022) 50%, rgba(10, 8, 14, 0.4)) padding-box,
+    var(--ng-rim-soft) border-box;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 28px rgba(0, 0, 0, 0.3);
+}
+
+.confirm-ok {
+  background:
+    radial-gradient(120% 140% at 30% 10%, rgba(255, 255, 255, 0.36), transparent 46%) padding-box,
+    linear-gradient(140deg, var(--accent-bright), var(--accent-core)) padding-box,
+    linear-gradient(150deg, rgba(255, 255, 255, 0.5), color-mix(in srgb, var(--accent-bright) 60%, transparent)) border-box;
+  border: 1px solid transparent;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 8px 20px color-mix(in srgb, var(--accent-core) 32%, transparent);
+}
+
+.reply-action-btn {
+  border-radius: 999px;
+}
+
+.news-item-card {
+  background: var(--ng-tile-bg);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transition: transform 0.2s var(--ng-spring), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.news-item-card:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 34%, rgba(255, 255, 255, 0.14));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+.codex-code-block {
+  background: linear-gradient(180deg, rgba(4, 3, 7, 0.62), rgba(6, 5, 10, 0.48));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 10px 24px rgba(0, 0, 0, 0.24);
+}
+
+.codex-code-head {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.codex-code-head button {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 8px;
+}
+
+.attach-chip {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--ng-specular-soft);
+}
+
+/* --------------------------------------------------------------------------
+   6. Composer (glass input capsule)
+   -------------------------------------------------------------------------- */
+.glass-input-bar {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.028) 50%, rgba(9, 7, 13, 0.56) 100%)
+      padding-box;
+  backdrop-filter: blur(36px) saturate(165%);
+  -webkit-backdrop-filter: blur(36px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.38),
+    0 18px 46px rgba(0, 0, 0, 0.5),
+    0 0 38px color-mix(in srgb, var(--accent-core) 10%, transparent);
+  transition: box-shadow 0.26s var(--ng-spring), transform 0.2s var(--ng-spring), background 0.22s ease;
+}
+
+.glass-input-bar:focus-within {
+  transform: translateY(-1px);
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+    0 22px 52px rgba(0, 0, 0, 0.55),
+    0 0 0 1px color-mix(in srgb, var(--accent-bright) 44%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--accent-core) 13%, transparent),
+    0 0 44px color-mix(in srgb, var(--accent-core) 24%, transparent);
+}
+
+.glass-input-bar textarea::placeholder {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.attach-btn {
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.attach-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+  box-shadow: var(--ng-specular-soft);
+}
+
+.action-btn {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--ng-specular-soft), 0 4px 12px rgba(0, 0, 0, 0.26);
+  transition: background 0.2s ease, box-shadow 0.22s ease, transform 0.16s var(--ng-spring), border-color 0.2s ease;
+}
+
+.action-btn.ready {
+  background:
+    radial-gradient(120% 130% at 30% 14%, rgba(255, 255, 255, 0.46) 0%, transparent 46%),
+    linear-gradient(140deg, var(--accent-bright) 0%, var(--accent-core) 82%);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 55%, white);
+  color: #0a0810;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.22),
+    0 8px 22px color-mix(in srgb, var(--accent-core) 42%, transparent),
+    0 0 26px color-mix(in srgb, var(--accent-core) 28%, transparent);
+}
+
+.action-btn.ready:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+
+.qol-voice-pill {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.018)) padding-box,
+    var(--ng-rim-soft) border-box;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+/* --------------------------------------------------------------------------
+   7. Modals & floating surfaces
+   -------------------------------------------------------------------------- */
+.graph-modal,
+.cmd-modal,
+.command-palette,
+.mirai-browser-modal,
+.mirai-camera-modal,
+.welcome-tour-card {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.085) 0%, transparent 54%) padding-box,
+    linear-gradient(
+        157deg,
+        rgba(255, 255, 255, 0.055) 0%,
+        rgba(255, 255, 255, 0.015) 26%,
+        rgba(12, 9, 17, 0.87) 62%,
+        color-mix(in srgb, var(--accent-core) 8%, rgba(9, 7, 13, 0.9)) 100%
+      )
+      padding-box;
+  backdrop-filter: blur(38px) saturate(160%);
+  -webkit-backdrop-filter: blur(38px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
+    0 40px 110px rgba(0, 0, 0, 0.66),
+    0 0 70px color-mix(in srgb, var(--accent-core) 14%, transparent);
+}
+
+/* Settings / Workspace Hub sheet: scrollable, so the rim is a crisp accent
+   hairline border with a top light bloom instead of a masked ring. */
+.settings-modal {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 34%, rgba(255, 255, 255, 0.16));
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgba(255, 255, 255, 0.09) 0%, transparent 56%) padding-box,
+    linear-gradient(
+        157deg,
+        rgba(255, 255, 255, 0.05) 0%,
+        rgba(255, 255, 255, 0.012) 26%,
+        rgba(12, 9, 17, 0.88) 62%,
+        color-mix(in srgb, var(--accent-core) 9%, rgba(9, 7, 13, 0.9)) 100%
+      )
+      padding-box;
+  backdrop-filter: blur(38px) saturate(160%);
+  -webkit-backdrop-filter: blur(38px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
+    0 40px 110px rgba(0, 0, 0, 0.66),
+    0 0 70px color-mix(in srgb, var(--accent-core) 14%, transparent);
+}
+
+.settings-header {
+  background: linear-gradient(180deg, rgba(17, 13, 23, 0.93), rgba(15, 12, 20, 0.72));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.settings-kicker {
+  color: color-mix(in srgb, var(--accent-bright) 82%, white);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--accent-bright) 40%, transparent);
+}
+
+.settings-section-nav {
+  background: linear-gradient(180deg, rgba(13, 10, 18, 0.93), rgba(13, 10, 18, 0.74));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.settings-nav-item {
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.settings-nav-item:hover {
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: var(--ng-specular-soft);
+}
+
+.settings-nav-item.active {
+  color: #ffffff;
+}
+
+.settings-section-card {
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 19px;
+  background: var(--ng-tile-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 10px 26px rgba(0, 0, 0, 0.2);
+  transition: border-color 0.2s ease, box-shadow 0.22s ease, background 0.2s ease;
+}
+
+.settings-section-card:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 26%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 32px rgba(0, 0, 0, 0.26),
+    0 0 28px color-mix(in srgb, var(--accent-core) 8%, transparent);
+}
+
+.settings-section-card > .sidebar-section-label {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.orb-design-picker {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 20px rgba(0, 0, 0, 0.22);
+}
+
+.orb-design-picker .seg-btn {
+  border-radius: 13px;
+  color: rgba(255, 255, 255, 0.58);
+  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.orb-design-picker .seg-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: var(--ng-specular-soft);
+}
+
+.orb-design-picker .seg-btn.active {
+  color: #ffffff;
+}
+
+.orb-design-picker .seg-btn-bg {
+  border-radius: 13px;
+}
+
+.fusion-maker-card,
+.model-switcher-card {
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 16px;
+  background: var(--ng-tile-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 20px rgba(0, 0, 0, 0.2);
+}
+
+.fusion-slot-count {
+  background: var(--ng-active-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 40%, rgba(255, 255, 255, 0.14));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.fusion-color-pill,
+.fusion-name-input,
+.fusion-slot-chip,
+.fusion-slot-del {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--ng-specular-soft);
+}
+
+.fusion-name-input:focus {
+  border-color: color-mix(in srgb, var(--accent-bright) 48%, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-core) 16%, transparent);
+}
+
+.fusion-slot-chip.active {
+  background: var(--ng-active-bg);
+  border-color: color-mix(in srgb, var(--accent-bright) 46%, rgba(255, 255, 255, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 18px color-mix(in srgb, var(--accent-core) 22%, transparent);
+}
+
+.cloud-field,
+.fusion-name-input,
+.hub-select,
+.skill-textarea,
+.mr-input,
+.mirai-browser-url input,
+.mirai-browser-url select,
+.onboarding-name-form input,
+.mirai-team-input {
+  background: var(--ng-input-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
+}
+
+.cloud-field:focus,
+.hub-select:focus,
+.skill-textarea:focus,
+.mr-input:focus,
+.onboarding-name-form input:focus,
+.mirai-team-input:focus {
+  border-color: color-mix(in srgb, var(--accent-bright) 50%, rgba(255, 255, 255, 0.16));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 0 0 3px color-mix(in srgb, var(--accent-core) 15%, transparent),
+    0 0 22px color-mix(in srgb, var(--accent-core) 12%, transparent);
+  outline: none;
+}
+
+.hub-kpi,
+.hub-template-card,
+.gateway-panel,
+.installer-box,
+.installer-live-card,
+.installer-story-card,
+.installer-perms-bar,
+.fusion-maker-card,
+.connector-card,
+.system-pulse-card,
+.system-pulse-app,
+.hub-fetch-preview {
+  background: var(--ng-tile-bg);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+    0 10px 24px rgba(0, 0, 0, 0.2);
+}
+
+.hub-kpi:hover,
+.hub-template-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent-bright) 38%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 14px 30px rgba(0, 0, 0, 0.3),
+    0 0 24px color-mix(in srgb, var(--accent-core) 12%, transparent);
+}
+
+.hub-kpi strong,
+.hub-item-title {
+  color: #ffffff;
+}
+
+.gateway-panel,
+.installer-box {
+  border-radius: 16px;
+}
+
+.gateway-pill {
+  border-radius: 999px;
+  box-shadow: var(--ng-specular-soft);
+}
+
+.gateway-grant-all-btn,
+.install-app-btn,
+.welcome-tour-continue,
+.onboarding-submit-btn {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(0, 0, 0, 0.14) 100%) padding-box,
+    linear-gradient(
+        150deg,
+        rgba(255, 255, 255, 0.42),
+        color-mix(in srgb, var(--accent-bright) 54%, transparent) 36%,
+        color-mix(in srgb, var(--accent-core) 52%, transparent) 100%
+      )
+      border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 8px 20px rgba(0, 0, 0, 0.32),
+    0 0 24px color-mix(in srgb, var(--accent-core) 28%, transparent);
+}
+
+.gateway-grant-all-btn:hover,
+.install-app-btn:hover,
+.welcome-tour-continue:hover,
+.onboarding-submit-btn:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 10px 24px rgba(0, 0, 0, 0.36),
+    0 0 32px color-mix(in srgb, var(--accent-core) 38%, transparent);
+}
+
+.connector-card {
+  border-radius: 14px;
+}
+
+.connector-toggle {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.connector-toggle.on {
+  background: color-mix(in srgb, var(--accent-bright) 26%, rgba(255, 255, 255, 0.06));
+  border-color: color-mix(in srgb, var(--accent-bright) 50%, rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 16px color-mix(in srgb, var(--accent-core) 24%, transparent);
+}
+
+.system-pulse-card {
+  border-radius: 16px;
+}
+
+.system-pulse-app {
+  border-radius: 10px;
+  box-shadow: var(--ng-specular-soft);
+}
+
+/* Command palette & smaller sheets */
+.command-palette {
+  border-radius: 20px;
+}
+
+.command-palette-search {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008));
+}
+
+.command-palette-item {
+  border-radius: 11px;
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s var(--ng-spring);
+}
+
+.command-palette-item.active {
+  background: var(--ng-active-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 14px color-mix(in srgb, var(--accent-core) 16%, transparent);
+}
+
+.command-palette-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.cmd-item {
+  border-radius: 11px;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cmd-item:hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-bright) 14%, rgba(255, 255, 255, 0.07)), rgba(255, 255, 255, 0.03));
+  box-shadow: var(--ng-specular-soft);
+}
+
+.hud-theme-popover {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(158deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015) 30%, rgba(12, 9, 17, 0.88) 100%)
+      padding-box;
+  backdrop-filter: blur(30px) saturate(155%);
+  -webkit-backdrop-filter: blur(30px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 26px 60px rgba(0, 0, 0, 0.62),
+    0 0 34px color-mix(in srgb, var(--accent-core) 16%, transparent);
+}
+
+.mirai-toast {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02) 40%, rgba(10, 8, 14, 0.82) 100%)
+      padding-box,
+    var(--ng-rim-soft) border-box;
+  border: 1px solid transparent;
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 40px rgba(0, 0, 0, 0.52),
+    0 0 24px color-mix(in srgb, var(--accent-core) 20%, transparent);
+}
+
+.welcome-tour-card {
+  border-radius: 26px;
+}
+
+.welcome-tour-icon {
+  background: var(--ng-active-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 42%, rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 20px color-mix(in srgb, var(--accent-core) 20%, transparent);
+}
+
+.welcome-tour-back {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.mirai-browser-viewport {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.mirai-cam-start-btn {
+  background: var(--ng-active-bg);
+  border-color: color-mix(in srgb, var(--accent-bright) 48%, rgba(255, 255, 255, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 20px color-mix(in srgb, var(--accent-core) 22%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   8. Riya conversation overlay
+   -------------------------------------------------------------------------- */
+.mirai-conv-overlay {
+  background-color: var(--bg-void);
+  background-image:
+    radial-gradient(110% 68% at 50% -8%, color-mix(in srgb, var(--accent-core) 17%, transparent) 0%, transparent 58%),
+    radial-gradient(90% 58% at 50% 114%, color-mix(in srgb, var(--accent-core) 26%, transparent) 0%, transparent 64%);
+}
+
+.mirai-conv-pill,
+.mirai-exit-btn,
+.icon-btn.active-home {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--ng-specular-soft), var(--ng-shadow-pill);
+}
+
+.mirai-exit-btn:hover {
+  background: var(--ng-btn-bg-hover);
+  border-color: color-mix(in srgb, var(--accent-bright) 40%, rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 20px color-mix(in srgb, var(--accent-core) 18%, transparent);
+}
+
+.riya-pace-pill {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.riya-pace-btn {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.riya-pace-btn.active {
+  background: var(--ng-active-bg);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 14px color-mix(in srgb, var(--accent-core) 24%, transparent);
+}
+
+.riya-sub-badge {
+  background: var(--ng-active-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 42%, rgba(255, 255, 255, 0.14));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.riya-persona-chip,
+.riya-starter-chip,
+.mirai-conv-controls .model-provider-pills button,
+.riya-history-item,
+.stop-talk-btn {
+  background: var(--ng-btn-bg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--ng-specular-soft), 0 4px 12px rgba(0, 0, 0, 0.24);
+  color: rgba(255, 255, 255, 0.84);
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, color 0.16s ease,
+    transform 0.16s var(--ng-spring);
+}
+
+.riya-persona-chip:hover,
+.riya-starter-chip:hover,
+.riya-history-item:hover {
+  background: var(--ng-btn-bg-hover);
+  border-color: color-mix(in srgb, var(--accent-bright) 40%, rgba(255, 255, 255, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 16px rgba(0, 0, 0, 0.3);
+  color: #ffffff;
+}
+
+.riya-persona-chip.active {
+  background: var(--ng-active-bg);
+  border-color: color-mix(in srgb, var(--accent-bright) 52%, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 6px 16px rgba(0, 0, 0, 0.3),
+    0 0 20px color-mix(in srgb, var(--accent-core) 28%, transparent);
+  color: #ffffff;
+}
+
+.mirai-conv-input {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022) 55%, rgba(9, 7, 13, 0.5) 100%)
+      padding-box;
+  backdrop-filter: blur(30px) saturate(155%);
+  -webkit-backdrop-filter: blur(30px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 14px 34px rgba(0, 0, 0, 0.42),
+    0 0 28px color-mix(in srgb, var(--accent-core) 12%, transparent);
+}
+
+.mirai-conv-input:focus-within {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 16px 38px rgba(0, 0, 0, 0.46),
+    0 0 0 1px color-mix(in srgb, var(--accent-bright) 42%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--accent-core) 12%, transparent),
+    0 0 32px color-mix(in srgb, var(--accent-core) 22%, transparent);
+}
+
+.riya-history-drawer {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.02) 34%, rgba(11, 8, 15, 0.88) 100%)
+      padding-box,
+    var(--ng-rim-soft) border-box;
+  backdrop-filter: blur(32px) saturate(150%);
+  -webkit-backdrop-filter: blur(32px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 26px 60px rgba(0, 0, 0, 0.56);
+}
+
+/* --------------------------------------------------------------------------
+   9. Team access gate (same glass language, outside the workspace tree)
+   -------------------------------------------------------------------------- */
+.mirai-team-card {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.085) 0%, transparent 56%) padding-box,
+    linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.012) 30%, rgba(12, 9, 17, 0.87) 100%)
+      padding-box;
+  backdrop-filter: blur(34px) saturate(155%);
+  -webkit-backdrop-filter: blur(34px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 34px 90px rgba(0, 0, 0, 0.62),
+    0 0 60px color-mix(in srgb, var(--accent-core) 16%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   10. Small-screen, coarse-pointer & accessibility guards
+   -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .ultron-sidebar {
+    box-shadow:
+      inset -1px 0 0 color-mix(in srgb, var(--accent-bright) 12%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      24px 0 70px rgba(0, 0, 0, 0.62);
+  }
+}
+
+/* Low-power phones: drop the heaviest blur on full-screen sheets (they are
+   already near-opaque), keep crisp specular rims and accent light. */
+@media (pointer: coarse) {
+  .settings-modal,
+  .graph-modal,
+  .cmd-modal,
+  .command-palette,
+  .mirai-browser-modal,
+  .mirai-camera-modal,
+  .welcome-tour-card,
+  .hud-theme-popover {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .settings-modal,
+  .graph-modal,
+  .cmd-modal,
+  .command-palette {
+    background:
+      radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.08) 0%, transparent 56%) padding-box,
+      linear-gradient(157deg, rgba(30, 24, 38, 0.97) 0%, rgba(18, 14, 25, 0.97) 30%, rgba(13, 10, 19, 0.98) 64%, color-mix(in srgb, var(--accent-core) 12%, rgba(11, 8, 16, 0.98)) 100%)
+        padding-box;
+  }
+  .settings-modal {
+    border-color: color-mix(in srgb, var(--accent-bright) 40%, rgba(255, 255, 255, 0.18));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-input-bar:focus-within,
+  .action-btn.ready:hover {
+    transform: none;
+  }
+  .mirai-spotlight-tile:hover,
+  .hub-kpi:hover,
+  .hub-template-card:hover {
+    transform: none;
+  }
+}
+
+/* Older engines without color-mix: fall back to the theme tokens */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .ultron-workspace {
+    --ng-accent-line: var(--border-glass);
+    --ng-accent-soft: var(--accent-glow);
+    --ng-accent-tint: var(--accent-glow);
+    --ng-accent-glow: var(--accent-glow);
+    --ng-rim: linear-gradient(152deg, rgba(255, 255, 255, 0.3) 0%, var(--border-glass) 18%, rgba(255, 255, 255, 0.06) 46%, var(--border-glass) 84%, rgba(255, 255, 255, 0.18) 100%);
+    --ng-rim-soft: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 46%, var(--border-glass) 100%);
+    --ng-btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+    --ng-btn-bg-hover: var(--accent-pill-bg);
+    --ng-active-bg: linear-gradient(180deg, var(--accent-pill-bg), rgba(255, 255, 255, 0.05));
+    --ng-tile-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.02) 50%, var(--surface-card) 100%);
+    --ng-input-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.025) 100%);
+  }
+  .ultron-workspace {
+    background-image:
+      radial-gradient(115% 72% at 50% -12%, var(--accent-glow) 0%, transparent 58%),
+      radial-gradient(72% 52% at 0% 100%, var(--accent-glow) 0%, transparent 62%);
+  }
+}
